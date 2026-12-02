@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from starforge import vrm_validation as vrm
+from starforge_core import vrm_validation as vrm
 
 ROOT = Path(__file__).resolve().parents[1]
 

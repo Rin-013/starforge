@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from starforge import authoring, cache_validation as cache, schema
+from starforge_core import authoring, cache_validation as cache, schema
 
 ROOT = Path(__file__).resolve().parents[1]
 

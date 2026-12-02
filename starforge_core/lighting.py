@@ -401,6 +401,11 @@ class StudioLightingRig:
         }
 
 
+def list_presets() -> list[str]:
+    """Return the canonical studio lighting preset names."""
+    return list(STUDIO_LIGHTING_PRESETS)
+
+
 def build_studio_preset(preset_name: str) -> StudioLightingRig:
     """Build one of the canonical Disney-inspired Starforge studio lighting rigs."""
     if preset_name == "broadcast_neutral":
@@ -660,8 +665,12 @@ def evaluate_lighting_at_time(rig: StudioLightingRig, t: float) -> StudioLightin
         return rig
 
     curr_kf = kfs[active_idx]
-    target_rig = build_studio_preset(curr_kf.preset)
-    prev_rig = rig if active_idx == 0 else build_studio_preset(kfs[active_idx - 1].preset)
+    target_rig = build_studio_preset(curr_kf.preset) if curr_kf.preset in STUDIO_LIGHTING_PRESETS else rig
+    if active_idx == 0:
+        prev_rig = rig
+    else:
+        prev_name = kfs[active_idx - 1].preset
+        prev_rig = build_studio_preset(prev_name) if prev_name in STUDIO_LIGHTING_PRESETS else rig
 
     dt = t - curr_kf.time
     alpha = 1.0 if curr_kf.transition_sec <= 1e-6 else _smoothstep(dt / curr_kf.transition_sec)
@@ -671,22 +680,51 @@ def evaluate_lighting_at_time(rig: StudioLightingRig, t: float) -> StudioLightin
         wave = 0.5 * (1.0 + math.sin(2.0 * math.pi * curr_kf.flicker_hz * t))
         flicker = 1.0 - curr_kf.flicker_depth * wave
 
+    # Match lights by name and preserve any custom lights on `rig` not present in the preset.
+    prev_by_name = {light.name: light for light in prev_rig.lights}
+    target_by_name = {light.name: light for light in target_rig.lights}
+    ordered_names: list[str] = []
+    for src in (rig.lights, prev_rig.lights, target_rig.lights):
+        for light in src:
+            if light.name not in ordered_names:
+                ordered_names.append(light.name)
+
     blended_lights: list[StudioLight] = []
-    for a, b in zip(prev_rig.lights, target_rig.lights):
-        blended_lights.append(
-            StudioLight(
-                name=b.name,
-                kind=b.kind,
-                shape=b.shape,
-                position=tuple((1.0 - alpha) * pa + alpha * pb for pa, pb in zip(a.position, b.position)),
-                target=tuple((1.0 - alpha) * ta + alpha * tb for ta, tb in zip(a.target, b.target)),
-                size_xy=((1.0 - alpha) * a.size_xy[0] + alpha * b.size_xy[0], (1.0 - alpha) * a.size_xy[1] + alpha * b.size_xy[1]),
-                power_watts=((1.0 - alpha) * a.power_watts + alpha * b.power_watts) * flicker,
-                kelvin=(1.0 - alpha) * a.kelvin + alpha * b.kelvin,
-                spread_deg=(1.0 - alpha) * a.spread_deg + alpha * b.spread_deg,
-                volumetric_weight=(1.0 - alpha) * a.volumetric_weight + alpha * b.volumetric_weight,
+    for name in ordered_names:
+        a = prev_by_name.get(name)
+        b = target_by_name.get(name)
+        if a is not None and b is not None:
+            blended_lights.append(
+                StudioLight(
+                    name=b.name,
+                    kind=b.kind,
+                    shape=b.shape,
+                    position=tuple((1.0 - alpha) * pa + alpha * pb for pa, pb in zip(a.position, b.position)),
+                    target=tuple((1.0 - alpha) * ta + alpha * tb for ta, tb in zip(a.target, b.target)),
+                    size_xy=((1.0 - alpha) * a.size_xy[0] + alpha * b.size_xy[0], (1.0 - alpha) * a.size_xy[1] + alpha * b.size_xy[1]),
+                    power_watts=((1.0 - alpha) * a.power_watts + alpha * b.power_watts) * flicker,
+                    kelvin=(1.0 - alpha) * a.kelvin + alpha * b.kelvin,
+                    spread_deg=(1.0 - alpha) * a.spread_deg + alpha * b.spread_deg,
+                    volumetric_weight=(1.0 - alpha) * a.volumetric_weight + alpha * b.volumetric_weight,
+                )
             )
-        )
+        else:
+            custom = a if a is not None else b
+            assert custom is not None
+            blended_lights.append(
+                StudioLight(
+                    name=custom.name,
+                    kind=custom.kind,
+                    shape=custom.shape,
+                    position=custom.position,
+                    target=custom.target,
+                    size_xy=custom.size_xy,
+                    power_watts=custom.power_watts * flicker,
+                    kelvin=custom.kelvin,
+                    spread_deg=custom.spread_deg,
+                    volumetric_weight=custom.volumetric_weight,
+                )
+            )
 
     return StudioLightingRig(
         name=curr_kf.preset,

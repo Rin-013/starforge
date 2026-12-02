@@ -1,8 +1,8 @@
 """Small semantic tests; synthesized caches, no external executables."""
 import pytest
 
-from starforge import authoring, rhubarb_adapter as adapter, schema
-from starforge.cache_validation import load_motion_cache
+from starforge_core import authoring, rhubarb_adapter as adapter, schema
+from starforge_core.cache_validation import load_motion_cache
 
 
 def document(cues):

@@ -293,10 +293,11 @@ class VisualCinematographer:
         prev_shot = ""
         consecutive_same = 0
 
-        for idx, beat in enumerate(beats):
-            fm = frame_metrics[idx] if (frame_metrics is not None and idx < len(frame_metrics)) else None
+        indexed_beats = sorted(enumerate(beats), key=lambda item: float(item[1].time))
+        for orig_idx, beat in indexed_beats:
+            fm = frame_metrics[orig_idx] if (frame_metrics is not None and orig_idx < len(frame_metrics)) else None
             f_qual = fm.overall_score if fm is not None else 0.82
-            time_since_wide = beat.time - last_wide_t if last_wide_t > -500.0 else 0.0
+            time_since_wide = beat.time - last_wide_t if last_wide_t > -500.0 else float(beat.time)
 
             feats = self.extract_features(beat, time_since_wide, consecutive_same, f_qual)
             probs = self.score_shots(feats)
@@ -304,7 +305,8 @@ class VisualCinematographer:
             shot_type = SHOT_TYPES[best_idx]
             conf = float(probs[best_idx])
 
-            # Anti-whiplash guard: hold previous shot if prior cut was very short and no urgent beat
+            # Anti-whiplash guard: hold previous shot, preset, and target if prior cut was very short
+            held_whiplash = False
             if (
                 decisions
                 and (beat.time - decisions[-1].time) < self.min_shot_sec
@@ -313,7 +315,10 @@ class VisualCinematographer:
                 and beat.overlap_count == 0
             ):
                 shot_type = decisions[-1].shot_type
+                preset = decisions[-1].preset_name
+                target_actor = decisions[-1].target_actor
                 rationale = "anti_whiplash_hold"
+                held_whiplash = True
             else:
                 rationale = (
                     "prop_insert"
@@ -335,14 +340,16 @@ class VisualCinematographer:
                 consecutive_same = 1
                 prev_shot = shot_type
 
-            preset = self._resolve_preset_name(shot_type, beat)
+            if not held_whiplash:
+                preset = self._resolve_preset_name(shot_type, beat)
+                target_actor = beat.speaker.lower()
             decisions.append(
                 CameraDecision(
                     time=float(beat.time),
                     duration_sec=float(beat.duration_sec),
                     shot_type=shot_type,
                     preset_name=preset,
-                    target_actor=beat.speaker.lower(),
+                    target_actor=target_actor,
                     lens_mm=SHOT_DEFAULT_LENS_MM[shot_type],
                     lighting_mood=beat.mood,
                     is_reaction_hold=False,
@@ -370,6 +377,7 @@ class VisualCinematographer:
                     )
                 )
 
+        decisions.sort(key=lambda d: (d.time, 1 if d.is_reaction_hold else 0))
         return decisions
 
 

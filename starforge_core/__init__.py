@@ -2,7 +2,16 @@
 
 """Starforge Engine — Robot <-> VTuber 3D animation, lighting, and cinematography core."""
 
-from .authoring import POSE_LIBRARY, BeatCue, author_motion_clip
+from .authoring import (
+    POSE_CATALOG,
+    POSE_LIBRARY,
+    BeatCue,
+    StarforgeSpecError,
+    author_from_spec,
+    author_motion_clip,
+    get_pose_catalog,
+    list_poses,
+)
 from .cache_validation import load_motion_cache as load_validated_motion_cache
 from .cinematographer import (
     CINEMATOGRAPHER_SCHEMA_VERSION,
@@ -35,6 +44,7 @@ from .lighting import (
     evaluate_principled_brdf,
     evaluate_rect_area_light_ltc,
     kelvin_to_linear_rgb,
+    list_presets,
     load_lighting_rig,
     optimize_studio_lighting,
     rect_light_corners,
@@ -63,6 +73,7 @@ __all__ = [
     "CINEMATOGRAPHER_SCHEMA_VERSION",
     "JOINT_INDEX",
     "LIGHTING_SCHEMA_VERSION",
+    "POSE_CATALOG",
     "POSE_LIBRARY",
     "SCHEMA_VERSION",
     "SHOT_DEFAULT_LENS_MM",
@@ -78,12 +89,14 @@ __all__ = [
     "LightingProbe",
     "MotionClip",
     "PrincipledMaterial",
+    "StarforgeSpecError",
     "StudioLight",
     "StudioLightingRig",
     "SubjectBox",
     "VisualCinematographer",
     "VolumetricSettings",
     "analyze_frame_composition",
+    "author_from_spec",
     "author_motion_clip",
     "build_light_transport_matrix",
     "build_studio_preset",
@@ -92,7 +105,10 @@ __all__ = [
     "evaluate_principled_brdf",
     "evaluate_rect_area_light_ltc",
     "forward_kinematics_canonical",
+    "get_pose_catalog",
     "kelvin_to_linear_rgb",
+    "list_poses",
+    "list_presets",
     "load_lighting_rig",
     "load_motion_cache",
     "load_shot_plan",

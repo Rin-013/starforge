@@ -1,0 +1,218 @@
+{
+  "schema_version": "1.0.0",
+  "coordinate_frame": "right_handed_z_up_y_front",
+  "poses": {
+    "neutral": {
+      "layer": "upper_body",
+      "description": "Relaxed studio baseline seated/standing posture.",
+      "joints": {
+        "spine": [0.02, 0.0, 0.0],
+        "chest": [0.02, 0.0, 0.0],
+        "left_upper_arm": [0.10, 0.16, 0.05],
+        "left_lower_arm": [0.28, 0.0, 0.0],
+        "right_upper_arm": [0.10, -0.16, -0.05],
+        "right_lower_arm": [0.28, 0.0, 0.0]
+      }
+    },
+    "idle_attentive": {
+      "layer": "upper_body",
+      "description": "Attentive listening posture with slight forward chest pitch.",
+      "joints": {
+        "spine": [0.06, 0.0, 0.0],
+        "chest": [0.05, 0.0, 0.0],
+        "neck": [-0.03, 0.0, 0.0],
+        "left_upper_arm": [0.18, 0.14, 0.06],
+        "left_lower_arm": [0.42, 0.0, 0.0],
+        "right_upper_arm": [0.18, -0.14, -0.06],
+        "right_lower_arm": [0.42, 0.0, 0.0]
+      }
+    },
+    "lean_in": {
+      "layer": "upper_body",
+      "description": "Forward lean toward desk or camera for emphasis.",
+      "joints": {
+        "spine": [0.16, 0.0, 0.0],
+        "chest": [0.12, 0.0, 0.0],
+        "neck": [-0.08, 0.0, 0.0],
+        "head": [-0.06, 0.0, 0.0],
+        "left_upper_arm": [0.45, 0.14, 0.10],
+        "left_lower_arm": [0.75, 0.0, 0.0],
+        "right_upper_arm": [0.45, -0.14, -0.10],
+        "right_lower_arm": [0.75, 0.0, 0.0]
+      }
+    },
+    "lean_back": {
+      "layer": "upper_body",
+      "description": "Skeptical or stunned lean away from desk.",
+      "joints": {
+        "spine": [-0.14, 0.0, 0.0],
+        "chest": [-0.10, 0.0, 0.0],
+        "neck": [0.08, 0.0, 0.0],
+        "head": [0.05, 0.0, 0.0],
+        "left_upper_arm": [0.06, 0.24, 0.08],
+        "left_lower_arm": [0.22, 0.0, 0.0],
+        "right_upper_arm": [0.06, -0.24, -0.08],
+        "right_lower_arm": [0.22, 0.0, 0.0]
+      }
+    },
+    "point_right": {
+      "layer": "upper_body",
+      "description": "Extended right-arm point with torso turn.",
+      "joints": {
+        "spine": [0.06, 0.0, -0.10],
+        "chest": [0.05, 0.0, -0.14],
+        "head": [0.0, 0.0, -0.12],
+        "right_shoulder": [0.0, 0.0, -0.10],
+        "right_upper_arm": [1.25, -0.18, -0.18],
+        "right_lower_arm": [0.18, 0.0, 0.0],
+        "right_hand": [0.0, 0.0, 0.0],
+        "left_upper_arm": [0.18, 0.22, 0.08],
+        "left_lower_arm": [0.45, 0.0, 0.0]
+      }
+    },
+    "point_left": {
+      "layer": "upper_body",
+      "description": "Extended left-arm point mirrored from point_right.",
+      "mirror_of": "point_right"
+    },
+    "slam_desk": {
+      "layer": "upper_body",
+      "description": "Emphatic two-handed desk slam.",
+      "joints": {
+        "spine": [0.24, 0.0, 0.0],
+        "chest": [0.18, 0.0, 0.0],
+        "neck": [-0.12, 0.0, 0.0],
+        "left_upper_arm": [0.85, 0.12, 0.05],
+        "left_lower_arm": [0.55, 0.0, 0.0],
+        "right_upper_arm": [0.85, -0.12, -0.05],
+        "right_lower_arm": [0.55, 0.0, 0.0]
+      }
+    },
+    "shrug": {
+      "layer": "upper_body",
+      "description": "Deadpan or exasperated shoulder shrug with open forearms.",
+      "joints": {
+        "spine": [0.03, 0.0, 0.0],
+        "left_shoulder": [0.0, 0.18, 0.08],
+        "right_shoulder": [0.0, -0.18, -0.08],
+        "left_upper_arm": [0.35, 0.35, 0.20],
+        "left_lower_arm": [1.05, 0.0, -0.25],
+        "right_upper_arm": [0.35, -0.35, -0.20],
+        "right_lower_arm": [1.05, 0.0, 0.25],
+        "head": [0.0, 0.12, 0.0]
+      }
+    },
+    "arms_up": {
+      "layer": "upper_body",
+      "description": "Exasperated or celebratory raised arms.",
+      "joints": {
+        "spine": [-0.04, 0.0, 0.0],
+        "chest": [-0.04, 0.0, 0.0],
+        "left_upper_arm": [1.55, 0.32, 0.12],
+        "left_lower_arm": [0.52, 0.0, 0.0],
+        "right_upper_arm": [1.55, -0.32, -0.12],
+        "right_lower_arm": [0.52, 0.0, 0.0]
+      }
+    },
+    "facepalm": {
+      "layer": "upper_body",
+      "description": "Right hand raised to forehead with resigned head pitch.",
+      "joints": {
+        "spine": [0.08, 0.0, 0.0],
+        "neck": [0.16, 0.0, 0.0],
+        "head": [0.20, 0.0, 0.0],
+        "right_shoulder": [0.08, -0.12, 0.0],
+        "right_upper_arm": [1.35, 0.22, -0.10],
+        "right_lower_arm": [1.65, 0.0, 0.25],
+        "right_hand": [-0.15, 0.0, 0.0],
+        "left_upper_arm": [0.14, 0.18, 0.04],
+        "left_lower_arm": [0.35, 0.0, 0.0]
+      }
+    },
+    "cross_arms": {
+      "layer": "upper_body",
+      "description": "Defensive or unimpressed folded arms across chest.",
+      "joints": {
+        "spine": [-0.04, 0.0, 0.0],
+        "chest": [-0.02, 0.0, 0.0],
+        "left_upper_arm": [0.62, -0.35, 0.22],
+        "left_lower_arm": [1.45, 0.0, -0.45],
+        "right_upper_arm": [0.62, 0.35, -0.22],
+        "right_lower_arm": [1.45, 0.0, 0.45]
+      }
+    },
+    "nod": {
+      "layer": "head",
+      "description": "Affirmative downward head nod.",
+      "joints": {
+        "neck": [0.14, 0.0, 0.0],
+        "head": [0.22, 0.0, 0.0]
+      }
+    },
+    "head_shake": {
+      "layer": "head",
+      "description": "Disbelieving lateral head turn.",
+      "joints": {
+        "neck": [0.0, 0.0, 0.14],
+        "head": [0.0, 0.0, 0.28]
+      }
+    },
+    "head_tilt": {
+      "layer": "head",
+      "description": "Curious or skeptical lateral head roll.",
+      "joints": {
+        "neck": [0.02, 0.10, 0.0],
+        "head": [0.02, 0.22, 0.04]
+      }
+    },
+    "turn_away": {
+      "layer": "upper_body",
+      "description": "Exasperated torso and head turn away from co-host.",
+      "joints": {
+        "spine": [0.0, 0.0, 0.18],
+        "chest": [0.0, 0.0, 0.24],
+        "neck": [0.0, 0.0, 0.16],
+        "head": [0.04, 0.0, 0.22],
+        "left_upper_arm": [0.12, 0.18, 0.05],
+        "right_upper_arm": [0.12, -0.18, -0.05]
+      }
+    },
+    "grab_dial": {
+      "layer": "upper_body",
+      "description": "Right hand reaching forward to desk control dial.",
+      "joints": {
+        "spine": [0.14, 0.0, -0.06],
+        "chest": [0.10, 0.0, -0.08],
+        "right_upper_arm": [0.95, -0.08, -0.12],
+        "right_lower_arm": [0.42, 0.0, 0.0],
+        "right_hand": [0.0, 0.0, 0.20],
+        "left_upper_arm": [0.16, 0.18, 0.05],
+        "left_lower_arm": [0.35, 0.0, 0.0]
+      }
+    },
+    "hands_on_desk": {
+      "layer": "upper_body",
+      "description": "Grounded anchor posture with both palms resting on desk.",
+      "joints": {
+        "spine": [0.10, 0.0, 0.0],
+        "chest": [0.06, 0.0, 0.0],
+        "left_upper_arm": [0.58, 0.12, 0.06],
+        "left_lower_arm": [0.68, 0.0, 0.0],
+        "right_upper_arm": [0.58, -0.12, -0.06],
+        "right_lower_arm": [0.68, 0.0, 0.0]
+      }
+    },
+    "thinking_chin": {
+      "layer": "upper_body",
+      "description": "Analytical hand-to-chin posture.",
+      "joints": {
+        "spine": [0.05, 0.0, 0.04],
+        "head": [0.06, 0.08, -0.04],
+        "right_upper_arm": [1.05, 0.16, -0.08],
+        "right_lower_arm": [1.55, 0.0, 0.18],
+        "left_upper_arm": [0.38, -0.10, 0.10],
+        "left_lower_arm": [0.95, 0.0, -0.20]
+      }
+    }
+  }
+}

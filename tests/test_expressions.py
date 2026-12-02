@@ -1,7 +1,7 @@
 """Semantic expression tests; no files, runtimes, model downloads or cleanup."""
 import pytest
 
-from starforge import expressions as expr
+from starforge_core import expressions as expr
 
 
 def bind(weight=100, node=None, mesh=0, index=0):

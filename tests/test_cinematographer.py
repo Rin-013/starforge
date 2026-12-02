@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from starforge.cinematographer import (
+from starforge_core.cinematographer import (
     DialogueBeat,
     SubjectBox,
     VisualCinematographer,

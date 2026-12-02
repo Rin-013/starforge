@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from starforge.lighting import (
+from starforge_core.lighting import (
     STUDIO_LIGHTING_PRESETS,
     LightingMoodKeyframe,
     LightingProbe,
