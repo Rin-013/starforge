@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starforge-engine"
+version = "0.1.0"
+description = "Open-source Robot <-> VTuber 3D animation, real-time studio lighting, and visual cinematography engine"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+include = ["starforge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

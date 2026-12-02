@@ -1,0 +1,15 @@
+Starforge Engine
+Copyright 2026 The Starforge Engine Contributors (Rin-013)
+
+This product is licensed under the Apache License, Version 2.0.
+
+Architecture and physics interoperability are designed to work alongside:
+- Newton Physics Engine (https://github.com/newton-physics/newton), Apache-2.0
+- Blender (https://www.blender.org), GPL-3.0 (invoked externally as a renderer)
+- Rhubarb Lip Sync (https://github.com/DanielSWolf/rhubarb-lip-sync), MIT (optional external tool)
+- VRM 0.x / 1.0 Specification (https://github.com/vrm-c/vrm-specification), MIT
+
+Clean-room analytical lighting and motion-rig algorithms are original Apache-2.0
+implementations inspired by published computer graphics research; no proprietary
+studio plugins, non-commercial datasets (SMPL/AMASS/BEAT), or third-party weights
+are included in this repository.
