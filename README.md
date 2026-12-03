@@ -1,9 +1,47 @@
-# Starforge Engine
+# Starforge
 
-**License:** Apache-2.0  
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
+[![Repository](https://img.shields.io/badge/GitHub-Rin--013%2Fstarforge-181717.svg)](https://github.com/Rin-013/starforge)
+
+**Starforge** is an open-source, embodiment-agnostic **3D broadcast stage, VTuber / Robot animation, real-time studio lighting, and visual cinematography engine** designed to bridge GPU physics ([Newton](https://github.com/newton-physics/newton)), VRM 0.x / 1.0 avatars, and real-time renderers (Blender 4.5 EEVEE Next, Unity, OpenUSD/UE5).
+
 **Companion Physics Fork:** [`Rin-013/newton`](https://github.com/Rin-013/newton) (`feat/vtuber-robot-motion-rig`)
 
-**Starforge Engine** is an open-source, embodiment-agnostic **Robot ↔ VTuber 3D animation, real-time studio lighting, visual cinematography, and prop pipeline** designed to bridge GPU physics ([Newton](https://github.com/newton-physics/newton)), VRM 0.x / 1.0 avatars, and real-time renderers (Blender 4.5 EEVEE Next, Unity, OpenUSD/UE5).
+---
+
+## Studio Build Demo (Stage v2)
+
+> **Note:** The hero reel and stills below were rendered with the **Starforge studio Stage v2 build** (Blender 4.5 EEVEE Next). This public repository currently ships the Apache-2.0 clean-room `starforge_core` engine core (motion schema, authoring, lighting, cinematographer, VRM/cache/expression validators, and Rhubarb lip-sync adapter); additional stage modules are being cleaned and upstreamed incrementally.
+
+<p align="center">
+  <img src="docs/media/starforge_demo.gif" alt="Starforge Stage v2 Broadcast Studio Demo — 3D set pan, unified lighting, and live VRM performance" width="760">
+</p>
+
+### Showcase Stills
+
+| 3D Broadcast Newsroom Set | 3D Review Studio Set |
+|---|---|
+| ![Broadcast Newsroom Set](docs/media/set_newsroom_wide.png) | ![Review Studio Set](docs/media/set_review_studio_wide.png) |
+| Procedural broadcast stage, glossy floor reflections, overhead truss & softboxes, and integrated replay wall. | Multi-camera review set with practical lighting, display screen, and desk props. |
+
+| Lighting-Last Unified Pass | VRM Performance & Framing |
+|---|---|
+| ![Lit Three-Host Newsroom](docs/media/cast_newsroom_lit.png) | ![VRM Close-Up Framing](docs/media/vrm_closeup_vesper.png) |
+| Three CC0 VRM hosts lit in the same pass as the set — key, fill, rim, and practicals affect both characters and architecture. | Expressive VRM 0.x/1.0 close-up with rule-of-thirds eye-line, rim separation, and shallow depth of field. |
+
+| Beat-Aware Gesture & Blocking | Macro Prop Insert & Depth of Field |
+|---|---|
+| ![VRM Gesture Blocking](docs/media/vrm_gesture_calder.png) | ![Macro Prop Insert](docs/media/prop_insert_closeup.png) |
+| Script-driven desk gestures (`point_screen`, `open_palm`, `lean_in`) with beat-aware camera blocking. | Macro prop insert shot with specular brass highlights and studio bokeh. |
+
+### Engine Capabilities (Studio Pipeline & Public Core)
+- **3D Broadcast Sets:** Procedural multi-camera sets with studio architecture, glossy floors, trusses, practicals, and props.
+- **Lighting-Last Pipeline:** Lighting and camera passes run after cast & set assembly so studio rigs affect both characters and environment uniformly.
+- **Camera Framing & Moves:** Wides, mediums, close-ups, macro prop inserts, and smooth panning/tracking moves guided by composition metrics.
+- **VRM Performance:** VRM 0.x / 1.0 lip-sync, facial expression mixing, stochastic blinks, vestibulo-ocular head/eye coupling, and beat-aware gestures.
+- **Replay Screen:** Live frame-sequence playback on in-set broadcast screens (`starforge.replay_frames/1`, studio build).
+- **Storyboard Previs *(coming)*:** Previs panel generation, animatic assembly, and review-before-render pipeline.
 
 ---
 
@@ -12,7 +50,7 @@
 | Module | Capability |
 |---|---|
 | `starforge_core.schema` | 21-joint canonical humanoid skeleton (`24 fps`, metres/seconds, right-handed `Z-up / +Y front`, `xyzw` unit quaternions), VRM bone map, and `motion_cache.npz` + `motion_manifest.json` I/O. |
-| `starforge_core.authoring` | Artist-driven sparse-keyframe spring-damper motion authoring (anticipation, overshoot, breathing, vestibulo-ocular eye/head coupling, stochastic blinks). |
+| `starforge_core.authoring` | Artist-driven sparse-keyframe spring-damper motion authoring (`author_from_spec`, 18 data-driven poses in `poses.json`, anticipation, overshoot, breathing, vestibulo-ocular eye/head coupling, stochastic blinks). |
 | `starforge_core.lighting` | Clean-room real-time studio lighting core: Planckian Kelvin colorimetry, analytical Disney Principled BRDF evaluation, analytical LTC rectangular area-light integration, decoupled light-transport inverse solver, 4 studio presets, and `lighting_rig.json` I/O. |
 | `starforge_core.cinematographer` | Local visual frame composition critic (exposure, clipping, rule-of-thirds eye-line, headroom) + beat-aware shot-direction policy (`shot_plan.json` + cinematography QA metrics + online preference updates). |
 | `starforge_core.cache_validation` | Strict zero-Newton-dependency `motion_cache.npz` + `motion_manifest.json` validator (path containment, hierarchy/unit-quaternion/frame/channel checks). |
@@ -23,11 +61,13 @@
 ## Quickstart
 
 ```bash
-pip install -e .
+git clone https://github.com/Rin-013/starforge.git
+cd starforge
+pip install -e ".[dev]"
 pytest -v
 ```
 
-## Public-Repo Hygiene & Licensing
-- All code in this repository is **Apache-2.0** clean-room.
-- Optional third-party offline models (e.g., `Qwen3-VL`, `HY-Motion-1.0`, `TRELLIS`) and private show assets are **never** bundled in this repository.
-- See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full attribution.
+## Credits, Hygiene & Licensing
+- **Engine Code:** All code in this repository is **Apache-2.0** clean-room. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full attribution.
+- **Demo Avatars:** The VRM characters shown in the studio demo stills and GIF are CC0 1.0 avatars by **[Polygonal Mind](https://www.polygonalmind.com/)** (no avatar binaries are bundled in this repository).
+- **Clean-Room Boundary:** Optional third-party offline models and private show assets (scripts, audio, VRMs, credentials) are **never** bundled in this repository.

@@ -3,15 +3,20 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "starforge-engine"
+name = "starforge"
 version = "0.1.0"
-description = "Open-source Robot <-> VTuber 3D animation, real-time studio lighting, and visual cinematography engine"
+description = "Open-source Robot <-> VTuber 3D broadcast stage, animation, real-time studio lighting, and visual cinematography engine"
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Rin-013/starforge"
+Repository = "https://github.com/Rin-013/starforge"
+Issues = "https://github.com/Rin-013/starforge/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
