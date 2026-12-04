@@ -1161,6 +1161,116 @@
       "method": "manual",
       "notes": "Fine normal detail and skin sculpting; avoid overuse on anime faces.",
       "source_checked": "2026-12-03"
+    },
+    {
+      "id": "texturizer",
+      "category": "stylization",
+      "name": "Texturizer",
+      "url": "https://github.com/cocktailpeanut/texturizer",
+      "license": "Check app license; Hunyuan and bundled example terms separate",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Existing GLB retexture API (texture_mode=ai, preserve_rig=true); lower-VRAM offload; verify exact topology and expressions.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "stablegen",
+      "category": "stylization",
+      "name": "StableGen",
+      "url": "https://github.com/sakalond/stablegen",
+      "license": "Check addon, backend and checkpoint licenses",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Blender generative texturing with ComfyUI; use original UV/mesh and reference images.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "hunyuan-paint21",
+      "category": "stylization",
+      "name": "Hunyuan3D-Paint 2.1",
+      "url": "https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1",
+      "license": "Tencent community license and acceptable use policy; geographic restrictions; review before commercial use",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Image-guided PBR texture synthesis for existing mesh; official default 21GB VRAM; investigate low-VRAM/offload rather than combining GPU memory assumptions.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "paint3d",
+      "category": "stylization",
+      "name": "Paint3D",
+      "url": "https://github.com/OpenTexture/Paint3D",
+      "license": "Apache-2.0 repository; checkpoints and base models separate",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "2K lighting-less UV texture generation from text/image; existing mesh, no custom training needed for supplied pipeline.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "geostyle",
+      "category": "stylization",
+      "name": "GeoStyle",
+      "url": "https://github.com/changwoonchoi/GeoStyle",
+      "license": "Public research code; no license confirmed, do not integrate before permission",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "CVPR 2026 image-guided geometric stylization with original topology; per-style optimization, Ubuntu/CUDA 11.8.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "text2mesh",
+      "category": "stylization",
+      "name": "Text2Mesh",
+      "url": "https://github.com/threedle/text2mesh",
+      "license": "Review exact code and model licenses",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "CVPR 2022; per-mesh text-guided colors and displacement; not feed-forward.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "stableprojectorz",
+      "category": "stylization",
+      "name": "StableProjectorz",
+      "url": "https://github.com/IgorAherne/StableProjectorz",
+      "license": "AGPL-3.0 app; checkpoint licenses separate",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Multi-view projected textures; use separately, no model training.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "diffusedtexture",
+      "category": "stylization",
+      "name": "DiffusedTexture",
+      "url": "https://github.com/FrederikHasecke/diffused-texture-addon",
+      "license": "Review add-on and SD/SDXL checkpoint licenses",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Generate diffuse textures in Blender on an existing mesh.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "lego-face",
+      "category": "stylization",
+      "name": "LeGO 3D Face Stylization",
+      "url": "https://github.com/thoyeony/LeGO_3D_Face_Stylization",
+      "license": "Research code/checkpoints and 3DMM terms require review",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Animatable face stylization with pretrained deformation models; not full-body converter.",
+      "source_checked": "2026-12-03"
+    },
+    {
+      "id": "chameleon-warp",
+      "category": "stylization",
+      "name": "Chameleon Warp",
+      "url": "https://github.com/iss2g/chameleon-warp/",
+      "license": "Review code license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Local mesh wrapping, blendshape transfer and garment refit; non-neural helper for preserving rigs.",
+      "source_checked": "2026-12-03"
     }
   ]
 }
