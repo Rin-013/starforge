@@ -58,6 +58,10 @@
 | `starforge_core.rhubarb_adapter` | Pure-Python adapter mapping MIT Rhubarb Lip Sync JSON cues (`A–H, X`) onto canonical VRM vowel channels (`a, e, i, o, u`) while preserving body motion and blinks. |
 | `starforge_core.expressions` | Spec-based VRM 0.x/1.0 facial expression mixer (`isBinary`, category overrides/blocks, shared morph summation, zero-reset emission). |
 
+## Character Creation Lab
+
+The [Character Creation Lab](character_creation/README.md) contains a free-first resource catalog, local acquisition CLI, modular wardrobe workflow and technical-art R&D plan for original VRM characters. Third-party downloads remain outside the public repository.
+
 ## Quickstart
 
 ```bash
