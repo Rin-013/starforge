@@ -1,0 +1,379 @@
+{
+  "schema": "starforge.character_sources/1",
+  "reviewed_on": "2026-12-03",
+  "scope": "Free acquisition candidates, external tools, and public research links; no binaries are bundled. License statements are upstream descriptions, not approval of any downloaded file.",
+  "entries": [
+    {
+      "id": "makehuman-packs",
+      "category": "wardrobe",
+      "name": "MakeHuman asset packs",
+      "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+      "license": "CC0 system assets; other packs per asset",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Start with system pack, then clothes, hair, skins; inspect individual licenses."
+    },
+    {
+      "id": "makehuman-system",
+      "category": "wardrobe",
+      "name": "MakeHuman system assets",
+      "url": "https://download.makehumancommunity.org/assets/assetpacks/index.html",
+      "license": "CC0 system pack",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Bodies, eyes, skin, hair and clothing; install zip through MPFB."
+    },
+    {
+      "id": "mpfb",
+      "category": "body",
+      "name": "MPFB2",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "GPL tool; core graphical assets CC0",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Blender 4.2+ parametric bodies and fitted garments; install separately."
+    },
+    {
+      "id": "clothing-kit",
+      "category": "wardrobe",
+      "name": "Clothing and Character Kit 1.0",
+      "url": "https://sketchfab.com/3d-models/clothing-and-character-kit-10-fbx-cc0-77da31c1350343f9ae2f9ef4cb228b8a",
+      "license": "Conflict: description CC0, platform CC BY",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Modular kit; obtain clarification or honor more restrictive terms; do not auto-import."
+    },
+    {
+      "id": "mint-clothing",
+      "category": "wardrobe",
+      "name": "Mint clothing GLBs",
+      "url": "https://mint.gg/free-3d-models/category/clothing",
+      "license": "CC0 stated by library",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Standalone footwear, shirts and accessories; not necessarily riggable."
+    },
+    {
+      "id": "sketchfab-clothing",
+      "category": "wardrobe",
+      "name": "Sketchfab free clothes collection",
+      "url": "https://sketchfab.com/ProcreateFX/collections/clothes-free-7d1ba3db9d404590bbda4b4249bc121e",
+      "license": "Per model",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Inspect license, origin, topology and download permission."
+    },
+    {
+      "id": "cgtrader-dresses",
+      "category": "wardrobe",
+      "name": "Basic women's dresses and boots",
+      "url": "https://www.cgtrader.com/free-3d-models/character/clothing/a-pack-of-basic-women-dresses-in-black",
+      "license": "Marketplace terms; verify free availability and usage",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Candidate from prior search; not reverified this pass."
+    },
+    {
+      "id": "booth",
+      "category": "wardrobe",
+      "name": "BOOTH 3D clothing",
+      "url": "https://booth.pm/en/browse/3D%20Clothing",
+      "license": "Per seller; filter free",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Anime-oriented dresses, sleeves, shoes and accessories; confirm base-body compatibility, adaptation and commercial streaming rights."
+    },
+    {
+      "id": "blenderkit",
+      "category": "wardrobe",
+      "name": "BlenderKit",
+      "url": "https://www.blendkit.com/",
+      "license": "Per asset; free tier not necessarily redistributable",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Filter clothing and free; confirm exact license."
+    },
+    {
+      "id": "opensew",
+      "category": "garment",
+      "name": "OpenSew",
+      "url": "https://github.com/MarcelloMorettoni/opensew-2",
+      "license": "Open source; confirm code license before integration; bundled avatars CC0",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Flat pattern drafting, seam sewing and garment draping in Blender."
+    },
+    {
+      "id": "devil-designer",
+      "category": "garment",
+      "name": "Devil Designer",
+      "url": "https://extensions.blender.org/add-ons/devil-designer/",
+      "license": "Check extension license and Blender version",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Pattern library, sewing and draping."
+    },
+    {
+      "id": "cloth-lab",
+      "category": "garment",
+      "name": "Cloth Lab",
+      "url": "https://slohero.com/tools/blender/en/",
+      "license": "Legacy source GPL-3.0-or-later; check current release and sample terms",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Free garment examples, vest/sleeve/skirt patterns, wrinkle and tearing experiments; some examples require Blender 5.2+."
+    },
+    {
+      "id": "formfabric",
+      "category": "garment",
+      "name": "FormFabric",
+      "url": "https://github.com/nodemode-dev/formfabric",
+      "license": "Apache-2.0 code; check bundled assets",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Local agent-friendly garment design; evaluate separately."
+    },
+    {
+      "id": "fashioncraft",
+      "category": "garment",
+      "name": "FashionCraft",
+      "url": "https://github.com/opopina/fashioncraft",
+      "license": "Open source; verify license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Rust GPU sewing-pattern editor; experimental evaluation."
+    },
+    {
+      "id": "freesewing",
+      "category": "garment",
+      "name": "FreeSewing",
+      "url": "https://github.com/freesewing/freesewing",
+      "license": "MIT code; project moved to Codeberg; check pattern output terms",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Parametric clothing patterns, adapt to avatar measurements."
+    },
+    {
+      "id": "opensloper",
+      "category": "garment",
+      "name": "OpenSloper",
+      "url": "https://www.opensloper.com/",
+      "license": "GPLv3 code",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Measurement-based pattern drafting and Blender drape workflow."
+    },
+    {
+      "id": "polygonal-avatars",
+      "category": "body",
+      "name": "Polygonal Mind 100 Avatars",
+      "url": "https://github.com/PolygonalMind/100Avatars/releases",
+      "license": "CC0 avatars",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Known Starforge VRM fixtures; not AAA reference geometry."
+    },
+    {
+      "id": "vroid-samples",
+      "category": "body",
+      "name": "VRoid sample models mirror",
+      "url": "https://github.com/madjin/vrm-samples",
+      "license": "Per model; some CC0",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Check individual original creator terms, do not trust blanket mirror licenses."
+    },
+    {
+      "id": "vrm-blender",
+      "category": "rigging",
+      "name": "VRM Add-on for Blender",
+      "url": "https://github.com/saturday06/VRM-Addon-for-Blender",
+      "license": "Check release license; external addon",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Automatable VRM import/export, MToon and humanoid mapping."
+    },
+    {
+      "id": "univrm",
+      "category": "rigging",
+      "name": "UniVRM",
+      "url": "https://github.com/vrm-c/UniVRM",
+      "license": "MIT code",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Unity VRM 0.x/1.0 and glTF interoperability."
+    },
+    {
+      "id": "liltoon",
+      "category": "shader",
+      "name": "lilToon",
+      "url": "https://github.com/lilxyzw/lilToon",
+      "license": "MIT code",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Anime face shadows, hair, rim and layered effects; validate render pipeline."
+    },
+    {
+      "id": "poiyomi",
+      "category": "shader",
+      "name": "Poiyomi Toon Shader",
+      "url": "https://github.com/poiyomi/PoiyomiToonShader",
+      "license": "MIT free code; paid variants excluded",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Built-in Unity pipeline; cloth and skin response references."
+    },
+    {
+      "id": "unity-toon",
+      "category": "shader",
+      "name": "Unity Toon Shader",
+      "url": "https://github.com/Unity-Technologies/com.unity.toonshader",
+      "license": "Unity Companion License",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Unity-only research; do not port code under assumption of permissive licensing."
+    },
+    {
+      "id": "satin",
+      "category": "material",
+      "name": "Poly Haven Crepe Satin",
+      "url": "https://polyhaven.com/a/crepe_satin",
+      "license": "CC0",
+      "policy": "asset",
+      "method": "polyhaven",
+      "notes": "Gold/silk/satin base for bows and panel fabric.",
+      "asset_id": "crepe_satin"
+    },
+    {
+      "id": "georgette",
+      "category": "material",
+      "name": "Poly Haven Crepe Georgette",
+      "url": "https://polyhaven.com/a/crepe_georgette",
+      "license": "CC0",
+      "policy": "asset",
+      "method": "polyhaven",
+      "notes": "Sheer sleeves and flowing panels; translucency must be authored.",
+      "asset_id": "crepe_georgette"
+    },
+    {
+      "id": "polyhaven-textiles",
+      "category": "material",
+      "name": "Poly Haven woven textiles",
+      "url": "https://polyhaven.com/textures/textiles-leather/woven",
+      "license": "CC0 assets",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "PBR textile collection; select fabric maps as needed."
+    },
+    {
+      "id": "ambient-fabric001",
+      "category": "material",
+      "name": "ambientCG Fabric 001",
+      "url": "https://ambientcg.com/view?id=fabric001",
+      "license": "CC0",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "White base cloth."
+    },
+    {
+      "id": "ambient-fabric087",
+      "category": "material",
+      "name": "ambientCG Fabric 087",
+      "url": "https://ambientcg.com/view?id=Fabric087",
+      "license": "CC0",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Fabric detail maps."
+    },
+    {
+      "id": "newton",
+      "category": "physics",
+      "name": "Newton",
+      "url": "https://github.com/newton-physics/newton",
+      "license": "Apache-2.0 code; separate third-party notices",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Already Starforge companion; use existing fork and cloth examples."
+    },
+    {
+      "id": "pbd",
+      "category": "physics",
+      "name": "PositionBasedDynamics",
+      "url": "https://github.com/InteractiveComputerGraphics/PositionBasedDynamics",
+      "license": "MIT code",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "XPBD/PBD constraints and collision reference."
+    },
+    {
+      "id": "unity-cloth",
+      "category": "physics",
+      "name": "UnityClothSimulation",
+      "url": "https://github.com/ndossche/UnityClothSimulation",
+      "license": "MIT code except included assets",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "CPU/GPU spring cloth reference; exclude unlicensed demo assets."
+    },
+    {
+      "id": "fusion",
+      "category": "physics",
+      "name": "Fusion",
+      "url": "https://github.com/Ninjajie/Fusion",
+      "license": "MIT code",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "GPU PBD cloth and compute shader examples."
+    },
+    {
+      "id": "ucloth",
+      "category": "physics",
+      "name": "UCloth",
+      "url": "https://github.com/matelemons/UCloth",
+      "license": "MIT code",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Burst cloth prototype; check compatibility before use."
+    },
+    {
+      "id": "sakura-stockings",
+      "category": "research",
+      "name": "Sakura Rabbit Stocking Tears",
+      "url": "https://sakura-rabbit.fanbox.cc/posts/12961828",
+      "license": "Exact post inaccessible; no redistribution permission established",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Reference only; no source download or access bypass."
+    },
+    {
+      "id": "sakura-patreon",
+      "category": "research",
+      "name": "Sakura Rabbit public Patreon",
+      "url": "https://www.patreon.com/cw/SakuraRabbit",
+      "license": "Creator terms restrict commercial reuse/resale; post-specific terms vary",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Public demonstrations and learning; free membership not proof of source access."
+    },
+    {
+      "id": "sakura-hand",
+      "category": "research",
+      "name": "Sakura Rabbit Hand",
+      "url": "https://www.patreon.com/SakuraRabbit/posts/hand-175757395",
+      "license": "Learning/research; substantial derivative terms; no original redistribution",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Wrist rotation and skin shading reference; no source copied."
+    },
+    {
+      "id": "sakura-payhip",
+      "category": "research",
+      "name": "Sakura Rabbit Payhip",
+      "url": "https://payhip.com/SakuraRabbit",
+      "license": "Learning/noncommercial; paid catalog excluded",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Watchlist only, not free assets."
+    }
+  ]
+}
