@@ -1,0 +1,42 @@
+# Starforge Character Creation Lab
+
+A zero-cost-first, modular model and wardrobe pipeline for original anime-style VRM characters. This directory is independent of the existing Apache-2.0 engine core. No third-party model binaries, shaders, private designs or paid research files are committed.
+
+## Start here
+
+- [catalog.json](catalog.json): 37 curated entries with source, license caveats, acquisition policy and purpose.
+- [acquire.py](acquire.py): list/filter sources; explicitly fetch selected public Git projects or CC0 texture maps into an external local cache. Nothing is installed or executed automatically.
+- [PIPELINE.md](PIPELINE.md): character construction, garment taxonomy, fitting, material and physics experiments, quality gates.
+
+From repository root, with Python 3.10+ and Git installed:
+
+```sh
+python character_creation/acquire.py list
+python character_creation/acquire.py list --category wardrobe
+python character_creation/acquire.py fetch satin georgette
+python character_creation/acquire.py fetch liltoon pbd univrm
+```
+
+Default destination: ~/.cache/starforge/character_creation (outside the public repository). Use --cache with an absolute path before the subcommand if desired. Git downloads record the resolved commit; texture downloads record SHA-256 and source URL. Manual entries print their official source and require a human license check. Inspect downloads before running any third-party tool. API calls: Powered by [Poly Haven](https://polyhaven.com/), [API terms](https://github.com/Poly-Haven/Public-API/blob/master/ToS.md).
+
+## First sprint (no purchases)
+
+1. Install MPFB2 and its CC0 system pack separately in Blender 4.5; collect legal garments, shoes, hair and base meshes into the local library.
+2. Try OpenSew for tailored corsets, panel skirts, sleeves and shorts. Verify tool compatibility against Blender 4.5 before switching versions. Cloth Lab examples may require Blender 5.2+.
+3. Download CC0 satin and georgette textures, build material swatches and original reusable metal trim.
+4. Study lilToon/Poiyomi as external Unity references, not as direct Blender substitutes. Use original meshes and texture maps; no extracted commercial game models.
+5. Benchmark Newton cloth and contact deformation, then test on a single skirt/sleeve before full-body integration.
+
+## License and clean-room policy
+
+Catalog policies:
+- asset: upstream indicates an open asset license; confirm actual file and provenance before production.
+- external-tool: use separately under its own terms; do not assume code, weights, examples and outputs share a license.
+- review: manual evaluation, no automated downloads or production use until approved.
+- reference: public research link only, never auto-download or mirror.
+
+The public repository remains Apache-2.0 for original Starforge code. Store all upstream downloads externally; preserve original license texts, notices, version and hashes. Free price is not permission to redistribute or use commercially. No gated sources, no game rips, no marketplace bulk scraping. CC BY requires credit; GPL tools may run separately, but GPL code must not be casually incorporated into Apache core. VRM metadata and underlying asset licenses both require review.
+
+Sakura Rabbit: public project descriptions are useful for research; Patreon/FANBOX/Payhip source access is not established as free and redistribution is restricted. The linked FANBOX post was inaccessible in this research pass. Do not download gated files or copy their implementation into the public repo. Use public literature and independently documented implementations.
+
+This catalog is a starting collection, not an exhaustive archive. Marketplace entries and local compatibility have not been tested. No third-party binaries are currently included.
