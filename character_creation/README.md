@@ -4,7 +4,7 @@ A zero-cost-first, modular model and wardrobe pipeline for original anime-style 
 
 ## Start here
 
-- [catalog.json](catalog.json): 76 curated entries with source, license caveats, acquisition policy and purpose.
+- [catalog.json](catalog.json): 112 curated entries with source, license caveats, acquisition policy and purpose.
 - [acquire.py](acquire.py): list/filter sources; explicitly fetch selected public Git projects or CC0 texture maps into an external local cache. Nothing is installed or executed automatically.
 - [PIPELINE.md](PIPELINE.md): character construction, garment taxonomy, fitting, material and physics experiments, quality gates.
 
@@ -29,7 +29,19 @@ Default destination: ~/.cache/starforge/character_creation (outside the public r
 - HairMesh: stylized locks from curves (Blender 5.1+); AMD TressFX: GPU strands.
 - Museum collections: garment scans, corsets, boots and ornamental references; review per-object rights.
 
-18 catalog entries support explicit automated acquisition. To list them, run the CLI or inspect the method field in catalog.json. The rest are source links requiring manual acquisition or review. No remote downloads have been executed here.
+23 catalog entries support explicit automated acquisition. To list them, run the CLI or inspect the method field in catalog.json. The rest are source links requiring manual acquisition or review. No remote downloads have been executed here.
+
+## Wardrobe and ornament shortlist (third sweep)
+
+- [Quaternius fantasy outfits](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html): free subset of a CC0 modular kit with 12 outfits and 62 parts in the full pack; use for modular construction, not as an AAA-detail target.
+- [Khronos Corset](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/Corset/README.md): official CC0 GLB, credited to UX3D; isolate garment from mannequin.
+- [MyGen3D fashion collection](https://mygen3d.com/hs_collection.php?cat=fashion): museum garment scans; confirm original license and retopologize.
+- [Ink/Stitch](https://inkstitch.org/) + [Blender Embroidery Importer](https://extensions.blender.org/add-ons/embroidery-importer/): original SVG motif to stitch curves to raised thread geometry. For gold ornaments, import original or cleared SVG, bevel/extrude curves, conform to surface, and retain separate metal material.
+- [Elastic Clothing Fit](https://github.com/VRC-Staples/Elastic-Clothing-Fit) + [Robust Weight Transfer](https://github.com/sentfromspacevr/robust-weight-transfer): fit clothing and refine skinning without destroying the silhouette or dynamics groups. Review terms first.
+- [Anime SDF Gen](https://github.com/xht8723/Anime-SDF-Gen): author face-shadow threshold textures from original art. [SDF Face Shadow Baker](https://github.com/ReefSnax/blender-sdf-face-shadow-baker): generate masks from original geometry.
+- [CurioMesh](https://github.com/CurioCrafter/CurioMesh), [OpenRetopo](https://github.com/Guillermode20/OpenRetopo), [Instant Meshes](https://github.com/wjakob/instant-meshes): quad retopology candidates, especially useful for garment scans and footwear. Validate edge flow around joints.
+
+New catalog entries carry a source_checked date indicating public source discovery, not an executed download or complete legal audit. Use `list --category ornament` and `list --category topology` for the new categories.
 
 ## First sprint (no purchases)
 
