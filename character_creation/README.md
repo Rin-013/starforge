@@ -4,6 +4,8 @@ A zero-cost-first, modular model and wardrobe pipeline for original anime-style 
 
 ## Start here
 
+**Local implementation agents: read [HANDOFF.md](HANDOFF.md) first.** It defines the pilot, budget, workstreams and acceptance gates.
+
 - [catalog.json](catalog.json): 122 curated entries with source, license caveats, acquisition policy and purpose.
 - [acquire.py](acquire.py): list/filter sources; explicitly fetch selected public Git projects or CC0 texture maps into an external local cache. Nothing is installed or executed automatically.
 - [PIPELINE.md](PIPELINE.md): character construction, garment taxonomy, fitting, material and physics experiments, quality gates.
