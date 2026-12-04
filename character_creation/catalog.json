@@ -374,6 +374,397 @@
       "policy": "reference",
       "method": "manual",
       "notes": "Watchlist only, not free assets."
+    },
+    {
+      "id": "mint-realistic",
+      "category": "wardrobe",
+      "name": "Mint realistic clothing",
+      "url": "https://mint.gg/free-3d-models/style/realistic/clothing",
+      "license": "CC0 stated",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "25 GLBs including heels; not rigged."
+    },
+    {
+      "id": "mint-stylized",
+      "category": "wardrobe",
+      "name": "Mint stylized clothing",
+      "url": "https://mint.gg/free-3d-models/style/stylized/clothing",
+      "license": "CC0 stated",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Standalone boots, hats, accessories."
+    },
+    {
+      "id": "smithsonian",
+      "category": "wardrobe",
+      "name": "Smithsonian 3D Open Access",
+      "url": "https://3d.si.edu/",
+      "license": "CC0 only for designated open access assets",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Historical dress, garment scans, jewelry; retopology needed."
+    },
+    {
+      "id": "artheon",
+      "category": "wardrobe",
+      "name": "Artheon clothing and textile scans",
+      "url": "https://www.artheonmuseum.org/3d/type/clothing-and-textiles",
+      "license": "Mixed CC0/CC BY; per object",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Museum garment scans, boots, collars and crowns."
+    },
+    {
+      "id": "innerscene-corset",
+      "category": "wardrobe",
+      "name": "Corset on dress form",
+      "url": "https://www.innerscene.com/tools/library/3d-parts/corset-on-a-dress-form-4079cfd2",
+      "license": "CC0 stated",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Corset scan; separate mannequin and retopologize."
+    },
+    {
+      "id": "broadside",
+      "category": "body",
+      "name": "Broadside anime VRM collection",
+      "url": "https://broadside2037.com/free-3d-anime-characters",
+      "license": "CC0 stated; verify model provenance",
+      "policy": "review",
+      "method": "manual",
+      "notes": "1,754 rigged models advertised; candidate base meshes and fitting fixtures."
+    },
+    {
+      "id": "garmentcode",
+      "category": "garment",
+      "name": "GarmentCode",
+      "url": "https://github.com/maria-korosteleva/GarmentCode",
+      "license": "MIT code; dataset/body terms separate",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Parametric sewing patterns and automatic draping, high priority."
+    },
+    {
+      "id": "garmentcode-data",
+      "category": "research",
+      "name": "GarmentCodeData",
+      "url": "https://igl.ethz.ch/projects/GarmentCodeData/",
+      "license": "Separate dataset license; verify before commercial use",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Large synthetic fitted garment dataset with sewing patterns."
+    },
+    {
+      "id": "garment-measure",
+      "category": "garment",
+      "name": "GarmentMeasurements",
+      "url": "https://github.com/mbotsch/GarmentMeasurements",
+      "license": "Check code/body license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Extract tailoring measurements."
+    },
+    {
+      "id": "costumy",
+      "category": "garment",
+      "name": "Costumy",
+      "url": "https://github.com/cdrinmatane/Costumy",
+      "license": "GPL-3.0",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "2D patterns to stitched 3D meshes."
+    },
+    {
+      "id": "openpattern",
+      "category": "garment",
+      "name": "Open+Pattern",
+      "url": "https://openpattern.io/",
+      "license": "CC BY 4.0 patterns",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Vintage garment panels and patterns; preserve attribution."
+    },
+    {
+      "id": "seamly",
+      "category": "garment",
+      "name": "Seamly2D",
+      "url": "https://github.com/FashionFreedom/Seamly2D",
+      "license": "GPL; confirm exact version",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Parametric pattern drafting."
+    },
+    {
+      "id": "patternstudio",
+      "category": "garment",
+      "name": "Pattern Studio",
+      "url": "https://patternprostudio.com/patterns",
+      "license": "Free access; output terms review",
+      "policy": "review",
+      "method": "manual",
+      "notes": "85 made-to-measure patterns advertised."
+    },
+    {
+      "id": "peoplespatterns",
+      "category": "garment",
+      "name": "People's Patterns",
+      "url": "https://peoplespatterns.com/",
+      "license": "Free with account; output terms review",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Made-to-measure pattern generator."
+    },
+    {
+      "id": "charmorph",
+      "category": "body",
+      "name": "CharMorph",
+      "url": "https://github.com/3Dsamples/CharMorph-blender",
+      "license": "Check tool and character data licenses",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "MB-Lab successor; alternate humanoid generation."
+    },
+    {
+      "id": "mblab",
+      "category": "body",
+      "name": "MB-Lab",
+      "url": "https://github.com/animate1978/MB-Lab",
+      "license": "Check code and model licenses separately",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Legacy anime/humanoid generator; compatibility test."
+    },
+    {
+      "id": "ara3d",
+      "category": "body",
+      "name": "Ara 3D Studio",
+      "url": "https://github.com/olatunde85/3d-gen",
+      "license": "CC0 MakeHuman character data; code and animations separately reviewed",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Agent-driven body, clothing, animation and rig exports."
+    },
+    {
+      "id": "kblood-character",
+      "category": "body",
+      "name": "CharacterCreator",
+      "url": "https://github.com/kblood/CharacterCreator",
+      "license": "CC0 MakeHuman system assets claimed; code/garments review",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Modular GLB characters, swappable hair and cloth runtime."
+    },
+    {
+      "id": "hairmesh",
+      "category": "hair",
+      "name": "HairMesh",
+      "url": "https://github.com/riel-gab/hairmesh",
+      "license": "GPL-3.0 stated",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Anime hair curves; requires Blender 5.1+."
+    },
+    {
+      "id": "hairrig",
+      "category": "hair",
+      "name": "HairRigAddon",
+      "url": "https://github.com/latidoremi/HairRigAddon",
+      "license": "Check license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Hair rigging experiments."
+    },
+    {
+      "id": "rigify",
+      "category": "rigging",
+      "name": "Rigify",
+      "url": "https://extensions.blender.org/add-ons/rigify/",
+      "license": "Blender add-on; GPL",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Humanoid control rigs; export deform bones only."
+    },
+    {
+      "id": "rigger",
+      "category": "rigging",
+      "name": "Rigger",
+      "url": "https://github.com/asu37/Rigger",
+      "license": "GPL-3.0-or-later",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Rig creation and retargeting."
+    },
+    {
+      "id": "octorig",
+      "category": "rigging",
+      "name": "Octorig Studio",
+      "url": "https://github.com/Octonove/octorig-studio",
+      "license": "MIT code; models/dependencies separate",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Automatic body and facial animation toolkit."
+    },
+    {
+      "id": "animstudio",
+      "category": "rigging",
+      "name": "AnimStudio",
+      "url": "https://github.com/Sheggyb/AnimStudio",
+      "license": "AGPL-3.0",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Rigging and animation editing; run separately."
+    },
+    {
+      "id": "mesh2motion",
+      "category": "rigging",
+      "name": "Mesh2Motion",
+      "url": "https://mesh2motion.org/",
+      "license": "Review software and animation asset licenses",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Browser-based animation and export."
+    },
+    {
+      "id": "quaternius",
+      "category": "animation",
+      "name": "Quaternius",
+      "url": "https://quaternius.com/",
+      "license": "Check pack-specific license",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Universal base characters and motion libraries."
+    },
+    {
+      "id": "kenney",
+      "category": "wardrobe",
+      "name": "Kenney assets",
+      "url": "https://kenney.nl/assets",
+      "license": "CC0 for asset packs; check individual pack",
+      "policy": "asset",
+      "method": "manual",
+      "notes": "Prototyping accessories, characters and props."
+    },
+    {
+      "id": "backlace",
+      "category": "shader",
+      "name": "Backlace",
+      "url": "https://github.com/kleineluka/backlace",
+      "license": "MIT lineage; confirm current notices",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "SDF face shadows, stocking, eye parallax, hair and silk response."
+    },
+    {
+      "id": "urp-anime",
+      "category": "shader",
+      "name": "Unity URP Anime Style Cel Shader",
+      "url": "https://github.com/hatfullr/UnityURP-AnimeStyleCelShader",
+      "license": "MIT",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "Custom character shading and post-processing."
+    },
+    {
+      "id": "goo-engine",
+      "category": "shader",
+      "name": "Goo Engine source",
+      "url": "https://github.com/dillongoostudios/goo-engine",
+      "license": "GPL Blender source; paid binaries not included",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "NPR rendering extensions; source build only if free."
+    },
+    {
+      "id": "ucupaint",
+      "category": "material",
+      "name": "Ucupaint",
+      "url": "https://github.com/ucupumar/ucupaint",
+      "license": "Check add-on license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Layered painting and material authoring in Blender."
+    },
+    {
+      "id": "velvet",
+      "category": "material",
+      "name": "Poly Haven Velour Velvet",
+      "url": "https://polyhaven.com/a/velour_velvet",
+      "license": "CC0",
+      "policy": "asset",
+      "method": "polyhaven",
+      "notes": "Velvet sheen and pile.",
+      "asset_id": "velour_velvet"
+    },
+    {
+      "id": "unity-hair",
+      "category": "hair",
+      "name": "Unity Demo Team Hair",
+      "url": "https://github.com/Unity-Technologies/com.unity.demoteam.hair",
+      "license": "Unity Companion License",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "GPU strand rendering and simulation for Unity only."
+    },
+    {
+      "id": "unity-sdf",
+      "category": "physics",
+      "name": "Unity Mesh to SDF",
+      "url": "https://github.com/Unity-Technologies/com.unity.demoteam.mesh-to-sdf",
+      "license": "Unity-dependent license; verify code notices",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "Animated collision distance fields."
+    },
+    {
+      "id": "tressfx",
+      "category": "hair",
+      "name": "AMD TressFX",
+      "url": "https://github.com/GPUOpen-Effects/TressFX",
+      "license": "MIT code; samples separately reviewed",
+      "policy": "external-tool",
+      "method": "git",
+      "notes": "GPU hair simulation and rendering."
+    },
+    {
+      "id": "unified-solver",
+      "category": "physics",
+      "name": "Unity unified solver",
+      "url": "https://github.com/JohannHotzel/unified-solver",
+      "license": "Check license",
+      "policy": "external-tool",
+      "method": "manual",
+      "notes": "XPBD cloth, soft bodies and GPU constraints."
+    },
+    {
+      "id": "unity-defender",
+      "category": "research",
+      "name": "Unity HDRP Defender demo",
+      "url": "https://github.com/UnityTechnologies/HDRP-Defender-Character-Demo",
+      "license": "Character educational/noncommercial only; attribution required",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Hair and skin reference; exclude from production."
+    },
+    {
+      "id": "assetfurnace",
+      "category": "research",
+      "name": "AssetFurnace",
+      "url": "https://github.com/Bingeljell/image-to-3dlab",
+      "license": "Apache-2.0 project claimed; model weights separately licensed",
+      "policy": "review",
+      "method": "manual",
+      "notes": "Local image-to-3D pipeline; review each model and dependency."
+    },
+    {
+      "id": "blender-addon-index",
+      "category": "research",
+      "name": "Awesome open-source Blender add-ons",
+      "url": "https://github.com/naranyala/awesome-3d-blender-addons",
+      "license": "Per linked project",
+      "policy": "reference",
+      "method": "manual",
+      "notes": "Discover retopology, hair, rigging and UV tools."
     }
   ]
 }
