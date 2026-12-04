@@ -4,7 +4,7 @@ A zero-cost-first, modular model and wardrobe pipeline for original anime-style 
 
 ## Start here
 
-- [catalog.json](catalog.json): 37 curated entries with source, license caveats, acquisition policy and purpose.
+- [catalog.json](catalog.json): 76 curated entries with source, license caveats, acquisition policy and purpose.
 - [acquire.py](acquire.py): list/filter sources; explicitly fetch selected public Git projects or CC0 texture maps into an external local cache. Nothing is installed or executed automatically.
 - [PIPELINE.md](PIPELINE.md): character construction, garment taxonomy, fitting, material and physics experiments, quality gates.
 
@@ -18,6 +18,18 @@ python character_creation/acquire.py fetch liltoon pbd univrm
 ```
 
 Default destination: ~/.cache/starforge/character_creation (outside the public repository). Use --cache with an absolute path before the subcommand if desired. Git downloads record the resolved commit; texture downloads record SHA-256 and source URL. Manual entries print their official source and require a human license check. Inspect downloads before running any third-party tool. API calls: Powered by [Poly Haven](https://polyhaven.com/), [API terms](https://github.com/Poly-Haven/Public-API/blob/master/ToS.md).
+
+## Expanded acquisition sweep
+
+- GarmentCode (MIT): programmable sewing patterns and draping. Start with its code; dataset and body assets have separate terms.
+- Open+Pattern (CC BY 4.0): vintage sewing patterns, with attribution.
+- Mint: 59 advertised CC0 clothing/accessory GLBs; standalone meshes, not fitted garments.
+- Broadside: advertises 1,754 CC0 VRMs; verify provenance per model before production.
+- Backlace: Unity shader reference for fabric, stockings, SDF faces, eye parallax and hair.
+- HairMesh: stylized locks from curves (Blender 5.1+); AMD TressFX: GPU strands.
+- Museum collections: garment scans, corsets, boots and ornamental references; review per-object rights.
+
+18 catalog entries support explicit automated acquisition. To list them, run the CLI or inspect the method field in catalog.json. The rest are source links requiring manual acquisition or review. No remote downloads have been executed here.
 
 ## First sprint (no purchases)
 
