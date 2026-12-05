@@ -260,7 +260,8 @@ class Gait:
 
     def _advance(self, dt: float, c: Course) -> None:
         speed = float(np.linalg.norm(c.vel))
-        self.nominal = 0.5 * (1.55 + 0.45 * min(speed / CRUISE, 1.25))  # cycles/s; 2 steps/s (120/min) at cruise
+        pace = max(speed, 0.5 * abs(c.yaw_rate))  # turning on the spot steps quicker too
+        self.nominal = 0.5 * (1.55 + 0.45 * min(pace / CRUISE, 1.25))  # cycles/s; 2 steps/s (120/min) at cruise
         if self.frozen and c.moving:
             self.frozen = False
         if self.frozen:
@@ -385,9 +386,9 @@ class Gait:
         for side, leg in self.legs.items():
             sgn = leg["sgn"]
             sph = ph - TAU * leg["arm_lag"]
-            swing = sgn * sw * a * 15.0 * DEG * leg["arm"] * math.cos(sph) + 3.0 * DEG + rest * self._drift(4, 1.5 * DEG)
+            swing = sgn * sw * a * 12.0 * DEG * leg["arm"] * math.cos(sph) - 6.0 * DEG + rest * self._drift(4, 1.5 * DEG)
             fwdness = 0.5 * (1.0 + sgn * math.cos(sph - TAU * 0.05))
-            elbow = (13.0 + sw * a * (4.0 + 14.0 * fwdness)) * DEG * leg["elbow"] + 0.5 * DEG * breath
+            elbow = (10.0 + sw * a * (2.0 + 10.0 * fwdness)) * DEG * leg["elbow"] + 0.5 * DEG * breath
             shrug = 2.0 * DEG - 0.8 * DEG * breath
             mats[side + "Shoulder"] = rot_y(sgn * shrug)
             mats[side + "UpperArm"] = rot_x(swing) @ rot_y(sgn * (72.0 * DEG - shrug))

@@ -111,6 +111,28 @@ def draw_sheet(ctl: LocomotionController, rig: Rig, pos: np.ndarray, frames, roo
     plt.close(fig)
 
 
+def draw_cycle(ctl: LocomotionController, rig: Rig, pos: np.ndarray, t0: float, out: Path) -> None:
+    """Ten large poses 0.1 s apart from t0 (a steady straight walk), side and front, in her direction of travel."""
+    links = _bones(ctl, rig)
+    picks = np.arange(int(t0 * 60), int((t0 + 1.0) * 60), 6)
+    fwd = pos[picks[-1], 0, :2] - pos[picks[0], 0, :2]
+    fwd /= np.linalg.norm(fwd)
+    right = np.array([fwd[1], -fwd[0]])
+    fig, axs = plt.subplots(2, 1, figsize=(16, 9))
+    for k, f in enumerate(picks):
+        rel = pos[f, :, :2] - pos[f, 0, :2]
+        for ax, h in ((axs[0], rel @ fwd), (axs[1], rel @ right)):
+            for a, b, side in links:
+                ax.plot([h[a] + k * 0.6, h[b] + k * 0.6], [pos[f, a, 2], pos[f, b, 2]], color=LINKS_COLOR.get(side, "k"), lw=2)
+    for ax, title in zip(axs, ("side, her front to the right, one cycle, 0.1 s apart", "front, her right to the right")):
+        ax.set_aspect("equal")
+        ax.axhline(0.0, color="gray", lw=0.5)
+        ax.set_title(title)
+    fig.tight_layout()
+    fig.savefig(out, dpi=80)
+    plt.close(fig)
+
+
 def main() -> None:
     local = json.loads((ROOT / "live.local.json").read_text(encoding="utf-8"))
     rig = load_rig(local["avatar"])
@@ -122,7 +144,10 @@ def main() -> None:
     script = [(1.5, {"type": "go", "spot": "desk"}), (6.0, {"type": "go", "spot": "centre"})]
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
-    rooms = [("room", load_room())] + [(Path(p).stem, load_room(p)) for p in sys.argv[1:]]
+    walk = load_room()
+    ctl, pos, _ = run(rig, walk, [(0.2, {"type": "walk_to", "x": walk["walkable"]["max"][0] - 0.2, "y": walk["walkable"]["max"][1] - 0.2})], 4.0)
+    draw_cycle(ctl, rig, pos, 2.3, out / "avatar_cycle.png")
+    rooms = [("room", walk)] + [(Path(p).stem, load_room(p)) for p in sys.argv[1:]]
     for tag, room in rooms:
         ctl, pos, frames = run(rig, room, script, 12.0)
         draw_sheet(ctl, rig, pos, frames, room, out / f"avatar_sample_{tag}.png", f"real rig, 12 s sample, {tag}")

@@ -35,8 +35,8 @@ STAGE_ROOM = {  # a second room shaped like the stage's, so nothing may depend o
 ROOMS = {"default": load_room(), "stage": STAGE_ROOM}
 FPS = 60.0
 # Smoothness bounds from the measured maxima of the `walk` take below (start, sharp turns, a command mid-stride,
-# stop, turn on the spot): legs, feet and toes peaked at 738 deg/s (a toe-off in a sharp turn; about 400 deg/s on a
-# straight walk), the upper body at 195 deg/s (hips yaw in a turn), the hips position at 17 m/s^2. A pop (a jump
+# stop, turn on the spot): legs, feet and toes peaked at 719 deg/s (a toe-off in a sharp turn; about 400 deg/s on a
+# straight walk), the upper body at 216 deg/s (hips yaw in a turn), the hips position at 11.6 m/s^2. A pop (a jump
 # within one frame) shows up far above these.
 MAX_LEG_SPEED_DEG = 800.0
 MAX_BODY_SPEED_DEG = 250.0

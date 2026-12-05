@@ -27,7 +27,7 @@ LOOKAHEAD = 0.45  # she steers toward the path point this far ahead (m); her hea
 ARRIVE = 0.35  # within this path length of the goal she turns to the spot's facing (m)
 DECEL = 0.9  # m/s^2, the braking the speed profile plans for
 SPEED_OMEGA, YAW_OMEGA = 4.0, 5.0  # critically damped springs on velocity and facing (rad/s)
-MAX_TURN = 2.2  # rad/s
+MAX_TURN = 2.2  # rad/s walking; standing she turns at 0.3 rad/s until her feet step, 1.4 rad/s stepping in place
 
 
 def load_room(path: str | Path = ROOM_PATH) -> dict:
@@ -214,8 +214,9 @@ class LocomotionController:
         self.vel, self.acc = spring(self.vel, self.acc, v_des, SPEED_OMEGA, dt)
         self.pos = self.pos + self.vel * dt
         yaw, yaw_v = spring(self.yaw, self.yaw_v, self.yaw + wrap(self.yaw_tgt - self.yaw), YAW_OMEGA, dt)
-        if abs(yaw_v) > MAX_TURN:
-            yaw_v = math.copysign(MAX_TURN, yaw_v)
+        turn_cap = 0.3 + 1.1 * self.gait.step_w + (MAX_TURN - 1.4) * min(float(np.linalg.norm(self.vel)) / CRUISE, 1.0)
+        if abs(yaw_v) > turn_cap:
+            yaw_v = math.copysign(turn_cap, yaw_v)
             yaw = self.yaw + yaw_v * dt
         self.yaw, self.yaw_v = wrap(yaw), yaw_v
         moving = bool(np.linalg.norm(v_des) > 0.03 or np.linalg.norm(self.vel) > 0.03
