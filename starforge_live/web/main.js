@@ -100,6 +100,19 @@ const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
 const feetShadow = contactShadow();
 scene.add(feetShadow);
 
+// Springs (hair, coat tails) are usually tuned for an avatar that stands: carried across the room they would
+// stream out behind her as in a gale. They get a centre that travels with her, so they feel TRAVEL_FELT of her
+// travel and all of her turning, swaying and bobbing.
+const TRAVEL_FELT = 0.2;
+const carrier = new THREE.Object3D();
+scene.add(carrier);
+for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = carrier;
+function carry() {
+  hipsNode.getWorldPosition(herPos);
+  carrier.position.set(herPos.x * (1 - TRAVEL_FELT), 0, herPos.z * (1 - TRAVEL_FELT));
+  carrier.updateMatrixWorld();
+}
+
 // ---- frames ----
 let nodes = [], hipsIndex = 0;
 function onHello(msg) {
@@ -125,6 +138,7 @@ function applyFrame(f0, f1, u) {
   if (!posed) {  // springs start from the first pose, not from the T-pose
     vrm.humanoid.update();
     vrm.scene.updateMatrixWorld(true);
+    carry();
     vrm.springBoneManager?.reset();
     posed = true;
   }
@@ -164,7 +178,7 @@ function updateFace(dt) {
 }
 
 function simulate(dt) {
-  hipsNode.getWorldPosition(herPos);
+  carry();
   feetShadow.position.set(herPos.x, 0.016, herPos.z);  // just above the rug
   updateCamera(dt);
   updateFace(dt);
