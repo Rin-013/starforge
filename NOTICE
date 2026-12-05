@@ -13,3 +13,7 @@ Clean-room analytical lighting and motion-rig algorithms are original Apache-2.0
 implementations inspired by published computer graphics research; no proprietary
 studio plugins, non-commercial datasets (SMPL/AMASS/BEAT), or third-party weights
 are included in this repository.
+
+Bundled in starforge_live/web/vendor/ (versions in vendor/VERSIONS.txt, licence files alongside):
+- three.js (https://github.com/mrdoob/three.js), MIT, Copyright 2010-2026 three.js authors
+- @pixiv/three-vrm (https://github.com/pixiv/three-vrm), MIT, Copyright (c) 2019-2026 pixiv Inc.
