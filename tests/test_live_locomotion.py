@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from starforge_core.schema import forward_kinematics_canonical, quat_rotate_vec
-from starforge_live.locomotion import MARGIN, LocomotionController, load_room
+from starforge_live.locomotion import MARGIN, LocomotionController
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE_ROOM = {  # a second room shaped like the stage's, so nothing may depend on the default numbers
@@ -32,7 +32,20 @@ STAGE_ROOM = {  # a second room shaped like the stage's, so nothing may depend o
         "shelf": {"pos": [2.0, 0.8], "facing_deg": -90},
     },
 }
-ROOMS = {"default": load_room(), "stage": STAGE_ROOM}
+PLAIN_ROOM = {  # the room these takes were measured in (the stage's room.json has since filled up with furniture)
+    "walkable": {"min": [-2.6, -2.0], "max": [2.6, 2.1]},
+    "obstacles": [
+        {"name": "bed", "min": [1.2, -2.5], "max": [3.0, -0.3]},
+        {"name": "desk", "min": [-3.0, -2.5], "max": [-1.3, -1.6]},
+    ],
+    "spots": {
+        "centre": {"pos": [0.0, 0.4], "facing_deg": 0},
+        "desk": {"pos": [-2.1, -1.2], "facing_deg": 180},
+        "window": {"pos": [0.0, -1.9], "facing_deg": 180},
+        "bed": {"pos": [0.8, -1.2], "facing_deg": -90},
+    },
+}
+ROOMS = {"default": PLAIN_ROOM, "stage": STAGE_ROOM}
 FPS = 60.0
 # Smoothness bounds from the measured maxima of the `walk` take below (start, sharp turns, a command mid-stride,
 # stop, turn on the spot): legs, feet and toes peaked at 719 deg/s (a toe-off in a sharp turn; about 400 deg/s on a

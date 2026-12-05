@@ -1,0 +1,262 @@
+"""The clip-driven locomotion measured on the synthetic rig. Its clips are recorded from the coded gait (a walk with
+a start and a stop, a quarter turn and its mirror image, an idle), so no private asset is needed. Also the retarget
+from a body model."""
+import math
+import time
+
+import numpy as np
+import pytest
+
+from starforge_live.clipwalk import ClipController, Reel, Track, path_curve
+from starforge_live.locomotion import MARGIN, LocomotionController
+from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, mirrored, planted_frames, retarget
+
+FPS = 60.0
+OPEN = {"walkable": {"min": [-6.0, -6.0], "max": [6.0, 6.0]}, "obstacles": [], "spots": {"here": {"pos": [0.0, 0.0], "facing_deg": 90}}}
+ROOM = {
+    "walkable": {"min": [-2.6, -2.0], "max": [2.6, 2.1]},
+    "obstacles": [
+        {"name": "bed", "min": [1.25, -2.5], "max": [3.0, -0.25]},
+        {"name": "desk", "min": [-3.0, -2.5], "max": [-1.55, -1.25]},
+        {"name": "tank", "min": [-3.0, -0.3], "max": [-2.4, 0.5]},
+    ],
+    "spots": {
+        "centre": {"pos": [0.0, 0.4], "facing_deg": 0},
+        "desk": {"pos": [-2.25, -0.95], "facing_deg": 180},
+        "window": {"pos": [-0.2, -1.8], "facing_deg": 180},
+        "bed": {"pos": [0.85, -1.2], "facing_deg": -90},
+    },
+}
+# Smoothness bounds from the measured maxima of the `take` below (walks, turns, a new goal and a stop in mid-walk):
+# legs and feet peaked at 537 deg/s, the upper body at 151 deg/s, the hips at 21.6 m/s^2 (about 20 in every walk:
+# the coded gait's first steps, played back from 30 fps). A pop (a jump within one frame) shows up far above these.
+MAX_LEG_SPEED_DEG = 800.0
+MAX_BODY_SPEED_DEG = 250.0
+MAX_HIPS_ACCEL = 35.0  # m/s^2
+
+
+def recorded(rig, script, seconds) -> Clip:
+    """The coded gait in the open room as a clip: its body bones at 30 fps, feet planted where the ball is low and slow."""
+    ctl = LocomotionController(rig, OPEN, 0)
+    body, todo, frames = ctl.gait.body, sorted(script, key=lambda s: s[0]), []
+    for k in range(int(round(seconds * 30))):
+        while todo and todo[0][0] <= k / 30:
+            ctl.command(todo.pop(0)[1])
+        frames.append(ctl.step(1 / 30))
+    clip = Clip(body, 30.0, np.stack([f.root_position for f in frames]), np.stack([f.rotations[:len(body)] for f in frames]),
+                np.zeros((len(frames), 2), dtype=bool))
+    pos = joint_positions(clip, rig)
+    for s, name in enumerate(("leftToes", "rightToes")):
+        clip.planted[:, s] = planted_frames(pos[:, body.index(name)], float(rig.rest_world[rig.index(name), 2]), 30.0)
+    return clip
+
+
+@pytest.fixture(scope="module")
+def clips(her_rig):
+    turn = recorded(her_rig, [(0.5, {"type": "go", "spot": "here"})], 6.0)
+    return {"walk": recorded(her_rig, [(1.0, {"type": "walk_to", "x": 0.0, "y": 3.6})], 9.0), "turn_left": turn,
+            "turn_right": mirrored(turn), "idle_1": recorded(her_rig, [], 4.0)}
+
+
+class Take:
+    """A recorded run of the clip controller: frames, FK positions, and which feet stand in the reel being played.
+
+    The script is a list of (when, command), given one after the other: `when` is "arrived" (she has stood idle with
+    nothing left to do for a second) or a number of seconds she has been walking in the reel being played. `sent`
+    holds the frame at which each command went out; the take ends when she has arrived after the last one."""
+
+    def __init__(self, rig, clips, script, seed=0):
+        ctl = ClipController(rig, ROOM, clips, seed)
+        todo, idle = list(script) + [("arrived", None)], 0
+        frames, standing, where, kinds, since, self.sent = [], [], [], [], [], []
+        while todo and len(frames) < 200 * FPS:
+            idle = idle + 1 if ctl.kind == "idle" and ctl.goal is None and not ctl.fresh else 0
+            when, cmd = todo[0]
+            if idle >= FPS if when == "arrived" else ctl.kind == "walk" and ctl.at / ctl.reel.fps >= when:
+                todo.pop(0)
+                self.sent.append(len(frames))
+                if cmd is not None:
+                    ctl.command(cmd)
+            frames.append(ctl.step(1.0 / FPS))
+            last = len(ctl.reel.planted) - 1
+            standing.append(ctl.reel.planted[min(int(ctl.at), last)] & ctl.reel.planted[min(int(ctl.at) + 1, last)])
+            where.append((*ctl.pos, ctl.yaw))
+            kinds.append(ctl.kind)
+            since.append(ctl.at / ctl.reel.fps)
+        self.ctl = ctl
+        self.root = np.stack([f.root_position for f in frames]).astype(np.float64)
+        self.quat = np.stack([f.rotations for f in frames]).astype(np.float64)
+        self.standing, self.where, self.kinds, self.since = np.array(standing), np.array(where), kinds, np.array(since)
+        body = Clip(ctl.bones, FPS, self.root, self.quat, self.standing)
+        self.pos = joint_positions(body, rig)
+        self.ix = {n: i for i, n in enumerate(ctl.bones)}
+
+
+SCRIPT = [("arrived", {"type": "go", "spot": "desk"}), ("arrived", {"type": "go", "spot": "window"}),
+          ("arrived", {"type": "walk_to", "x": 0.6, "y": 1.6}), (1.5, {"type": "walk_to", "x": -1.2, "y": 1.4}),
+          ("arrived", {"type": "go", "spot": "bed"}), ("arrived", {"type": "go", "spot": "centre"}),
+          (1.0, {"type": "stop"})]
+
+
+@pytest.fixture(scope="module")
+def take(her_rig, clips):
+    """Spot to spot with turns, a new goal in mid-walk, and a stop in mid-walk."""
+    return Take(her_rig, clips, SCRIPT)
+
+
+def test_recorded_clips_are_what_the_controller_needs(her_rig, clips):
+    walk = Track.of(clips["walk"], her_rig)
+    assert walk.dist[-1] == pytest.approx(3.6, abs=0.1) and len(walk.landings()) >= 3
+    a, b = walk.cycle()
+    assert 0.5 < walk.dist[b] - walk.dist[a] < 1.5 and walk.first < a < b < walk.last
+    for name, sign in (("turn_left", 1.0), ("turn_right", -1.0)):
+        turn = Track.of(clips[name], her_rig)
+        assert sign * (turn.yaw[-1] - turn.yaw[0]) == pytest.approx(math.pi / 2, abs=0.1), name
+    assert clips["idle_1"].planted.all()
+
+
+def test_arrives_at_spots_and_points_facing_them(take):
+    assert len(take.sent) == len(SCRIPT) + 1  # every command went out and she arrived after the last
+    for i in (0, 1, 3, 4):  # the goals she was left to reach
+        cmd, k = SCRIPT[i][1], take.sent[i + 1] - 1
+        want = ROOM["spots"][cmd["spot"]] if cmd["type"] == "go" else {"pos": [cmd["x"], cmd["y"]]}
+        x, y, yaw = take.where[k]
+        assert math.hypot(x - want["pos"][0], y - want["pos"][1]) < 0.03, (cmd, x, y)
+        assert np.linalg.norm(take.root[k, :2] - want["pos"]) < 0.08, (cmd, take.root[k, :2])
+        if "facing_deg" in want:
+            assert abs((math.degrees(yaw) - want["facing_deg"] + 180.0) % 360.0 - 180.0) < 9.0, (cmd, math.degrees(yaw))
+
+
+def test_planted_foot_stays_still(take):
+    settled = take.since > 0.7  # what the reel before left behind has died away
+    for s, name in enumerate(("leftToes", "rightToes")):
+        move = np.linalg.norm(np.diff(take.pos[:, take.ix[name]], axis=0), axis=1)
+        both = take.standing[1:, s] & take.standing[:-1, s]
+        assert move[both & settled[1:]].max() < 0.0005, (name, move[both & settled[1:]].max())
+        assert move[both].max() < 0.03, (name, move[both].max())  # and never a jump, even across a change of reel
+
+
+def test_feet_on_the_floor_and_knees_never_lock(take, her_rig):
+    floor = float(her_rig.rest_world[her_rig.index("leftToes"), 2])
+    for side in ("left", "right"):
+        assert take.pos[:, take.ix[side + "Toes"], 2].min() > floor - 0.003, side
+        hip, ankle = take.pos[:, take.ix[side + "UpperLeg"]], take.pos[:, take.ix[side + "Foot"]]
+        assert (np.linalg.norm(ankle - hip, axis=1) / (take.ctl.upper + take.ctl.lower)).max() < 0.9995, side
+
+
+def test_stays_in_the_room_and_off_the_furniture(take):
+    xy = take.root[:, :2]
+    lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])
+    assert np.all(xy >= lo - 0.05) and np.all(xy <= hi + 0.05)
+    body = MARGIN - 0.11  # her hips keep the margin less the curve's allowance (clipwalk.CUT) and a little sway
+    for o in ROOM["obstacles"]:
+        inside = np.all(xy > np.array(o["min"]) - body, axis=1) & np.all(xy < np.array(o["max"]) + body, axis=1)
+        assert not inside.any(), o["name"]
+
+
+def test_new_goal_and_stop_in_mid_walk(take):
+    k = take.sent[3]  # the new goal came while she walked: she bends toward it without standing still in between
+    assert set(take.kinds[k:k + take.kinds[k:].index("idle")]) == {"walk"}
+    k = take.sent[6]  # the stop
+    assert take.kinds[k] == "walk" and take.kinds[-1] == "idle"
+    stopped = k + take.kinds[k:].index("idle")
+    assert (stopped - k) / FPS < 4.5  # she is standing again within a few seconds
+    assert np.linalg.norm(take.where[stopped, :2] - take.where[k, :2]) < 2.5
+    assert np.linalg.norm(take.where[-1, :2] - ROOM["spots"]["centre"]["pos"]) > 0.3  # and did not go on to the goal
+
+
+def test_no_pops(take):
+    q = take.quat
+    speed = np.degrees(2 * np.arccos(np.abs(np.sum(q[1:] * q[:-1], -1)).clip(0, 1))) * FPS
+    for bound, part in ((MAX_LEG_SPEED_DEG, ("Leg", "Foot", "Toes")),
+                        (MAX_BODY_SPEED_DEG, ("hips", "spine", "chest", "neck", "head", "Shoulder", "Arm", "Hand"))):
+        js = [j for n, j in take.ix.items() if any(p in n for p in part)]
+        assert speed[:, js].max() < bound, (speed[:, js].max(), take.ctl.bones[js[int(np.argmax(speed[:, js].max(0)))]])
+    acc = np.linalg.norm(np.diff(take.root, 2, axis=0), axis=1) * FPS * FPS
+    assert acc.max() < MAX_HIPS_ACCEL, (acc.max(), np.argmax(acc) / FPS)
+
+
+def test_deterministic_unit_and_finite(her_rig, clips, take):
+    again = Take(her_rig, clips, SCRIPT[:2])
+    n = take.sent[2]  # up to the third command the two runs were told the same
+    assert n > 15 * FPS and np.array_equal(again.quat[:n], take.quat[:n]) and np.array_equal(again.root[:n], take.root[:n])
+    assert np.all(np.isfinite(take.quat)) and np.all(np.isfinite(take.root))
+    assert np.allclose(np.linalg.norm(take.quat, axis=-1), 1.0, atol=1e-5)
+
+
+def test_step_time_and_frame_layout(her_rig, clips):
+    ctl = ClipController(her_rig, ROOM, clips)
+    f = ctl.step(1 / FPS)
+    assert ctl.bones[0] == "hips" and "leftIndexProximal" in ctl.bones and len(set(ctl.bones)) == len(ctl.bones)
+    assert f.rotations.shape == (len(ctl.bones), 4) and f.root_position.shape == (3,)
+    ctl.command({"type": "go", "spot": "window"})
+    for _ in range(600):
+        if ctl.kind == "walk":
+            break
+        ctl.step(1 / FPS)
+    t0 = time.perf_counter()
+    for _ in range(100):
+        ctl.step(1 / FPS)
+    assert ctl.kind == "walk" and (time.perf_counter() - t0) / 100 * 1000 < 2.0
+
+
+def test_short_walks_only_shorten_her_strides(her_rig, clips):
+    for dist in (0.4, 0.9, 1.5, 2.2, 3.1, 4.4):
+        ctl = ClipController(her_rig, OPEN, clips)
+        ctl.command({"type": "walk_to", "x": 0.0, "y": dist})
+        strides = set()
+        for _ in range(int(14 * FPS)):
+            ctl.step(1 / FPS)
+            if ctl.kind == "walk":
+                strides.add(ctl.reel.stride)
+        assert strides and max(strides) <= 1.0 + 1e-9 and min(strides) > 0.15, (dist, strides)
+        assert ctl.kind == "idle" and math.hypot(ctl.pos[0], ctl.pos[1] - dist) < 0.03, (dist, ctl.pos)
+
+
+def test_path_curve_bends_into_the_path_or_says_it_cannot():
+    curve, heading, arrived = path_curve([np.array([0.0, 0.0]), np.array([0.0, 3.0])], math.radians(20.0))
+    assert arrived and np.allclose(curve[-1], [0.0, 3.0]) and abs(heading[-1]) < math.radians(10.0)
+    steps = np.linalg.norm(np.diff(curve, axis=0), axis=1)
+    assert steps.max() < 0.07  # no jump onto the goal
+    assert np.abs(np.diff(heading)).max() < 0.07  # and no kink: the bend is limited
+    _, _, arrived = path_curve([np.array([0.0, 0.0]), np.array([0.5, 0.0])], 0.0)  # half a metre straight to her side
+    assert not arrived
+
+
+def test_reel_loops_the_walk_cycle_without_a_seam(her_rig, clips):
+    track = Track.of(clips["walk"], her_rig)
+    a, b = track.cycle()
+    reel = Reel(track, [(track.first, a), (a, b), (a, b), (a, b), (b, track.last + 1)], 0.024)
+    assert reel.dist[-1] == pytest.approx(track.dist[track.last] - track.dist[track.first] + 2 * (track.dist[b] - track.dist[a]), abs=1e-6)
+    assert np.all(np.diff(reel.dist) > -1e-9)
+    assert np.linalg.norm(np.diff(reel.root, axis=0), axis=1).max() < 0.06  # the hips never jump (30 fps frames)
+    assert np.linalg.norm(np.diff(reel.centre, axis=0), axis=1).max() < 0.05
+
+
+def test_retarget_keeps_the_pose_and_plants_the_feet(her_rig):
+    bones = [b for b in JOINT if b in her_rig.names]
+    rest = np.zeros((22, 3))
+    for b in bones:
+        rest[JOINT[b]] = her_rig.rest_world[her_rig.index(b)] @ TO_ENGINE  # engine -> source axes
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]  # the source has a third spine joint the rig lacks
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    n = 60
+    rotmat = np.tile(np.eye(3), (n, 22, 1, 1))
+    roll = np.radians(60.0) * np.sin(np.linspace(0.0, np.pi, n))  # roll the left arm about its own length and back
+    rotmat[:, 16] = np.stack([[[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]] for a in roll])
+    transl = np.zeros((n, 3))
+    transl[:, 2] = np.linspace(0.0, 0.3, n)  # the body drifts forward over standing feet
+    clip = retarget(rotmat, transl, rest, parents, 0.0, her_rig)
+    assert clip.planted.all() and foot_slide(clip, her_rig) < 1e-4
+    assert clip.root[-1, 1] - clip.root[0, 1] == pytest.approx(0.3, abs=0.01)  # source front (+Z) is engine front (+Y)
+    pos = joint_positions(clip, her_rig)
+    arm = pos[:, clip.bones.index("leftLowerArm")] - pos[:, clip.bones.index("leftUpperArm")]
+    assert arm[0, 0] < -0.2 and abs(arm[0, 1]) < 0.01  # T-pose: her left arm points to -X
+    mid = arm[n // 2] / np.linalg.norm(arm[n // 2])
+    assert math.degrees(math.acos(min(abs(mid[0]), 1.0))) < 1.0  # rolled, the arm still points the same way
+    assert abs(clip.quats[n // 2, clip.bones.index("leftUpperArm"), 0]) == pytest.approx(math.sin(roll[n // 2] / 2), abs=0.01)
+    other = mirrored(clip)
+    assert np.allclose(mirrored(other).quats, clip.quats) and np.allclose(other.root[:, 0], -clip.root[:, 0])
+    left, right = clip.bones.index("leftUpperArm"), clip.bones.index("rightUpperArm")
+    assert np.allclose(other.quats[:, right], clip.quats[:, left] * [1, -1, -1, 1], atol=1e-6)
+    assert np.allclose(other.quats[:, left], [0, 0, 0, 1], atol=1e-6)

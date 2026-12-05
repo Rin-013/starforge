@@ -25,7 +25,11 @@ python -m starforge_live
 Then open `http://127.0.0.1:<port>/` (the wide camera). Other cameras: `?cam=follow` (keeps her
 framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `walk_to`.
 
-What drives her is `SOURCE_FACTORY` in `starforge_live/server.py` (the pose-check tour for now).
+What drives her is `SOURCE_FACTORY` in `starforge_live/server.py`: `clipwalk.walker`. She idles, and walks
+to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`).
+If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left.npz`, `turn_right.npz`, `idle*.npz`, each a
+`retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
+coded gait walks her (`locomotion.LocomotionController`). `posecheck.PoseCheck` is the left/right pose tour.
 
 ## OBS
 

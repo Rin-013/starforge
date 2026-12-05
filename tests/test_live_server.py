@@ -1,6 +1,8 @@
 """The stage server's two WebSocket modes and files, with a tiny fake source. No private assets."""
 import asyncio
 import json
+import re
+from pathlib import Path
 
 import numpy as np
 from aiohttp import WSMsgType
@@ -50,6 +52,36 @@ def test_files_are_served(tmp_path):
         assert "three" in await (await client.get("/vendor/VERSIONS.txt")).text()
 
     _run(tmp_path, body)
+
+
+def page_modules(web: Path) -> tuple[set[Path], set[Path]]:
+    """The modules the page loads, followed from main.js through the import map: (found, missing)."""
+    html = (web / "index.html").read_text(encoding="utf-8")
+    mapped = json.loads(html.split('<script type="importmap">')[1].split("</script>")[0])["imports"]
+    statement = re.compile(r"""^\s*(?:import|export)\b(?:[^;'"]*?\bfrom)?\s*['"]([^'"]+)['"]""", re.M)
+    found, missing, todo = set(), set(), [web / "main.js"]
+    while todo:
+        path = todo.pop().resolve()
+        if path in found or path in missing:
+            continue
+        if not path.is_file():
+            missing.add(path)
+            continue
+        found.add(path)
+        for name in statement.findall(path.read_text(encoding="utf-8")):
+            if name.startswith("."):
+                todo.append(path.parent / name)
+            else:
+                key = max((k for k in mapped if name == k or (k.endswith("/") and name.startswith(k))), key=len)
+                todo.append(web / (mapped[key] + name[len(key):]))
+    return found, missing
+
+
+def test_every_module_the_page_imports_is_in_the_tree():
+    """A fresh checkout must hold the whole page (three's build folder was once lost to a "build/" ignore rule)."""
+    found, missing = page_modules(Path(server.__file__).parent / "web")
+    assert not missing, sorted(p.name for p in missing)
+    assert {"three.module.js", "three.core.js", "GLTFLoader.js", "room.js"} <= {p.name for p in found}
 
 
 def test_step_is_lockstep_with_a_fresh_source_per_connection(tmp_path):

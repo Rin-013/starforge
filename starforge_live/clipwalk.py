@@ -1,0 +1,504 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Her locomotion from recorded motion: clips of a real walk, turns and idles, laid along the paths she plans.
+
+A clip (retarget.Clip) is cut into a reel: the stretch of frames one action needs, with the walk's middle cycle
+repeated as often as the path is long. Every frame has a trajectory frame (where the body is and where it heads,
+smoothed); the reel says where each trajectory frame goes in the room, so a straight recorded walk follows a curved
+path, and its strides are scaled so the last step lands on the goal. A planted foot stays on the floor point it
+landed on (it keeps the room placement of the middle of its stance), and the legs are re-solved by two-bone IK.
+Where one reel follows another, what the old one was doing (pose and speed) dies away over the new one.
+
+Commands are the coded controller's: walk_to, go (a named spot, ending on its facing), stop.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from starforge_core.schema import quat_inv, quat_mul
+from starforge_live.contract import LiveFrame, MotionSource
+from starforge_live.footik import max_hips_height, quats_from_matrices, rot_z, smin, two_bone_ik
+from starforge_live.gait import Gait, smoothstep, wrap
+from starforge_live.locomotion import LocomotionController, Planner, load_room
+from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs
+from starforge_live.rig import Rig, load_rig
+
+OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
+SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
+REACH = 0.995  # the hips stay low enough that each ankle is within this fraction of the leg's length
+TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
+FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
+MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
+LOOKAHEAD, MAX_BEND, PATH_STEP = 0.4, 1.0 / 0.5, 0.03  # the path she walks: pursuit distance, 1 / turn radius, sampling (m)
+CUT = 0.07  # a curve may come this much nearer to the furniture than the planner's margin (m)
+LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
+JOLT_COST = 1.0  # cutting a walk to a path: a jump between frames of different walking speed costs this much per m/s
+
+
+def _yaw_quat(a: np.ndarray | float) -> np.ndarray:
+    a = np.asarray(a, dtype=float)
+    return np.stack([np.zeros_like(a), np.zeros_like(a), np.sin(a / 2), np.cos(a / 2)], axis=-1)
+
+
+def _smooth(x: np.ndarray, width: int) -> np.ndarray:
+    """Hann-weighted moving average over 2 * width + 1 frames along axis 0 (ends held)."""
+    k = np.hanning(2 * width + 3)[1:-1]
+    pad = np.concatenate([np.repeat(x[:1], width, 0), x, np.repeat(x[-1:], width, 0)])
+    return np.stack([np.convolve(pad[:, i], k / k.sum(), mode="valid") for i in range(x.shape[1])], axis=1)
+
+
+def _same_side(q: np.ndarray, ref: np.ndarray) -> np.ndarray:
+    """q with each quaternion's sign chosen to agree with ref's, so the two can be compared and blended plainly."""
+    return q * np.where(np.sum(q * ref, axis=-1, keepdims=True) < 0.0, -1.0, 1.0)
+
+
+@dataclass
+class Track:
+    """A clip prepared for reels: its feet, and the trajectory frame of every clip frame."""
+
+    clip: Clip
+    ball: np.ndarray  # (T, 2, 3) ball of the left and right foot, clip space
+    centre: np.ndarray  # (T, 2) the trajectory frame's floor position
+    yaw: np.ndarray  # (T,) and heading (0 = +Y, positive to her left)
+    dist: np.ndarray  # (T,) distance travelled along the trajectory
+    first: int  # the frames worth playing: from just before the first step ...
+    last: int  # ... to just after the last
+
+    @staticmethod
+    def of(clip: Clip, rig: Rig) -> Track:
+        pos = joint_positions(clip, rig)
+        ball = pos[:, [clip.bones.index("leftToes"), clip.bones.index("rightToes")]]
+        half = int(round(0.55 * clip.fps))
+        centre = _smooth(clip.root[:, :2].astype(float), half)
+        step = np.diff(centre, axis=0, prepend=centre[:1])
+        dist = np.cumsum(np.linalg.norm(step, axis=1))
+        if dist[-1] > 1.0:  # she travels: the frame heads where she goes; standing frames take the nearest heading
+            moving = np.flatnonzero(np.linalg.norm(step, axis=1) * clip.fps > 0.25)
+            heading = np.unwrap(np.arctan2(-step[moving, 0], step[moving, 1]))
+            yaw = _smooth(np.interp(np.arange(len(dist)), moving, heading)[:, None], half)[:, 0]
+        else:  # she stays: the frame faces where her hips face
+            front = matrices(clip.quats[:, 0])[:, :, 1]
+            yaw = _smooth(np.unwrap(np.arctan2(-front[:, 0], front[:, 1]))[:, None], half)[:, 0]
+        stepping = np.flatnonzero(~clip.planted.all(axis=1))
+        first, last = (stepping[0], stepping[-1]) if len(stepping) else (0, len(dist) - 1)
+        return Track(clip, ball, centre, yaw, dist, max(int(first - LEAD_IN * clip.fps), 0),
+                     min(int(last + LEAD_OUT * clip.fps), len(dist) - 1))
+
+    def landings(self) -> list[int]:
+        """The frames at which the left foot lands: the walk may be cut from any one of them to any other."""
+        return [a for a, _ in runs(self.clip.planted[:, 0]) if self.first < a < self.last]
+
+    def cycle(self) -> tuple[int, int]:
+        """Frames [a, b) of one full walk cycle from the steady middle: two landings of the left foot."""
+        landings = self.landings()
+        mid = 0.5 * (self.dist[self.first] + self.dist[self.last])
+        k = int(np.argmin([abs(0.5 * (self.dist[a] + self.dist[b]) - mid) for a, b in zip(landings, landings[1:])]))
+        return landings[k], landings[k + 1]
+
+
+class Reel:
+    """Frames of a track in playing order (a list of [a, b) blocks), placed in the room.
+
+    Inside the reel everything lives in one unrolled clip space: each block is moved rigidly so that its first
+    trajectory frame continues the block before, and what still differs at such a jump is faded over SEAM frames.
+    `to_pos` and `to_yaw` give every unrolled trajectory frame its place in the room; `stride` scales distances
+    along the heading.
+    """
+
+    def __init__(self, track: Track, blocks: list[tuple[int, int]], rig_floor: float):
+        clip = track.clip
+        parts = {k: [] for k in ("quats", "root", "ball", "centre", "yaw", "dist", "planted")}
+        turn, shift, travelled = 0.0, np.zeros(2), -track.dist[blocks[0][0]]
+        jumps, prev = [], None
+        self.starts = []  # reel index where each block starts
+        for a, b in blocks:
+            if prev is not None and prev != a:  # line this block's first frame up with the frame the last one led to
+                was_yaw, was_at = turn + track.yaw[prev], rot_z(turn)[:2, :2] @ track.centre[prev] + shift
+                turn = was_yaw - track.yaw[a]
+                shift = was_at - rot_z(turn)[:2, :2] @ track.centre[a]
+                travelled += track.dist[prev] - track.dist[a]
+                jumps.append((sum(len(p) for p in parts["yaw"]), prev, a, was_yaw - track.yaw[prev]))
+            self.starts.append(sum(len(p) for p in parts["yaw"]))
+            r2, r3 = rot_z(turn)[:2, :2], rot_z(turn)
+            quats = clip.quats[a:b].astype(float).copy()
+            quats[:, 0] = quat_mul(_yaw_quat(turn), quats[:, 0])
+            parts["quats"].append(quats)
+            parts["root"].append(np.concatenate([clip.root[a:b, :2] @ r2.T + shift, clip.root[a:b, 2:]], axis=1))
+            parts["ball"].append(track.ball[a:b] @ r3.T + [*shift, 0.0])
+            parts["centre"].append(track.centre[a:b] @ r2.T + shift)
+            parts["yaw"].append(track.yaw[a:b] + turn)
+            parts["dist"].append(track.dist[a:b] + travelled)
+            parts["planted"].append(clip.planted[a:b])
+            prev = b
+        self.fps = clip.fps
+        self.quats, self.root, ball, self.centre, self.yaw, self.dist, self.planted = (np.concatenate(parts[k]) for k in parts)
+        n = len(self.yaw)
+        for at, cont, new, turn_before in jumps:  # what the last block led to, minus what this one starts with
+            w = np.array([1.0 - smoothstep(k / SEAM) for k in range(min(SEAM, n - at))])[:, None]
+            led = clip.quats[cont].astype(float)
+            led[0] = quat_mul(_yaw_quat(turn_before), led[0])
+            q = self.quats[at:at + len(w)]
+            target = _same_side(quat_mul(quat_mul(led, quat_inv(self.quats[at]))[None], q), q)
+            self.quats[at:at + len(w)] = q + w[:, None] * (target - q)
+            lead_xy = rot_z(turn_before)[:2, :2] @ (clip.root[cont, :2] - track.centre[cont]) + self.centre[at]
+            self.root[at:at + len(w)] += w * (np.array([*lead_xy, clip.root[cont, 2]]) - self.root[at])
+            lead_ball = (track.ball[cont] - [*track.centre[cont], 0.0]) @ rot_z(turn_before).T + [*self.centre[at], 0.0]
+            ball[at:at + len(w)] += w[:, None] * (lead_ball - ball[at])
+        self.quats /= np.linalg.norm(self.quats, axis=-1, keepdims=True)
+        self.ball = np.stack([ball[:, s] + pin(ball[:, s], self.planted[:, s], rig_floor) for s in (0, 1)], axis=1)
+        self.stances = [runs(self.planted[:, s]) for s in (0, 1)]
+        self.tau = np.stack([self._stance_times(len(self.yaw), self.stances[s]) for s in (0, 1)], axis=1)
+        self.to_pos, self.to_yaw, self.stride = self.centre.copy(), self.yaw.copy(), 1.0
+        self.splices: list[int] = []  # reel indices where a walk may be cut short or redirected
+
+    def flight(self, side: int, held: bool) -> tuple[float, float] | None:
+        """The first stretch of the reel in which a foot is in the air, as (lift, landing) reel times; for a foot
+        `held` on the floor at the reel's start, the stretch after that stance. None if it does not land again."""
+        stances = self.stances[side]
+        standing = bool(stances) and stances[0][0] == 0
+        if standing and not held:
+            return None
+        after = stances[1:] if standing else stances
+        return (float(stances[0][1]) if standing else 0.0, float(after[0][0])) if after else None
+
+    def bake(self, legs: list[tuple], leg_length: float) -> None:
+        """Place every frame in the room, once to_pos, to_yaw and stride are set: hips, body rotations, the ball and
+        the rotation of each foot. The hips are lowered where a leg would have to stretch past REACH, spread over
+        the neighbouring frames so nothing kinks."""
+        n = len(self.yaw)
+        idx = np.arange(n, dtype=float)
+
+        def to_room(p: np.ndarray, when: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            px, py, yaw, cx, cy, clip_yaw = (np.interp(when, idx, v) for v in (
+                self.to_pos[:, 0], self.to_pos[:, 1], self.to_yaw, self.centre[:, 0], self.centre[:, 1], self.yaw))
+            c, s = np.cos(clip_yaw), np.sin(clip_yaw)
+            dx, dy = p[:, 0] - cx, p[:, 1] - cy
+            across, along = c * dx + s * dy, (c * dy - s * dx) * self.stride
+            c, s = np.cos(yaw), np.sin(yaw)
+            return np.stack([px + c * across - s * along, py + s * across + c * along, p[:, 2]], axis=1), yaw - clip_yaw
+
+        self.hips, turn = to_room(self.root, idx)
+        self.body = self.quats.copy()
+        self.body[:, 0] = quat_mul(_yaw_quat(turn), self.body[:, 0])
+        m = matrices(self.body)
+        self.balls, feet, drop = np.empty((n, 2, 3)), np.empty((n, 2, 3, 3)), np.zeros(n)
+        for s, (up, lo, foot, off_up, _, _, off_toes) in enumerate(legs):
+            self.balls[:, s], foot_turn = to_room(self.ball[:, s], self.tau[:, s])
+            twist = np.zeros((n, 3, 3))
+            twist[:, 0, 0] = twist[:, 1, 1] = np.cos(foot_turn - turn)
+            twist[:, 1, 0] = np.sin(foot_turn - turn)
+            twist[:, 0, 1], twist[:, 2, 2] = -twist[:, 1, 0], 1.0
+            feet[:, s] = twist @ m[:, 0] @ m[:, up] @ m[:, lo] @ m[:, foot]
+            leg = self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
+            room = np.sqrt(np.maximum((REACH * leg_length) ** 2 - leg[:, 0] ** 2 - leg[:, 1] ** 2, 0.0))
+            drop = np.maximum(drop, leg[:, 2] - room)
+        if drop.max() > 0.0:
+            drop = np.lib.stride_tricks.sliding_window_view(np.pad(drop, 4, mode="edge"), 9).max(axis=1)
+            self.hips[:, 2] -= _smooth(drop[:, None], 4)[:, 0]
+        self.feet = quats_from_matrices(feet)
+        for q in (self.body, self.feet):  # neighbours on one side, so frames blend plainly
+            flip = np.sum(q[1:] * q[:-1], axis=-1) < 0.0
+            q[1:] *= np.where(np.cumsum(flip, axis=0) % 2 == 1, -1.0, 1.0)[..., None]
+
+    def pose(self, at: float) -> list[np.ndarray]:
+        """Reel time `at` in the room: [hips position, body rotations (the hips row is world), the ball of each foot,
+        each foot's world rotation]. The body goes through its frames on a smooth curve (Catmull-Rom), so its speed
+        has no kink at every clip frame; the feet go straight from frame to frame, so a standing foot stays put."""
+        n = len(self.yaw)
+        i = min(int(at), n - 2)
+        a = at - i
+        four = [max(i - 1, 0), i, i + 1, min(i + 2, n - 1)]
+        w = 0.5 * np.array([-a + 2 * a * a - a ** 3, 2 - 5 * a * a + 3 * a ** 3, a + 4 * a * a - 3 * a ** 3, -a * a + a ** 3])
+        out = [np.tensordot(w, v[four], 1) for v in (self.hips, self.body)]
+        out += [v[i] + a * (v[i + 1] - v[i]) for v in (self.balls, self.feet)]
+        out[1] /= np.linalg.norm(out[1], axis=-1, keepdims=True)
+        out[3] /= np.linalg.norm(out[3], axis=-1, keepdims=True)
+        return out
+
+    @staticmethod
+    def _stance_times(n: int, stances: list[tuple[int, int]]) -> np.ndarray:
+        """For every frame, the reel time whose room placement its foot uses: the middle of the stance it stands in,
+        easing from one stance's to the next while it swings."""
+        mids = [(a, b, 0.5 * (a + b)) for a, b in stances]
+        if not mids:
+            return np.arange(n, dtype=float)
+        tau = np.empty(n)
+        tau[:mids[0][0]] = np.linspace(0.0, mids[0][2], mids[0][0], endpoint=False)
+        for (a, b, m), nxt in zip(mids, mids[1:] + [None]):
+            tau[a:b + 1] = m
+            if nxt is None:
+                tau[b + 1:] = m
+            else:
+                gap = nxt[0] - b
+                tau[b + 1:nxt[0]] = [m + (nxt[2] - m) * smoothstep(k / gap) for k in range(1, gap)]
+        return tau
+
+    def place(self, at: float):
+        """The room placement of reel time `at`: (position 2, yaw, clip-space centre 2, clip-space yaw)."""
+        i = min(int(at), len(self.yaw) - 2)
+        a = at - i
+        return (self.to_pos[i] + a * (self.to_pos[i + 1] - self.to_pos[i]), self.to_yaw[i] + a * (self.to_yaw[i + 1] - self.to_yaw[i]),
+                self.centre[i] + a * (self.centre[i + 1] - self.centre[i]), self.yaw[i] + a * (self.yaw[i + 1] - self.yaw[i]))
+
+
+def path_curve(points: list[np.ndarray], yaw: float) -> tuple[np.ndarray, np.ndarray, bool]:
+    """A walkable curve along the waypoints that leaves along `yaw`: positions (K, 2), headings (K,), and whether it
+    arrives (a last waypoint too near and too far off her heading cannot be curved into)."""
+    pts = np.array(points, dtype=float)
+    seg = np.diff(pts, axis=0)
+    ln = np.maximum(np.linalg.norm(seg, axis=1), 1e-9)
+    cum = np.concatenate([[0.0], np.cumsum(ln)])
+    pos, out, yaws, done = pts[0].copy(), [pts[0].copy()], [yaw], 0.0
+    for _ in range(int(3.0 * cum[-1] / PATH_STEP) + 100):
+        if float(np.linalg.norm(pts[-1] - pos)) < PATH_STEP or len(pts) < 2:
+            break
+        t = np.clip(np.sum((pos - pts[:-1]) * seg, axis=1) / (ln * ln), 0.0, 1.0)
+        s = cum[:-1] + t * ln  # how far along the waypoints she is: the nearest point, never back
+        gap = np.linalg.norm(pts[:-1] + t[:, None] * seg - pos, axis=1) + np.where(s < done - 1e-9, 1e9, 0.0)
+        done = float(s[int(np.argmin(gap))])
+        ahead = min(done + LOOKAHEAD, cum[-1])
+        k = min(int(np.searchsorted(cum, ahead, side="right")) - 1, len(ln) - 1)
+        to = pts[k] + seg[k] * ((ahead - cum[k]) / ln[k]) - pos
+        yaw += min(max(wrap(math.atan2(-to[0], to[1]) - yaw), -MAX_BEND * PATH_STEP), MAX_BEND * PATH_STEP)
+        pos = pos + PATH_STEP * np.array([-math.sin(yaw), math.cos(yaw)])
+        out.append(pos.copy())
+        yaws.append(yaw)
+    arrived = float(np.linalg.norm(pts[-1] - pos)) < 2.0 * PATH_STEP
+    out.append(pts[-1].copy())
+    yaws.append(yaws[-1])
+    return np.array(out), np.array(yaws), arrived
+
+
+class ClipController:
+    """MotionSource: she idles, turns and walks by playing clips; `clips` holds "walk" (stand, walk, stand),
+    "turn_left", "turn_right" (a quarter turn on the spot each) and any number of "idle..." clips."""
+
+    def __init__(self, rig: Rig, room: dict, clips: dict[str, Clip], seed: int = 0):
+        self.planner = Planner(room)
+        self.spots = room["spots"]
+        mid = 0.5 * (self.planner.lo + self.planner.hi)
+        self.pos = mid if self.planner.free_point(mid) else self.planner.center(*self.planner._cell(mid))
+        self.yaw = 0.0
+        gait = Gait(rig, seed, self.pos, self.yaw)  # for its resting fingers
+        body = next(iter(clips.values())).bones
+        self.bones = body + tuple(b for b in gait.bones if b not in gait.body)
+        self.finger_q = gait.finger_q
+        self.tracks = {name: Track.of(c, rig) for name, c in clips.items()}
+        self.idles = sorted(n for n in clips if n.startswith("idle"))
+        self.rng = np.random.default_rng(seed)
+        live = rig.subset(body)
+        self.legs = []
+        for side in ("left", "right"):
+            up, lo, foot, toes = (body.index(side + b) for b in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
+            self.legs.append((up, lo, foot, live.offsets[up].astype(float), live.offsets[lo].astype(float),
+                              live.offsets[foot].astype(float), live.offsets[toes].astype(float)))
+        self.upper, self.lower = float(np.linalg.norm(self.legs[0][4])), float(np.linalg.norm(self.legs[0][5]))
+        self.floor = float(live.rest_world[body.index("leftToes"), 2])
+        self.goal: tuple[np.ndarray, float | None] | None = None  # where she was last told to go, and the facing there
+        self.halt = False
+        self.fresh = False  # a command arrived that the reel in play does not know about
+        self.time = 0.0
+        self.reel, self.at, self.kind, self.cut = None, 0.0, "idle", False
+        # the last two frames before the legs were solved: [hips, body rotations, balls of the feet, foot rotations]
+        self.last, self.prev, self.stood = None, None, np.array([True, True])
+        self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
+        self._play("idle", self._standing(self.tracks[self._next_idle()]))
+
+    # --- reels ------------------------------------------------------------------------------------------------
+
+    def _next_idle(self) -> str:
+        return self.idles[int(self.rng.integers(len(self.idles)))]
+
+    def _standing(self, track: Track, turn: float | None = None) -> Reel:
+        """A clip played where she stands, ending where it began; a turn clip's own turn is stretched to `turn`."""
+        reel = Reel(track, [(0, len(track.yaw)) if turn is None else (track.first, track.last + 1)], self.floor)
+        ramp = np.linspace(0.0, 1.0, len(reel.yaw))
+        swing, drift = reel.yaw - reel.yaw[0], reel.centre - reel.centre[0]
+        reel.to_yaw = self.yaw + (swing - ramp * swing[-1] if turn is None else swing * (turn / swing[-1]))
+        reel.to_pos = self.pos + (drift - ramp[:, None] * drift[-1]) @ rot_z(self.yaw - reel.yaw[0])[:2, :2].T
+        reel.bake(self.legs, self.upper + self.lower)
+        return reel
+
+    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
+        """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if no
+        curve from her heading arrives there, or (with `clear`) if that curve swings too near the furniture."""
+        track = self.tracks["walk"]
+        a, b = track.cycle()
+        curve, heading, arrived = path_curve(points, self.yaw)
+        if not arrived:
+            return None
+        if clear and any(np.any(np.all(curve > lo + CUT, axis=1) & np.all(curve < hi - CUT, axis=1))
+                         for lo, hi in self.planner.boxes if not (np.all(curve[0] > lo) and np.all(curve[0] < hi))):
+            return None
+        arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
+        # the cuts of the clip that could cover the path: its start to one landing, some cycles, another landing to
+        # its stop; the one whose strides need the least shortening is played
+        land, d = track.landings(), track.dist
+        cuts = [([] if running else [(track.first, a)]) + [(a, b)] * n + [(b, track.last + 1)] for n in range(1, 60)]
+        cuts += [([] if running else [(track.first, p)]) + [(q, track.last + 1)]
+                 for p in ([a] if running else land) for q in land if q >= p]
+        speed = np.gradient(d) * track.clip.fps
+
+        def cost(cut: list[tuple[int, int]]) -> float:
+            stride = max(arc[-1], 1e-6) / sum(d[min(y, track.last)] - d[x] for x, y in cut)
+            if stride > 1.0:  # her strides are only ever shortened: longer ones overreach her legs
+                return math.inf
+            jolt = sum(abs(speed[x] - speed[y]) for (_, y), (x, _) in zip(cut, cut[1:]))  # speeds joined at the jumps
+            return -math.log(stride) + JOLT_COST * stride * jolt
+
+        reel = Reel(track, min(cuts, key=cost), self.floor)
+        reel.stride = arc[-1] / reel.dist[-1]
+        s = reel.dist * reel.stride
+        reel.to_pos = np.stack([np.interp(s, arc, curve[:, 0]), np.interp(s, arc, curve[:, 1])], axis=1)
+        reel.to_yaw = np.interp(s, arc, heading)
+        reel.splices = reel.starts[1:]
+        reel.bake(self.legs, self.upper + self.lower)
+        return reel
+
+    def _play(self, kind: str, reel: Reel) -> None:
+        self.reel, self.at, self.kind, self.cut = reel, 0.0, kind, self.last is not None
+
+    def _next(self, running: bool = False) -> None:
+        """Choose what follows: toward the goal if there is one, else stand."""
+        if self.goal is not None and not self.halt:
+            target, facing = self.goal
+            points = self.planner.plan(self.pos.copy(), target)
+            if len(points) > 1 and float(np.linalg.norm(points[-1] - self.pos)) > MIN_WALK:
+                to = points[1] - self.pos
+                turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)
+                if running or abs(turn) <= TURN_FIRST:
+                    # the curve has to keep off the furniture while there is another way: stopping, or turning first
+                    reel = self._walking(points, running, clear=running or abs(turn) > FACING_SLACK)
+                    if reel is not None:
+                        return self._play("walk", reel)
+            else:
+                turn = 0.0 if facing is None else wrap(facing - self.yaw)
+            if running:  # no good curve from this stride: stop, then turn to the goal
+                return self._stop()
+            if abs(turn) > FACING_SLACK:
+                part = turn if abs(turn) <= 0.7 * math.pi else 0.5 * turn  # a wide turn takes two clips
+                return self._play("turn", self._standing(self.tracks["turn_left" if turn > 0 else "turn_right"], part))
+            self.goal = None
+        if running:
+            return self._stop()
+        self.halt = False
+        self._play("idle", self._standing(self.tracks[self._next_idle()]))
+
+    def _stop(self) -> None:
+        """Out of a walk cycle into the clip's stop, straight ahead as far as the room allows."""
+        track = self.tracks["walk"]
+        ahead = (track.dist[track.last] - track.dist[track.cycle()[1]]) * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
+        room = next((f for f in (1.0, 0.75, 0.5, 0.25) if self.planner.free_point(self.pos + f * ahead)
+                     and self.planner.segment_free(self.pos, self.pos + f * ahead)), 0.0)
+        self.halt = False
+        self._play("walk", self._walking([self.pos.copy(), self.pos + room * ahead], True))
+
+    # --- MotionSource -----------------------------------------------------------------------------------------
+
+    def command(self, cmd: dict) -> None:
+        kind = cmd.get("type")
+        if kind == "walk_to":
+            self.goal, self.halt = (np.array([float(cmd["x"]), float(cmd["y"])]), None), False
+        elif kind == "go" and cmd.get("spot") in self.spots:
+            spot = self.spots[cmd["spot"]]
+            self.goal, self.halt = (np.array(spot["pos"], float), math.radians(spot["facing_deg"])), False
+        elif kind == "stop":
+            self.goal, self.halt = None, True
+        else:
+            return
+        self.fresh = True
+
+    def step(self, dt: float) -> LiveFrame:
+        reel = self.reel
+        before, self.at = self.at, self.at + dt * reel.fps
+        if self.fresh and self.kind == "idle":
+            self.fresh = False
+            if not self.halt:
+                self._next()
+        elif self.fresh and self.kind == "walk" and any(before < s <= self.at for s in reel.splices):
+            self.fresh = False
+            self._next(running=True)
+        elif self.at >= len(reel.yaw) - 1:
+            self.fresh = False
+            self._next()
+        self.time += dt
+        return self._frame(self.reel, min(self.at, len(self.reel.yaw) - 1.001), dt)
+
+    def _frame(self, reel: Reel, at: float, dt: float) -> LiveFrame:
+        state = reel.pose(at)
+        self.pos, self.yaw = reel.place(at)[:2]
+        if self.last is not None:
+            state[1], state[3] = _same_side(state[1], self.last[1]), _same_side(state[3], self.last[3])
+        if self.cut:  # first frame of a new reel: how the old one would have gone on, minus how this one starts
+            self.cut = False
+            ahead = reel.pose(min(at + dt * reel.fps, len(reel.yaw) - 1.001))
+            ahead[1], ahead[3] = _same_side(ahead[1], state[1]), _same_side(ahead[3], state[3])
+            last, prev = self.last, self.prev if self.prev is not None else self.last
+            x0 = [last[k] + (last[k] - prev[k]) - state[k] for k in range(4)]
+            v0 = [((last[k] - prev[k]) - (ahead[k] - state[k])) / dt for k in range(4)]
+            hold = [bool(self.stood[s] and reel.planted[0, s]) for s in (0, 1)]
+            for s in (0, 1):
+                for k in (2, 3):
+                    if hold[s]:  # a foot that stands through the change stays exactly as it was until it lifts
+                        x0[k][s], v0[k][s] = last[k][s] - state[k][s], 0.0
+                    elif reel.planted[0, s]:  # a foot the new reel has already landed settles without swinging past
+                        v0[k][s] = 0.0
+            self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], [reel.flight(s, hold[s]) for s in (0, 1)]], 0.0
+        if self.fade is not None:
+            x0, v0, hold, clock, flight = self.fade
+
+            def left(k: int, t: float, s=slice(None)) -> np.ndarray:
+                return (x0[k][s] + (v0[k][s] + OMEGA * x0[k][s]) * t) * math.exp(-OMEGA * t)
+
+            state[0] = state[0] + left(0, self.fade_t)
+            state[1] = state[1] + left(1, self.fade_t)
+            for s in (0, 1):
+                # a foot in the air has shed what was left behind by the time it lands, so it does not slide after
+                gone = 0.0 if flight[s] is None else smoothstep((at - flight[s][0]) / (flight[s][1] - flight[s][0]))
+                state[2][s] += (1.0 - gone) * left(2, clock[s], s)
+                state[3][s] += (1.0 - gone) * left(3, clock[s], s)
+                if not hold[s] or (flight[s] is not None and at > flight[s][0]):
+                    clock[s] += dt
+            state[1] /= np.linalg.norm(state[1], axis=-1, keepdims=True)
+            state[3] /= np.linalg.norm(state[3], axis=-1, keepdims=True)
+            self.fade_t += dt
+            if self.fade_t > 1.5 and min(clock) > 1.5:
+                self.fade = None
+        self.prev, self.last = self.last, state
+        self.stood = reel.planted[min(int(at), len(reel.planted) - 1)]
+
+        hips, quats = state[0].copy(), state[1].copy()
+        m, feet = matrices(quats), matrices(state[3])
+        hips_rot = m[0]
+        ankles = [state[2][s] - feet[s] @ self.legs[s][6] for s in (0, 1)]
+        for s in (0, 1):
+            limit = max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s], self.upper + self.lower, REACH)
+            hips[2] = smin(hips[2], limit, 0.03)
+        for s, (up, lo, foot, off_up, off_lo, off_foot, _) in enumerate(self.legs):
+            hip = hips + hips_rot @ off_up
+            r_up = hips_rot @ m[up]
+            r_lo = r_up @ m[lo]
+            knee, ankle = two_bone_ik(hip, self.upper, self.lower, ankles[s], r_up[:, 1])
+            r_up = between(r_up @ (off_lo / self.upper), (knee - hip) / self.upper) @ r_up
+            r_lo = between(r_lo @ (off_foot / self.lower), (ankle - knee) / self.lower) @ r_lo
+            quats[[up, lo, foot]] = quats_from_matrices(np.stack([hips_rot.T @ r_up, r_up.T @ r_lo, r_lo.T @ feet[s]]))
+        return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, self.finger_q]).astype(np.float32))
+
+
+def walker() -> MotionSource:
+    """What drives her on the stage (server.SOURCE_FACTORY), from the local settings: the clip controller if the data
+    folder holds its clips (clips/walk.npz, turn_left.npz, turn_right.npz and at least one idle*.npz), else the
+    coded gait."""
+    from starforge_live.server import load_config
+
+    cfg = load_config()
+    rig, room = load_rig(cfg["avatar"]), load_room()
+    clips = {p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / "clips").glob("*.npz"))}
+    if {"walk", "turn_left", "turn_right"} <= set(clips) and any(n.startswith("idle") for n in clips):
+        return ClipController(rig, room, clips)
+    return LocomotionController(rig, room)

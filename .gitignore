@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 build/
+!starforge_live/web/vendor/three/build/
 dist/
 .venv/
 node_modules/

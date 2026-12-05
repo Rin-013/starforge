@@ -22,7 +22,7 @@ from aiohttp import WSMsgType, web
 from starforge_live import contract
 from starforge_live.contract import MotionSource
 
-SOURCE_FACTORY = "starforge_live.posecheck.PoseCheck"  # what drives her; the walking controller after the merge
+SOURCE_FACTORY = "starforge_live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
 FPS = 60.0
 HERE = Path(__file__).resolve().parent
 log = logging.getLogger(__name__)
