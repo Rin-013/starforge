@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from starforge_core.schema import forward_kinematics_canonical, quat_rotate_vec
-from starforge_live.locomotion import MARGIN, LocomotionController
+from starforge_live.locomotion import MARGIN, LocomotionController, Planner
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE_ROOM = {  # a second room shaped like the stage's, so nothing may depend on the default numbers
@@ -182,6 +182,19 @@ def test_arrives_at_spots_and_points_inside_the_room(her_rig, room_name):
     body = MARGIN - 0.07  # her hips keep at least the margin less a little for sway and corner cutting
     for o in room["obstacles"]:
         assert not np.any(_inside(xy, np.array(o["min"]) - body, np.array(o["max"]) + body)), (room_name, o["name"])
+
+
+def test_the_way_out_of_a_keep_out_zone_is_never_through_it():
+    """Standing by the bed her hips sway a centimetre into the zone kept clear round it: the path from there to the
+    far side of the bed's corner goes round the zone, no deeper into it than she stood."""
+    planner = Planner(STAGE_ROOM)
+    start, goal = np.array([2.23, -0.04]), np.array(STAGE_ROOM["spots"]["bed"]["pos"])
+    path = planner.plan(start, goal)
+    assert np.allclose(path[0], start) and np.allclose(path[-1], goal)
+    walked = np.concatenate([np.linspace(p, q, 50) for p, q in zip(path, path[1:])])
+    for lo, hi in planner.boxes:
+        deep = np.minimum(walked - lo, hi - walked).min(axis=1)
+        assert deep.max() <= max(deep[0], 0.0) + 1e-6, (deep.max(), walked[int(np.argmax(deep))])
 
 
 def test_no_pops(walk):

@@ -336,8 +336,8 @@ class ClipController:
         if not arrived:
             return None
         if clear and (np.any(curve < self.planner.lo - CUT) or np.any(curve > self.planner.hi + CUT) or any(
-                np.any(np.all(curve > lo + CUT, axis=1) & np.all(curve < hi - CUT, axis=1))
-                for lo, hi in self.planner.boxes if not (np.all(curve[0] > lo) and np.all(curve[0] < hi)))):
+                np.any(deep > max(CUT, deep[0] + 1e-9))  # from inside the margin she may leave it, never go deeper
+                for deep in (np.minimum(curve - lo, hi - curve).min(axis=1) for lo, hi in self.planner.boxes))):
             return None
         arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
         # the cuts of the clip that could cover the path: its start to one landing, some cycles, another landing to
@@ -398,7 +398,7 @@ class ClipController:
         track = self.tracks["walk"]
         ahead = (track.dist[track.last] - track.dist[track.cycle()[1]]) * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
         room = next((f for f in (1.0, 0.75, 0.5, 0.25) if self.planner.free_point(self.pos + f * ahead)
-                     and self.planner.segment_free(self.pos, self.pos + f * ahead)), 0.0)
+                     and self.planner.segment_free(self.pos, self.pos + f * ahead, CUT)), 0.0)
         self.halt = False
         self._play("walk", self._walking([self.pos.copy(), self.pos + room * ahead], True))
 

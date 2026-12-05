@@ -56,12 +56,13 @@ class Planner:
         return bool(np.all(p >= self.lo) and np.all(p <= self.hi)
                     and not any(np.all(p > lo) and np.all(p < hi) for lo, hi in self.boxes))
 
-    def segment_free(self, a: np.ndarray, b: np.ndarray) -> bool:
-        """No grown obstacle crosses the segment (one she starts inside is ignored, so she can leave it)."""
+    def segment_free(self, a: np.ndarray, b: np.ndarray, cut: float = 0.0) -> bool:
+        """No grown obstacle crosses the segment by more than `cut`. Out of one she stands in (her hips sway as she
+        stands) the segment may lead, never deeper into it."""
         d = b - a
         for lo, hi in self.boxes:
-            if np.all(a > lo) and np.all(a < hi):
-                continue
+            deep = max(cut, float(np.minimum(a - lo, hi - a).min()) + 1e-9)
+            lo, hi = lo + deep, hi - deep
             t0, t1 = 0.0, 1.0
             for k in range(2):
                 if abs(d[k]) < 1e-12:
