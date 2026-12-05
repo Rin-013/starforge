@@ -28,11 +28,11 @@ ROOM = {
     },
 }
 # Smoothness bounds from the measured maxima of the `take` below (walks, turns, a new goal and a stop in mid-walk):
-# legs and feet peaked at 537 deg/s, the upper body at 151 deg/s, the hips at 21.6 m/s^2 (about 20 in every walk:
-# the coded gait's first steps, played back from 30 fps). A pop (a jump within one frame) shows up far above these.
+# legs and feet peaked at 537 deg/s, the upper body at 151 deg/s, the hips at 15.3 m/s^2. A pop (a jump within one
+# frame) shows up far above these.
 MAX_LEG_SPEED_DEG = 800.0
 MAX_BODY_SPEED_DEG = 250.0
-MAX_HIPS_ACCEL = 35.0  # m/s^2
+MAX_HIPS_ACCEL = 25.0  # m/s^2
 
 
 def recorded(rig, script, seconds) -> Clip:
@@ -152,6 +152,17 @@ def test_stays_in_the_room_and_off_the_furniture(take):
     for o in ROOM["obstacles"]:
         inside = np.all(xy > np.array(o["min"]) - body, axis=1) & np.all(xy < np.array(o["max"]) + body, axis=1)
         assert not inside.any(), o["name"]
+
+
+def test_turning_back_at_the_wall_keeps_her_in_the_room(her_rig, clips):
+    """Walking into a corner and told to go back: the curve out of her stride would loop outside the room (it
+    did, by 0.32 m), so she stops and turns on the spot instead."""
+    lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])
+    back = Take(her_rig, clips, [("arrived", {"type": "walk_to", "x": 2.5, "y": 2.0}),
+                                 (2.5, {"type": "walk_to", "x": -1.0, "y": 1.9})])
+    xy = back.root[:, :2]
+    assert np.all(xy >= lo - 0.1) and np.all(xy <= hi + 0.1), (xy.min(axis=0), xy.max(axis=0))
+    assert np.linalg.norm(back.where[-1, :2] - [-1.0, 1.9]) < 0.03  # and she still gets there
 
 
 def test_new_goal_and_stop_in_mid_walk(take):

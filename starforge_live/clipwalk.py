@@ -22,7 +22,7 @@ import numpy as np
 
 from starforge_core.schema import quat_inv, quat_mul
 from starforge_live.contract import LiveFrame, MotionSource
-from starforge_live.footik import max_hips_height, quats_from_matrices, rot_z, smin, two_bone_ik
+from starforge_live.footik import max_hips_height, quats_from_matrices, rot_z, two_bone_ik
 from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import LocomotionController, Planner, load_room
 from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs
@@ -31,11 +31,12 @@ from starforge_live.rig import Rig, load_rig
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
 REACH = 0.995  # the hips stay low enough that each ankle is within this fraction of the leg's length
+SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
 MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 LOOKAHEAD, MAX_BEND, PATH_STEP = 0.4, 1.0 / 0.5, 0.03  # the path she walks: pursuit distance, 1 / turn radius, sampling (m)
-CUT = 0.07  # a curve may come this much nearer to the furniture than the planner's margin (m)
+CUT = 0.07  # a curve may leave the walkable floor, or cut into the planner's margin round the furniture, by this (m)
 LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
 JOLT_COST = 1.0  # cutting a walk to a path: a jump between frames of different walking speed costs this much per m/s
 
@@ -307,6 +308,7 @@ class ClipController:
         # the last two frames before the legs were solved: [hips, body rotations, balls of the feet, foot rotations]
         self.last, self.prev, self.stood = None, None, np.array([True, True])
         self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
+        self.sink, self.sink_v = 0.0, 0.0  # how far the hips are lowered for a leg out of reach (m), and how fast
         self._play("idle", self._standing(self.tracks[self._next_idle()]))
 
     # --- reels ------------------------------------------------------------------------------------------------
@@ -326,14 +328,16 @@ class ClipController:
 
     def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
         """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if no
-        curve from her heading arrives there, or (with `clear`) if that curve swings too near the furniture."""
+        curve from her heading arrives there, or (with `clear`) if that curve swings out of the room or too near the
+        furniture."""
         track = self.tracks["walk"]
         a, b = track.cycle()
         curve, heading, arrived = path_curve(points, self.yaw)
         if not arrived:
             return None
-        if clear and any(np.any(np.all(curve > lo + CUT, axis=1) & np.all(curve < hi - CUT, axis=1))
-                         for lo, hi in self.planner.boxes if not (np.all(curve[0] > lo) and np.all(curve[0] < hi))):
+        if clear and (np.any(curve < self.planner.lo - CUT) or np.any(curve > self.planner.hi + CUT) or any(
+                np.any(np.all(curve > lo + CUT, axis=1) & np.all(curve < hi - CUT, axis=1))
+                for lo, hi in self.planner.boxes if not (np.all(curve[0] > lo) and np.all(curve[0] < hi)))):
             return None
         arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
         # the cuts of the clip that could cover the path: its start to one landing, some cycles, another landing to
@@ -476,9 +480,16 @@ class ClipController:
         m, feet = matrices(quats), matrices(state[3])
         hips_rot = m[0]
         ankles = [state[2][s] - feet[s] @ self.legs[s][6] for s in (0, 1)]
-        for s in (0, 1):
-            limit = max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s], self.upper + self.lower, REACH)
-            hips[2] = smin(hips[2], limit, 0.03)
+        # The reel's hips are baked low enough for its own feet. A foot kept where it stood through a change of reel
+        # can still leave its leg short at toe-off: the hips then sink toward what the leg needs, softly (a critically
+        # damped spring), and until they are there the leg solver lets that foot leave the floor a little early.
+        need = max(0.0, *(hips[2] - max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
+                                                    self.upper + self.lower, REACH) for s in (0, 1)))
+        self.sink_v += (SINK * SINK * (need - self.sink) - 2.0 * SINK * self.sink_v) * dt
+        self.sink += self.sink_v * dt
+        if self.sink <= 0.0:
+            self.sink, self.sink_v = 0.0, 0.0
+        hips[2] -= self.sink
         for s, (up, lo, foot, off_up, off_lo, off_foot, _) in enumerate(self.legs):
             hip = hips + hips_rot @ off_up
             r_up = hips_rot @ m[up]
