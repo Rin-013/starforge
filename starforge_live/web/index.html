@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Starforge live stage</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f24; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/",
+    "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

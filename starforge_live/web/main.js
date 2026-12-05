@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: Apache-2.0
+// The stage: draws the avatar in her room from pose frames streamed by the Python side (see contract.py).
+//   /            live: frames from /live at 60 Hz, buffered one tick and interpolated to the display rate
+//   /?mode=step  lockstep for the recorder: window.stage.step(dt) asks /step for one frame and renders it
+//   ?cam=wide|follow|close
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { buildRoom, makeRng } from './room.js';
+
+const params = new URLSearchParams(location.search);
+const LOCKSTEP = params.get('mode') === 'step';
+const TICK = 1 / 60;
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: LOCKSTEP });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 60);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+// threshold 1.4: only the HDR emissives of the room bloom, never her lit colours
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4));
+composer.addPass(new OutputPass());
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---- cameras (stage axes: +Y up, +Z toward the audience) ----
+const CAMS = {
+  wide: { fov: 40, pos: [0, 1.45, 5.9], look: [0, 1.0, -0.8] },
+  follow: { fov: 30, dist: 3.9, height: 1.15, lookY: 0.82 },
+  close: { fov: 26, dist: 1.4, height: 1.36, lookY: 1.2 },
+};
+let cam = CAMS[params.get('cam')] || CAMS.wide;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3();
+let camSnap = true;
+
+function updateCamera(dt) {
+  const goalPos = new THREE.Vector3(), goalLook = new THREE.Vector3();
+  if (cam.pos) {
+    goalPos.fromArray(cam.pos);
+    goalLook.fromArray(cam.look);
+  } else {
+    goalLook.set(herPos.x, cam.lookY, herPos.z);
+    goalPos.set(herPos.x * 0.85, cam.height, herPos.z + cam.dist);
+  }
+  const k = camSnap ? 1 : 1 - Math.exp(-2.5 * dt);
+  camPos.lerp(goalPos, k);
+  camLook.lerp(goalLook, k);
+  camSnap = false;
+  camera.fov = cam.fov;
+  camera.updateProjectionMatrix();
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+}
+
+// ---- the room ----
+const roomDesc = await (await fetch('/room.json')).json();
+const room = buildRoom(scene, roomDesc, renderer);
+
+// ---- the avatar ----
+const loader = new GLTFLoader();
+loader.register((parser) => new VRMLoaderPlugin(parser));
+const gltf = await loader.loadAsync('/avatar.vrm');
+const vrm = gltf.userData.vrm;
+VRMUtils.removeUnnecessaryVertices(gltf.scene);
+VRMUtils.combineSkeletons(gltf.scene);
+const V0 = vrm.meta.metaVersion === '0';
+if (V0) VRMUtils.rotateVRM0(vrm);
+vrm.scene.traverse((o) => {
+  if (o.isMesh) {
+    o.frustumCulled = false;
+    o.castShadow = true;
+  }
+});
+scene.add(vrm.scene);
+const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
+
+// ---- frames ----
+let nodes = [], hipsIndex = 0;
+function onHello(msg) {
+  nodes = msg.bones.map((name) => vrm.humanoid.getNormalizedBoneNode(name));
+  hipsIndex = msg.bones.indexOf('hips');
+}
+function decode(buffer) {
+  const a = new Float32Array(buffer);
+  return { t: a[0], p: a.subarray(1, 4), q: a.subarray(4) };
+}
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+let posed = false;
+function applyFrame(f0, f1, u) {
+  // the wire is VRM 1.0 style; VRM 0.x normalized bones see the world turned half a turn: negate x and z
+  const s = V0 ? -1 : 1;
+  for (let i = 0; i < nodes.length; i++) {
+    if (!nodes[i]) continue;
+    qa.fromArray(f0.q, 4 * i).slerp(qb.fromArray(f1.q, 4 * i), u);
+    nodes[i].quaternion.set(s * qa.x, qa.y, s * qa.z, qa.w);
+  }
+  const lerp = (k) => f0.p[k] + (f1.p[k] - f0.p[k]) * u;
+  if (hipsIndex >= 0) hipsNode.position.set(s * lerp(0), lerp(1), s * lerp(2));
+  if (!posed) {  // springs start from the first pose, not from the T-pose
+    vrm.humanoid.update();
+    vrm.scene.updateMatrixWorld(true);
+    vrm.springBoneManager?.reset();
+    posed = true;
+  }
+}
+
+// ---- alive without commands: blinks and eyes on the camera with small saccades ----
+const rand = makeRng(11);
+const lookTarget = new THREE.Object3D();
+scene.add(lookTarget);
+vrm.lookAt.target = lookTarget;
+let nextBlink = 1.5, blinkAge = -1, nextSaccade = 0.5;
+const saccade = new THREE.Vector2();
+const right = new THREE.Vector3(), up = new THREE.Vector3();
+function updateFace(dt) {
+  nextBlink -= dt;
+  if (nextBlink <= 0) {
+    blinkAge = 0;
+    nextBlink = rand() < 0.15 ? 0.3 : 2 + rand() * 4;
+  }
+  let blink = 0;
+  if (blinkAge >= 0) {
+    blinkAge += dt;
+    const close = 0.06, open = 0.12;
+    blink = blinkAge < close ? blinkAge / close : Math.max(0, 1 - (blinkAge - close) / open);
+    if (blinkAge > close + open) blinkAge = -1;
+  }
+  vrm.expressionManager?.setValue('blink', blink);
+  nextSaccade -= dt;
+  if (nextSaccade <= 0) {
+    nextSaccade = 0.4 + rand() * 2.2;
+    saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05);
+  }
+  const d = camera.position.distanceTo(herPos);
+  right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(saccade.x * d);
+  up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(saccade.y * d);
+  lookTarget.position.copy(camera.position).add(right).add(up);
+}
+
+function simulate(dt) {
+  hipsNode.getWorldPosition(herPos);
+  updateCamera(dt);
+  updateFace(dt);
+  vrm.update(dt);
+  room.update(dt, camera);
+}
+
+// ---- floor clicks walk her there (engine floor coordinates) ----
+let socket = null;
+const send = (cmd) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(cmd));
+const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(ndc, camera);
+  const p = ray.ray.intersectPlane(floor, new THREE.Vector3());
+  if (p) send({ type: 'walk_to', x: -p.x, y: p.z });
+});
+
+function connect(path, onFrame) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://${location.host}${path}`);
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = (e) => {
+      if (typeof e.data !== 'string') return onFrame(decode(e.data));
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'hello') {
+        onHello(msg);
+        resolve(ws);
+      }
+    };
+    socket = ws;
+  });
+}
+
+const gl = renderer.getContext();
+const info = gl.getExtension('WEBGL_debug_renderer_info');
+window.stage = {
+  renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+  send,
+  // mean milliseconds per simulated and rendered 1920x1080 frame, GPU included (readPixels waits for it)
+  bench(n = 120) {
+    const px = new Uint8Array(4);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) {
+      simulate(TICK);
+      composer.render();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    }
+    return (performance.now() - t0) / n;
+  },
+};
+
+if (LOCKSTEP) {
+  let pending = null;
+  await connect('/step', (f) => pending(f));
+  window.stage.step = (dt) => new Promise((resolve) => {
+    pending = (f) => {
+      applyFrame(f, f, 0);
+      simulate(dt);
+      composer.render();
+      resolve(f.t);
+    };
+    send({ type: 'step', dt });
+  });
+} else {
+  const frames = [];
+  let playT = null;
+  const live = () => connect('/live', (f) => {
+    if (frames.length && f.t < frames.at(-1).t) frames.length = 0;  // the source restarted
+    frames.push(f);
+    if (frames.length > 30) frames.shift();
+  }).then((ws) => ws.addEventListener('close', () => setTimeout(live, 1000)));
+  live();
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.1);
+    if (frames.length) {
+      const goal = frames.at(-1).t - TICK;  // one tick behind the newest frame
+      playT = playT === null || Math.abs(goal - playT) > 0.25 ? goal : playT + dt + (goal - playT - dt) * Math.min(1, 3 * dt);
+      let i = frames.length - 1;
+      while (i > 0 && frames[i - 1].t > playT) i--;
+      const f0 = frames[Math.max(0, i - 1)], f1 = frames[i];
+      const u = f1.t > f0.t ? THREE.MathUtils.clamp((playT - f0.t) / (f1.t - f0.t), 0, 1) : 0;
+      applyFrame(f0, f1, u);
+    }
+    simulate(dt);
+    composer.render();
+  });
+}
+window.stage.ready = true;
