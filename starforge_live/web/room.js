@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+﻿// SPDX-License-Identifier: Apache-2.0
 // Her room, built in code from /room.json: a cosy bedroom-studio at night (procedural geometry and canvas
 // textures only). Stage axes: +Y up, +Z toward the audience, +X the viewer's right. room.json is in engine
 // floor coordinates (x her right = stage -X, y front = stage +Z); obstacles place the furniture.
@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 // ---- palette (sRGB) ----
 const C = {
   wallTop: '#262d6b', wallMid: '#1d2459', wallLow: '#161b47', wains: '#2b3474', trim: '#5d68b4',
-  paint: '#aba6d3', wood: '#a8774f', woodDark: '#7a5238', cream: '#f2ece1', peri: '#8494e2', ice: '#b8d4f6',
+  paint: '#8a85bb', wood: '#97705a', woodDark: '#7a5238', cream: '#cfc7bf', peri: '#8494e2', ice: '#b8d4f6',
   lilac: '#b79ce0', pink: '#eea6c8', moon: '#f6e7a4', leaf: '#3f8a73', leafDark: '#2b6658', ink: '#151935',
 };
 
@@ -34,6 +34,12 @@ function gradientMap(steps) {
   return t;
 }
 const TOON = gradientMap([0.42, 0.62, 0.82, 1.0]);
+const SOFT = gradientMap([0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]);  // large flat surfaces: a ramp, no hard rings from point lights
+SOFT.minFilter = SOFT.magFilter = THREE.LinearFilter;
+
+function soft(color, opts = {}) {
+  return new THREE.MeshToonMaterial({ color, gradientMap: SOFT, ...opts });
+}
 
 function toon(color, opts = {}) {
   return new THREE.MeshToonMaterial({ color, gradientMap: TOON, ...opts });
@@ -125,6 +131,14 @@ const blobTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
 });
+export function contactShadow() {  // under her feet, moved by the page
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6),
+    new THREE.MeshBasicMaterial({ map: blobTex, color: '#05040f', transparent: true, opacity: 0.55, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 2;
+  return m;
+}
+
 function blob(group, x, z, w, d, opacity = 0.5) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
     new THREE.MeshBasicMaterial({ map: blobTex, color: '#05040f', transparent: true, opacity, depthWrite: false }));
@@ -214,7 +228,7 @@ function wallTex(H) {
     top.addColorStop(1, 'rgba(5,6,25,0)');
     g.fillStyle = top;
     g.fillRect(0, 0, w, y(2.3));
-  }, [0.5, 1]);
+  }, [0.5, 1 / H]);
 }
 
 function skyTex() {
@@ -318,8 +332,8 @@ function rugTex() {
     }
     ring(452, '#a9b8f0');
     ring(430, '#8e9de6');
-    ring(340, '#c9d5f8');
-    ring(318, '#e6e8f8');
+    ring(340, '#b3bfec');
+    ring(318, '#cdd1ee');
     g.fillStyle = '#f2df8f';
     crescentPath(g, c - 30, c, 120, 0.45);
     g.fill('evenodd');
@@ -540,7 +554,7 @@ function desk(r, lights) {
   g.add(at(mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.015, 24), toon('#2a2e4f')), mx, 0.765, mz));
   g.add(at(rbox(0.04, 0.22, 0.03, 0.01, toon('#2a2e4f')), mx, 0.87, mz - 0.02));
   g.add(at(rbox(0.68, 0.41, 0.035, 0.015, toon('#22263f')), mx, 1.15, mz));
-  const screen = mesh(new THREE.PlaneGeometry(0.64, 0.37), glow('#ffffff', 0.95, { map: screenTex() }), false, false);
+  const screen = mesh(new THREE.PlaneGeometry(0.64, 0.37), glow('#ffffff', 0.7, { map: screenTex() }), false, false);
   g.add(at(screen, mx, 1.15, mz + 0.019));
   const glowLight = new THREE.PointLight('#8fb0ff', 0.25, 1.8, 2);
   glowLight.position.set(mx, 1.1, mz + 0.35);
@@ -687,7 +701,9 @@ function bookshelf(r) {
 function tank(r, lights, anim) {
   const g = new THREE.Group(), cx = (r.x0 + r.x1) / 2 + 0.02, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0;
   const base = 0.62, R = Math.min(w, d) / 2 - 0.04, TH = 0.85;
-  g.add(at(rbox(w - 0.04, base, d - 0.04, 0.03, toon(C.paint)), cx, base / 2, cz));
+  const cabinet = at(rbox(w - 0.04, base, d - 0.04, 0.03, toon(C.paint)), cx, base / 2, cz);
+  cabinet.receiveShadow = false;  // the fill grazes it: a stray line of shadow, and her shadow never reaches it
+  g.add(cabinet);
   g.add(at(rbox(0.02, base - 0.14, d - 0.16, 0.008, toon('#b7b2dc')), r.x0 + 0.01, base / 2, cz));
   const metal = toon('#8f9bd8');
   g.add(at(mesh(new THREE.CylinderGeometry(R + 0.02, R + 0.03, 0.06, 40), metal), cx, base + 0.03, cz));
@@ -713,8 +729,8 @@ function tank(r, lights, anim) {
   for (let i = 0; i < 5; i++) {
     const col = i % 2 ? '#ff8fd0' : '#7ff0ff', j = new THREE.Group();
     const bell = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 12, 0, TAU, 0, Math.PI / 2),
-      glow(col, 2.0, { transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 8, 0, TAU, 0, Math.PI / 2), glow(col, 3.2, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow(col, 1.5, { transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 8, 0, TAU, 0, Math.PI / 2), glow(col, 2.2, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     j.add(bell, core);
     const pts = new Float32Array(6 * 10 * 3);
     const geo = new THREE.BufferGeometry();
@@ -722,7 +738,7 @@ function tank(r, lights, anim) {
     const idx = [];
     for (let t = 0; t < 6; t++) for (let s = 0; s < 9; s++) idx.push(t * 10 + s, t * 10 + s + 1);
     geo.setIndex(idx);
-    const tent = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.8), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const tent = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
     tent.frustumCulled = false;
     j.add(tent);
     j.renderOrder = 4;
@@ -744,10 +760,10 @@ function tank(r, lights, anim) {
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * TAU;
         for (let s = 0; s < 10; s++) {
-          const o = (k * 10 + s) * 3, sway = Math.sin(ph * 2 - s * 0.6 + k) * 0.012 * s;
-          q.pts[o] = Math.cos(a) * 0.035 * (1 - s / 14) + sway;
-          q.pts[o + 1] = -s * 0.022;
-          q.pts[o + 2] = Math.sin(a) * 0.035 * (1 - s / 14) + sway * 0.5;
+          const o = (k * 10 + s) * 3, sway = Math.sin(ph * 2 - s * 0.5 + k * 1.7) * 0.006 * s;
+          q.pts[o] = Math.cos(a) * 0.04 + sway * Math.cos(a + 1);
+          q.pts[o + 1] = -s * (0.016 + 0.004 * (k % 3));
+          q.pts[o + 2] = Math.sin(a) * 0.04 + sway * Math.sin(a + 1);
         }
       }
       q.geo.attributes.position.needsUpdate = true;
@@ -769,7 +785,7 @@ export function buildRoom(scene, desc, renderer) {
   // floor, reaching a little past the open fourth wall
   const floorTex = woodFloorTex();
   floorTex.repeat.set(W / 1.6, (D + 3) / 1.6);
-  const floor = mesh(new THREE.PlaneGeometry(W, D + 3), toon('#ffffff', { map: floorTex }), false);
+  const floor = mesh(new THREE.PlaneGeometry(W, D + 3), soft('#ffffff', { map: floorTex }), false);
   floor.rotation.x = -Math.PI / 2;
   floor.position.z = 1.5;
   room.add(floor);
@@ -791,7 +807,7 @@ export function buildRoom(scene, desc, renderer) {
 
   // walls: the back one has a window
   const win = { x0: -0.75, x1: 0.95, y0: 0.85, y1: 2.3 };
-  const wallMat = toon('#ffffff', { map: wallTex(H) });
+  const wallMat = soft('#ffffff', { map: wallTex(H) });
   const wallGeo = (w, hole) => {
     const s = new THREE.Shape();
     s.moveTo(-w / 2, 0);
@@ -808,10 +824,11 @@ export function buildRoom(scene, desc, renderer) {
     }
     return new THREE.ShapeGeometry(s);
   };
-  room.add(at(mesh(wallGeo(W, win), wallMat, false), 0, 0, back));
-  room.add(at(mesh(wallGeo(D), wallMat, false), -W / 2, 0, 0, Math.PI / 2));
-  room.add(at(mesh(wallGeo(D), wallMat, false), W / 2, 0, 0, -Math.PI / 2));
-  const ceil = mesh(new THREE.PlaneGeometry(W, D), toon('#141840'), false);
+  // walls take no shadow map: the fill grazes the side walls and would draw the frustum edge on them
+  room.add(at(mesh(wallGeo(W, win), wallMat, false, false), 0, 0, back));
+  room.add(at(mesh(wallGeo(D), wallMat, false, false), -W / 2, 0, 0, Math.PI / 2));
+  room.add(at(mesh(wallGeo(D), wallMat, false, false), W / 2, 0, 0, -Math.PI / 2));
+  const ceil = mesh(new THREE.PlaneGeometry(W, D), soft('#141840'), false);
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = H;
   room.add(ceil);
@@ -824,7 +841,7 @@ export function buildRoom(scene, desc, renderer) {
 
   // the window: deep reveal, painted frame, mullions, sill, the night outside, curtains
   const wx = (win.x0 + win.x1) / 2, wy = (win.y0 + win.y1) / 2, ww = win.x1 - win.x0, wh = win.y1 - win.y0, depth = 0.18;
-  const reveal = toon('#3a4488');
+  const reveal = soft('#3a4488');
   room.add(at(mesh(new THREE.PlaneGeometry(ww, depth), reveal, false), wx, win.y1, back - depth / 2)).children.at(-1).rotation.x = Math.PI / 2;
   room.add(at(mesh(new THREE.PlaneGeometry(ww, depth), reveal, false), wx, win.y0, back - depth / 2)).children.at(-1).rotation.x = -Math.PI / 2;
   room.add(at(mesh(new THREE.PlaneGeometry(depth, wh), reveal, false), win.x0, wy, back - depth / 2, Math.PI / 2));
@@ -872,7 +889,7 @@ export function buildRoom(scene, desc, renderer) {
       g.fill();
     }
   }, [3, 4]);
-  const curtainMat = toon('#6e7cc6', { map: curtainTex, side: THREE.DoubleSide });
+  const curtainMat = toon('#5c68ae', { map: curtainTex, side: THREE.DoubleSide });
   const curtains = [];
   for (const s of [-1, 1]) {
     const cw = 0.5, ch = 2.0, geo = new THREE.PlaneGeometry(cw, ch, 36, 12), p = geo.attributes.position;
@@ -899,13 +916,13 @@ export function buildRoom(scene, desc, renderer) {
     if (place[o.name]) room.add(place[o.name](r, lights, anim));
     else if (o.name.startsWith('plant')) {
       const big = o.name === 'plant_front';
-      room.add(plant((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, big ? 1.5 : 1.15, big ? '#9d97c4' : '#7f8fd6'));
+      room.add(plant((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, big ? 1.5 : 1.15, big ? '#7f79ad' : '#7f8fd6'));
     }
   }
 
   // the round rug in the middle
   const rugR = 1.25, rug = new THREE.Group();
-  rug.add(at(mesh(new THREE.CircleGeometry(rugR, 96), toon('#ffffff', { map: rugTex() }), false), 0, 0.012, 0)).children.at(-1).rotation.x = -Math.PI / 2;
+  rug.add(at(mesh(new THREE.CircleGeometry(rugR, 96), soft('#ffffff', { map: rugTex() }), false), 0, 0.012, 0)).children.at(-1).rotation.x = -Math.PI / 2;
   rug.add(at(mesh(new THREE.CylinderGeometry(rugR, rugR + 0.01, 0.012, 96, 1, true), toon('#4a56a8'), false), 0, 0.006, 0));
   rug.position.set(0.0, 0, 0.35);
   room.add(rug);
@@ -996,18 +1013,18 @@ export function buildRoom(scene, desc, renderer) {
 
   // lights: cool moonlight from the window, a soft front fill that keeps her face lit (it casts her shadow),
   // a rim from behind, a dim navy ambient; warm and cyan accents come from the props above
-  scene.add(new THREE.HemisphereLight('#7f8cd8', '#2a2140', 1.1));
+  scene.add(new THREE.HemisphereLight('#7f8cd8', '#2a2140', 0.9));
   const moonKey = new THREE.DirectionalLight('#b4c4ff', 1.6);
   moonKey.position.set(wx + 1.2, 3.4, back - 3.0);
   moonKey.target.position.set(-0.3, 0.6, 0.6);
-  const fill = new THREE.DirectionalLight('#f2ecff', 1.9);
+  const fill = new THREE.DirectionalLight('#fff3ea', 1.9);
   fill.position.set(1.4, 3.6, 6.5);
   fill.target.position.set(0, 0.8, 0);
   fill.castShadow = true;
   fill.shadow.mapSize.set(2048, 2048);
-  Object.assign(fill.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 16 });
-  fill.shadow.bias = -0.0004;
-  fill.shadow.normalBias = 0.02;
+  Object.assign(fill.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 18 });
+  fill.shadow.bias = -0.001;
+  fill.shadow.normalBias = 0.04;
   fill.shadow.radius = 5;
   const rim = new THREE.DirectionalLight('#a6b8ff', 1.4);
   rim.position.set(-2.5, 2.6, back - 1.0);

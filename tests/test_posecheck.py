@@ -61,3 +61,13 @@ def test_step_is_smooth_and_loops():
     assert np.abs(np.sum(q[1:] * q[:-1], -1)).min() > 0.995  # no jump between ticks, wrap included
     assert np.abs(np.diff(p, axis=0)).max() < 0.05
     assert np.allclose(np.linalg.norm(q, axis=-1), 1, atol=1e-5)
+
+
+def test_hold_stands_still_in_the_named_pose():
+    src = posecheck.PoseCheck()
+    src.command({"type": "hold", "pose": "arms_down"})
+    frames = [src.step(1 / 60) for _ in range(300)]
+    _, q, p = next(pose for pose in posecheck.POSES if pose[0] == "arms_down")
+    assert all(np.allclose(f.rotations, q) and np.allclose(f.root_position, p) for f in frames)
+    src.command({"type": "walk_to", "x": 1.0, "y": 0.0})  # ignored
+    assert np.allclose(src.step(1 / 60).rotations, q)

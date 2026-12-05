@@ -82,17 +82,20 @@ def pose_at(t: float) -> tuple[str, np.ndarray, np.ndarray]:
 
 
 class PoseCheck:
-    """MotionSource: the pose tour. Commands are ignored."""
+    """MotionSource: the pose tour. {"type": "hold", "pose": name} stands still in one pose (for settling checks);
+    other commands are ignored."""
 
     bones = BONES
 
     def __init__(self) -> None:
         self.time = 0.0
+        self.held: tuple | None = None
 
     def step(self, dt: float) -> LiveFrame:
         self.time += dt
-        _, q, p = pose_at(self.time)
+        _, q, p = self.held or pose_at(self.time)
         return LiveFrame(self.time, p, q)
 
     def command(self, cmd: dict) -> None:
-        pass
+        if cmd.get("type") == "hold":
+            self.held = next(pose for pose in POSES if pose[0] == cmd["pose"])

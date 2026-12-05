@@ -9,8 +9,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { buildRoom, makeRng } from './room.js';
+import { buildRoom, contactShadow, makeRng } from './room.js';
 
 const params = new URLSearchParams(location.search);
 const LOCKSTEP = params.get('mode') === 'step';
@@ -30,6 +32,10 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.addPass(new RenderPass(scene, camera));
 // threshold 1.4: only the HDR emissives of the room bloom, never her lit colours
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4));
+const vignette = new ShaderPass(VignetteShader);  // a gentle darkening of the corners keeps the eye on her
+vignette.uniforms.offset.value = 0.75;  // corners darken by about a quarter
+vignette.uniforms.darkness.value = 1.0;  // toward black: below 1 the shader mixes toward grey and lifts the blacks
+composer.addPass(vignette);
 composer.addPass(new OutputPass());
 
 function resize() {
@@ -43,9 +49,9 @@ resize();
 
 // ---- cameras (stage axes: +Y up, +Z toward the audience) ----
 const CAMS = {
-  wide: { fov: 40, pos: [0, 1.45, 5.9], look: [0, 1.0, -0.8] },
+  wide: { fov: 38, pos: [0, 1.4, 6.0], look: [0, 0.97, -0.8] },
   follow: { fov: 30, dist: 3.9, height: 1.15, lookY: 0.82 },
-  close: { fov: 26, dist: 1.4, height: 1.36, lookY: 1.2 },
+  close: { fov: 26, dist: 1.7, height: 1.4, lookY: 1.28 },
 };
 let cam = CAMS[params.get('cam')] || CAMS.wide;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3();
@@ -91,6 +97,8 @@ vrm.scene.traverse((o) => {
 });
 scene.add(vrm.scene);
 const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
+const feetShadow = contactShadow();
+scene.add(feetShadow);
 
 // ---- frames ----
 let nodes = [], hipsIndex = 0;
@@ -157,6 +165,7 @@ function updateFace(dt) {
 
 function simulate(dt) {
   hipsNode.getWorldPosition(herPos);
+  feetShadow.position.set(herPos.x, 0.016, herPos.z);  // just above the rug
   updateCamera(dt);
   updateFace(dt);
   vrm.update(dt);

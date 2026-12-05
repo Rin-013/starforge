@@ -1,0 +1,49 @@
+# Live stage
+
+A Python motion source drives the avatar at 60 Hz; a browser page draws her in her room
+(three.js + three-vrm, all libraries vendored in `starforge_live/web/vendor/`, no network needed).
+
+## Configure
+
+One git-ignored file at the repo root, `live.local.json`:
+
+```json
+{"avatar": "<path of the .vrm>", "data": "<private data folder>", "port": 8791, "gpu": "<card name>"}
+```
+
+- `avatar`: the VRM to load (served at `/avatar.vrm`, never copied).
+- `data`: a private folder for local data (never committed).
+- `port`: the HTTP port; the server binds to 127.0.0.1 only.
+- `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
+
+## Start
+
+```
+python -m starforge_live
+```
+
+Then open `http://127.0.0.1:<port>/` (the wide camera). Other cameras: `?cam=follow` (keeps her
+framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `walk_to`.
+
+What drives her is `SOURCE_FACTORY` in `starforge_live/server.py` (the pose-check tour for now).
+
+## OBS
+
+Add a Browser source with the URL `http://127.0.0.1:<port>/?cam=wide`, width 1920, height 1080,
+and "Control audio via OBS" off (the page plays nothing). The page has no UI or text: what you see is
+the picture.
+
+## Record
+
+```
+python -m starforge_live.record <seconds> <out.mp4> [script.json]
+```
+
+Starts its own server and headless Chrome on the card named by `gpu` (it refuses any other card), steps
+the motion in lockstep at 30 fps, writes the 1920x1080 video and `<out>_sheet.png` (8 frames); ffmpeg
+must be on PATH, and Chrome keeps its profile in the `data` folder. A script picks the camera and
+sends timed commands:
+
+```json
+{"cam": "follow", "commands": [{"t": 0.5, "type": "walk_to", "x": 1.5, "y": 0.5}]}
+```
