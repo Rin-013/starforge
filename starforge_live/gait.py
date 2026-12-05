@@ -333,7 +333,7 @@ class Gait:
         turn = -min(max(speed * c.yaw_rate * 0.06, -0.1), 0.1)
         tilt = rot_x(lean) @ rot_y(p_roll + turn)
         hips_rot = rot_z(c.yaw + p_yaw) @ tilt
-        hips = np.append(c.pos + _r2(c.yaw, sway, 0.0), self.hips_rest_z - 0.004 - 0.014 * a + bob - rest * 0.006 * self.weight ** 2)
+        hips = np.append(c.pos + _r2(c.yaw, sway, 0.0), self.hips_rest_z - 0.010 - 0.008 * a + bob - rest * 0.006 * self.weight ** 2)
         feet = {}
         for side in ("left", "right"):
             hip = hips + hips_rot @ self.legs[side]["hip_off"]

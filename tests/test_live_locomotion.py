@@ -246,6 +246,7 @@ def test_idle_never_repeats_and_never_freezes(her_rig):
     hips_x = take.root[:, 0]
     assert hips_x.max() - hips_x.min() > 0.02  # weight shifts move the hips from leg to leg
     assert not take.swing.any()  # and she does not step while idle
+    assert take.contacts[int(FPS):].all()  # both feet flat on the floor, heel and toe, the whole time
 
 
 def test_step_time(her_rig):

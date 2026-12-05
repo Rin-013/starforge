@@ -141,7 +141,7 @@ def main() -> None:
     assert w["leftToes"][1] > w["leftFoot"][1] and w["rightToes"][1] > w["rightFoot"][1], "toes must be in front of the ankles"
     assert w["head"][2] > w["hips"][2] and abs(w["hips"][2] - 0.952) < 0.01, "hips about 0.952 m up, head above"
     print(f"rig: VRM {rig.vrm_version}, {len(rig.names)} bones, hips {w['hips'][2]:.3f} m, head {w['head'][2]:.3f} m")
-    script = [(1.5, {"type": "go", "spot": "desk"}), (6.0, {"type": "go", "spot": "centre"})]
+    script = [(1.0, {"type": "go", "spot": "desk"}), (5.0, {"type": "go", "spot": "centre"})]
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     walk = load_room()
