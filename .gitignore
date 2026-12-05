@@ -5,3 +5,7 @@ __pycache__/
 build/
 dist/
 .venv/
+node_modules/
+/out/
+*.local.*
+*.vrm

@@ -20,12 +20,14 @@ Issues = "https://github.com/Rin-013/starforge/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+live = ["aiohttp>=3.9"]
 
 [tool.setuptools.packages.find]
-include = ["starforge_core*"]
+include = ["starforge_core*", "starforge_live*"]
 
 [tool.setuptools.package-data]
 starforge_core = ["poses.json"]
+starforge_live = ["room.json", "web/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
