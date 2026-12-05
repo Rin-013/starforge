@@ -165,6 +165,43 @@ def test_turning_back_at_the_wall_keeps_her_in_the_room(her_rig, clips):
     assert np.linalg.norm(back.where[-1, :2] - [-1.0, 1.9]) < 0.03  # and she still gets there
 
 
+def soak(rig, clips, seed, seconds) -> np.ndarray:
+    """Her hips path under random floor points (some outside the room or on the furniture), spots and stops, half
+    of them in mid-turn or mid-stride."""
+    rng = np.random.default_rng(seed)
+    ctl = ClipController(rig, ROOM, clips, 0)
+    lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])
+    spots, wait, roots = sorted(ROOM["spots"]), 1.0, []
+    for _ in range(int(seconds * FPS)):
+        wait -= 1.0 / FPS
+        if wait <= 0.0:
+            pick = rng.random()
+            if pick < 0.5:
+                x, y = rng.uniform(lo - 0.4, hi + 0.4)
+                ctl.command({"type": "walk_to", "x": float(x), "y": float(y)})
+            else:
+                ctl.command({"type": "go", "spot": spots[rng.integers(len(spots))]} if pick < 0.85 else {"type": "stop"})
+            wait = rng.uniform(0.2, 3.0) if rng.random() < 0.5 else rng.uniform(6.0, 14.0)
+        frame = ctl.step(1.0 / FPS)
+        assert np.isfinite(frame.rotations).all() and np.isfinite(frame.root_position).all()
+        roots.append(frame.root_position.astype(np.float64))
+    return np.array(roots)
+
+
+def test_random_commands_never_break_her(her_rig, clips):
+    """Five simulated minutes: she stays finite, in the room, off the furniture, and nothing pops."""
+    roots = soak(her_rig, clips, 5, 300.0)
+    xy = roots[:, :2]
+    lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])
+    assert np.all(xy >= lo - 0.1) and np.all(xy <= hi + 0.1), (xy.min(axis=0), xy.max(axis=0))
+    body = MARGIN - 0.11
+    for o in ROOM["obstacles"]:
+        inside = np.all(xy > np.array(o["min"]) - body, axis=1) & np.all(xy < np.array(o["max"]) + body, axis=1)
+        assert not inside.any(), o["name"]
+    accel = np.linalg.norm(np.diff(roots, 2, axis=0), axis=1) * FPS * FPS
+    assert accel.max() < MAX_HIPS_ACCEL, (accel.max(), int(np.argmax(accel)) / FPS)
+
+
 def test_new_goal_and_stop_in_mid_walk(take):
     k = take.sent[3]  # the new goal came while she walked: she bends toward it without standing still in between
     assert set(take.kinds[k:k + take.kinds[k:].index("idle")]) == {"walk"}
