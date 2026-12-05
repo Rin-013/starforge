@@ -127,6 +127,22 @@ def test_arrives_at_spots_and_points_facing_them(take):
             assert abs((math.degrees(yaw) - want["facing_deg"] + 180.0) % 360.0 - 180.0) < 9.0, (cmd, math.degrees(yaw))
 
 
+def test_her_next_step_follows_a_turn_at_once(take):
+    """Turning to walk off, or turning in two clips: both feet stand for under half a second between the turn's last
+    step and the step after it (it was 0.75 s: the turn clip's standing end, then the next clip's standing start)."""
+    both = take.standing.all(axis=1)
+    joins = [k for k in range(1, len(take.kinds))
+             if take.kinds[k - 1] == "turn" and take.kinds[k] != "idle" and take.since[k] < take.since[k - 1]]
+    assert joins
+    for k in joins:
+        a, b = k - 1, k
+        while both[a]:
+            a -= 1
+        while both[b]:
+            b += 1
+        assert (b - a) / FPS < 0.5, (k / FPS, (b - a) / FPS)
+
+
 def test_planted_foot_stays_still(take):
     settled = take.since > 0.7  # what the reel before left behind has died away
     for s, name in enumerate(("leftToes", "rightToes")):

@@ -38,6 +38,7 @@ MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 LOOKAHEAD, MAX_BEND, PATH_STEP = 0.4, 1.0 / 0.5, 0.03  # the path she walks: pursuit distance, 1 / turn radius, sampling (m)
 CUT = 0.07  # a curve may leave the walkable floor, or cut into the planner's margin round the furniture, by this (m)
 LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
+FOLLOW = 0.1  # ... and after a turn's last step when her next step follows at once
 JOLT_COST = 1.0  # cutting a walk to a path: a jump between frames of different walking speed costs this much per m/s
 
 
@@ -156,6 +157,7 @@ class Reel:
         self.tau = np.stack([self._stance_times(len(self.yaw), self.stances[s]) for s in (0, 1)], axis=1)
         self.to_pos, self.to_yaw, self.stride = self.centre.copy(), self.yaw.copy(), 1.0
         self.splices: list[int] = []  # reel indices where a walk may be cut short or redirected
+        self.end = n - 1.0  # the reel index at which what follows takes over
 
     def flight(self, side: int, held: bool) -> tuple[float, float] | None:
         """The first stretch of the reel in which a foot is in the air, as (lift, landing) reel times; for a foot
@@ -316,13 +318,18 @@ class ClipController:
     def _next_idle(self) -> str:
         return self.idles[int(self.rng.integers(len(self.idles)))]
 
-    def _standing(self, track: Track, turn: float | None = None) -> Reel:
-        """A clip played where she stands, ending where it began; a turn clip's own turn is stretched to `turn`."""
+    def _standing(self, track: Track, turn: float | None = None, on: bool = False) -> Reel:
+        """A clip played where she stands, ending where it began; a turn clip's own turn is stretched to `turn`, and
+        with `on` (a step follows the turn at once) it is over soon after its last step, without the standing end."""
         reel = Reel(track, [(0, len(track.yaw)) if turn is None else (track.first, track.last + 1)], self.floor)
-        ramp = np.linspace(0.0, 1.0, len(reel.yaw))
+        air = np.flatnonzero(~reel.planted.all(axis=1))
+        if on and len(air):
+            reel.end = min(reel.end, air[-1] + round(FOLLOW * reel.fps))
+        end = int(reel.end)
+        ramp = np.minimum(np.arange(len(reel.yaw)) / end, 1.0)
         swing, drift = reel.yaw - reel.yaw[0], reel.centre - reel.centre[0]
-        reel.to_yaw = self.yaw + (swing - ramp * swing[-1] if turn is None else swing * (turn / swing[-1]))
-        reel.to_pos = self.pos + (drift - ramp[:, None] * drift[-1]) @ rot_z(self.yaw - reel.yaw[0])[:2, :2].T
+        reel.to_yaw = self.yaw + (swing - ramp * swing[end] if turn is None else swing * (turn / swing[end]))
+        reel.to_pos = self.pos + (drift - ramp[:, None] * drift[end]) @ rot_z(self.yaw - reel.yaw[0])[:2, :2].T
         reel.bake(self.legs, self.upper + self.lower)
         return reel
 
@@ -372,7 +379,8 @@ class ClipController:
         if self.goal is not None and not self.halt:
             target, facing = self.goal
             points = self.planner.plan(self.pos.copy(), target)
-            if len(points) > 1 and float(np.linalg.norm(points[-1] - self.pos)) > MIN_WALK:
+            walk = len(points) > 1 and float(np.linalg.norm(points[-1] - self.pos)) > MIN_WALK
+            if walk:
                 to = points[1] - self.pos
                 turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)
                 if running or abs(turn) <= TURN_FIRST:
@@ -386,7 +394,8 @@ class ClipController:
                 return self._stop()
             if abs(turn) > FACING_SLACK:
                 part = turn if abs(turn) <= 0.7 * math.pi else 0.5 * turn  # a wide turn takes two clips
-                return self._play("turn", self._standing(self.tracks["turn_left" if turn > 0 else "turn_right"], part))
+                return self._play("turn", self._standing(self.tracks["turn_left" if turn > 0 else "turn_right"], part,
+                                                         walk or part != turn))
             self.goal = None
         if running:
             return self._stop()
@@ -427,7 +436,7 @@ class ClipController:
         elif self.fresh and self.kind == "walk" and any(before < s <= self.at for s in reel.splices):
             self.fresh = False
             self._next(running=True)
-        elif self.at >= len(reel.yaw) - 1:
+        elif self.at >= reel.end:
             self.fresh = False
             self._next()
         self.time += dt
