@@ -48,6 +48,11 @@ def test_hello_names_the_bones_in_order():
     assert msg == {"type": "hello", "version": contract.WIRE_VERSION, "fps": 60.0, "bones": ["hips", "spine"]}
 
 
+def test_gaze_names_the_point_she_looks_at_in_the_stage_s_convention():
+    assert json.loads(contract.gaze((0.5, -2.0, 1.25))) == {"type": "gaze", "point": [-0.5, 1.25, -2.0]}
+    assert json.loads(contract.gaze(None)) == {"type": "gaze", "point": None}
+
+
 def test_default_room_is_well_formed():
     room = json.loads((ROOT / "starforge_live" / "room.json").read_text(encoding="utf-8"))
     lo, hi = np.array(room["walkable"]["min"]), np.array(room["walkable"]["max"])

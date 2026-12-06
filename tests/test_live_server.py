@@ -104,6 +104,33 @@ def test_step_is_lockstep_with_a_fresh_source_per_connection(tmp_path):
     assert len(made) == 3  # the shared /live source plus one per /step connection
 
 
+def test_what_she_looks_at_is_told_once_when_it_changes(tmp_path):
+    """A source with a gaze (the point she looks at, or None): the page hears of it before the frame that shows it,
+    once per change, and a page joining /live while she looks hears it after the hello."""
+    async def body(client, made):
+        ws = await client.ws_connect("/step")
+        await ws.receive()
+        step = json.dumps({"type": "step", "dt": 0.5})
+        await ws.send_str(step)
+        assert (await ws.receive()).type == WSMsgType.BINARY  # she looks at nothing: frames only
+        made[-1].gaze = np.array([0.5, -2.0, 1.25])
+        await ws.send_str(step)
+        assert json.loads((await ws.receive()).data) == {"type": "gaze", "point": [-0.5, 1.25, -2.0]}
+        assert (await ws.receive()).type == WSMsgType.BINARY
+        await ws.send_str(step)
+        assert (await ws.receive()).type == WSMsgType.BINARY  # unchanged: not told again
+        made[-1].gaze = None
+        await ws.send_str(step)
+        assert json.loads((await ws.receive()).data) == {"type": "gaze", "point": None}
+        assert (await ws.receive()).type == WSMsgType.BINARY
+        made[0].gaze = np.array([1.0, 0.0, 1.5])
+        live = await client.ws_connect("/live")
+        assert json.loads((await live.receive()).data)["type"] == "hello"
+        assert json.loads((await live.receive()).data) == {"type": "gaze", "point": [-1.0, 1.5, 0.0]}
+
+    _run(tmp_path, body)
+
+
 def test_live_streams_the_shared_source_at_60_hz(tmp_path):
     async def body(client, made):
         ws = await client.ws_connect("/live")

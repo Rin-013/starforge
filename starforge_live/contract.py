@@ -14,6 +14,7 @@ Stage convention (three.js with a VRM 1.0 style normalized humanoid): +Y up, +Z 
 
 Wire format, version 1, over one WebSocket:
   server -> stage, text:    hello(...), once, first
+  server -> stage, text:    gaze(point), when what she looks at changes (a source with a gaze): where her eyes go
   server -> stage, binary:  pack(frame), once per tick: little-endian float32
                             [time, px, py, pz, (qx, qy, qz, qw) * len(bones)], stage convention
   stage -> server, text:    a command as JSON, handed to MotionSource.command unchanged,
@@ -72,6 +73,11 @@ def convert_quat(q: np.ndarray) -> np.ndarray:
 def hello(bones: tuple[str, ...], fps: float) -> str:
     """The first message of a stream: which bones the frames carry, in order."""
     return json.dumps({"type": "hello", "version": WIRE_VERSION, "fps": float(fps), "bones": list(bones)})
+
+
+def gaze(point) -> str:
+    """What she looks at now: a point of the room (engine convention in, stage convention out), or None: nothing."""
+    return json.dumps({"type": "gaze", "point": None if point is None else [float(v) for v in convert_vec(point)]})
 
 
 def pack(frame: LiveFrame) -> bytes:

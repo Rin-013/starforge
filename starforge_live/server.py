@@ -61,12 +61,19 @@ def _parse(text: str) -> dict | None:
     return cmd
 
 
+def _gaze(source: MotionSource, told) -> tuple[str | None, tuple | None]:
+    """(the gaze message if what the source looks at is not what was told last, what is told now)."""
+    point = getattr(source, "gaze", None)
+    now = None if point is None else tuple(round(float(v), 2) for v in point)
+    return (None if now == told else contract.gaze(now)), now
+
+
 async def _ticker(app: web.Application) -> None:
     """Steps the shared source at FPS on a deadline clock and sends each frame to every /live client."""
     source, clients, dt = app[SOURCE], app[CLIENTS], 1.0 / FPS
     world, outbox = app[WORLD] or (None, None)
     take, state = getattr(source, "take_events", None), getattr(source, "state", None)  # a body with layers
-    deadline = time.perf_counter()
+    deadline, told = time.perf_counter(), None
     while True:
         now = time.perf_counter()
         if now - deadline > 0.25:  # stalled (debugger, sleep): drop the backlog instead of fast-forwarding
@@ -80,9 +87,12 @@ async def _ticker(app: web.Application) -> None:
                     source.command(cmd)
                 for message in send:
                     outbox.put_nowait(message)
+            look, told = _gaze(source, told)
             data = contract.pack(frame)
             for ws in list(clients):
                 try:
+                    if look:
+                        await ws.send_str(look)
                     await ws.send_bytes(data)
                 except (ConnectionError, RuntimeError):
                     clients.discard(ws)
@@ -95,6 +105,8 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     ws = web.WebSocketResponse(heartbeat=20)
     await ws.prepare(request)
     await ws.send_str(contract.hello(app[SOURCE].bones, FPS))
+    if look := _gaze(app[SOURCE], None)[0]:  # she is looking at something as this page joins
+        await ws.send_str(look)
     app[CLIENTS].add(ws)
     try:
         async for msg in ws:
@@ -113,11 +125,16 @@ async def _step(request: web.Request) -> web.WebSocketResponse:
     ws = web.WebSocketResponse()
     await ws.prepare(request)
     await ws.send_str(contract.hello(source.bones, FPS))
+    told = None
     async for msg in ws:
         if msg.type != WSMsgType.TEXT or (cmd := _parse(msg.data)) is None:
             continue
         if cmd.get("type") == "step":
-            await ws.send_bytes(contract.pack(source.step(float(cmd["dt"]))))
+            frame = source.step(float(cmd["dt"]))
+            look, told = _gaze(source, told)
+            if look:
+                await ws.send_str(look)
+            await ws.send_bytes(contract.pack(frame))
         else:
             source.command(cmd)
     return ws

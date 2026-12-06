@@ -144,11 +144,12 @@ function applyFrame(f0, f1, u) {
   }
 }
 
-// ---- alive without commands: blinks and eyes on the camera with small saccades ----
+// ---- alive without commands: blinks, and eyes on what she looks at (the camera when at nothing) with small saccades ----
 const rand = makeRng(11);
 const lookTarget = new THREE.Object3D();
 scene.add(lookTarget);
 vrm.lookAt.target = lookTarget;
+let gaze = null;  // the point she looks at (the server's gaze message), or null
 let nextBlink = 1.5, blinkAge = -1, nextSaccade = 0.5;
 const saccade = new THREE.Vector2();
 const right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -171,10 +172,11 @@ function updateFace(dt) {
     nextSaccade = 0.4 + rand() * 2.2;
     saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05);
   }
-  const d = camera.position.distanceTo(herPos);
+  const aim = gaze ?? camera.position;
+  const d = aim.distanceTo(herPos);
   right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(saccade.x * d);
   up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(saccade.y * d);
-  lookTarget.position.copy(camera.position).add(right).add(up);
+  lookTarget.position.copy(aim).add(right).add(up);
 }
 
 function simulate(dt) {
@@ -208,6 +210,8 @@ function connect(path, onFrame) {
       if (msg.type === 'hello') {
         onHello(msg);
         resolve(ws);
+      } else if (msg.type === 'gaze') {
+        gaze = msg.point && new THREE.Vector3().fromArray(msg.point);
       }
     };
     socket = ws;

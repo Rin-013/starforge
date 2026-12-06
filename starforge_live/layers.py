@@ -45,7 +45,8 @@ CHANNELS: dict[str, tuple[str, ...]] = {
 OMEGA = 16.0  # 1/s: what a change of source leaves behind dies away as a critically damped spring (5 % left at 0.3 s)
 SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times it) is gone
 LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
-MAX_YAW, MAX_PITCH = math.radians(70.0), math.radians(35.0)  # how far the head turns against the chest
+MAX_YAW, MAX_PITCH = math.radians(60.0), math.radians(35.0)  # how far the head turns against where the chest heads
+# (with SWAY at most 68 degrees of yaw against the chest: a person's turn; what is further round her head does not reach)
 NECK_SHARE = 0.4  # of a look, the neck takes this much and the head the rest
 BEHIND = math.radians(160.0)  # a new target this far round or more is behind her: she turns her head on the side it is on
 SWAY = math.radians(8.0)  # the clamp is against where her chest heads; the sway of her stride inside this is the neck's
@@ -141,6 +142,7 @@ class Layered:
         self.x, self.v = np.zeros((len(self.rows), 3)), np.zeros((len(self.rows), 3))  # offset (rotation vector), rate
         self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
         self.target = None  # ("spot", name) or ("at", point) or None
+        self.gaze = None  # the point she looks at, in the room (for whoever aims her eyes); None: at nothing
         self.w, self.w_v = 0.0, 0.0  # how much of the look is shown
         self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # the look's yaw and pitch against where the chest heads
         self.chest = None  # where the chest heads (yaw and pitch in the room) at the last look step
@@ -273,6 +275,8 @@ class Layered:
         where the head she shows points, and only a head act's tilt still shows. The clamp is against where her chest
         heads, which follows her chest but leaves it SWAY each way, so her stride does not swing her head. The look keeps
         its place in the room while her chest turns under it, and her head keeps one side of a target it cannot reach."""
+        if self.target is None:
+            self.gaze = None
         if self.target is None and self.w == 0.0:
             self.chest = None
             return
@@ -294,6 +298,7 @@ class Layered:
             point = self.target[1]
             if self.target[0] == "spot":  # what is looked at there, or the place itself at her eye height
                 point = np.array(self.spots[point].get("look") or [*self.spots[point]["pos"], pos[2]], float)
+            self.gaze = point
             d = chest.T @ (point - pos)
             raw = wrap(math.atan2(-d[0], d[1]) - off)
             if self.want is not None:  # a target held: her head keeps its side until the target is round behind it

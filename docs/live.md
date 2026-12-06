@@ -36,7 +36,9 @@ A spot of `room.json` may say which way she faces there (`facing_deg`). Where a 
 way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stands as she arrives; where none does
 (the spot faces back at her, furniture is in the way, the way round is over a metre longer) she walks straight
 there and turns on the spot. A spot may also say what is looked at there (`look`: a point `[x, y, height]`, the desk
-top at the desk); a look at a spot without one aims at the place itself at her eye height.
+top at the desk); a look at a spot without one aims at the place itself at her eye height. While she looks at
+something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes); looking at
+nothing, her eyes are on the camera.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
 holds `turn_left*.npz`, `turn_right*.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
