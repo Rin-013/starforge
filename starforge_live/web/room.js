@@ -531,7 +531,7 @@ function sideTable(r, lights) {
     }),
   }), false, false);
   g.add(at(moon, cx, 0.625, cz));
-  const light = new THREE.PointLight('#ffd89a', 0.9, 3.0, 2);
+  const light = new THREE.PointLight('#ffd89a', 0.35, 3.0, 2);  // she stands half a metre from it: more washes her face out
   light.position.set(cx + 0.2, 1.15, cz + 0.6);
   lights.push(light);
   blob(g, cx, cz, w + 0.2, d + 0.2, 0.5);
