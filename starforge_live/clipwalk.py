@@ -406,6 +406,10 @@ class ClipController:
                     or not self.planner.segment_free(near, end)):
                 continue
             points = self.planner.plan(self.pos.copy(), near) + [end]
+            come = points[-2] - points[-3]
+            corner = abs(wrap(math.atan2(-come[0], come[1]) - facing))  # the corner onto the line of the facing
+            if before * MAX_BEND < math.tan(min(corner, 3.1) / 2.0):  # too sharp to round in what is left of the way
+                continue
             to = points[1] - self.pos
             turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)  # further off than TURN_FIRST, she will have turned to it
             way = self._curve(points, True, self.yaw if running or abs(turn) <= TURN_FIRST else self.yaw + turn)
