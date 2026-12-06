@@ -41,6 +41,10 @@ she goes on from that one, so a set of takes needs no cutting by hand. Her pace 
 takes walk, gain speed from a stand and shed it into one), and near the goal she goes onto a take that comes to a
 stand, its strides shortened so that its last step lands there.
 
+Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
+it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
+where it pointed before the turn.
+
 ## A mind chooses
 
 Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in
