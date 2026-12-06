@@ -324,3 +324,26 @@ def test_retarget_keeps_the_pose_and_plants_the_feet(her_rig):
     left, right = clip.bones.index("leftUpperArm"), clip.bones.index("rightUpperArm")
     assert np.allclose(other.quats[:, right], clip.quats[:, left] * [1, -1, -1, 1], atol=1e-6)
     assert np.allclose(other.quats[:, left], [0, 0, 0, 1], atol=1e-6)
+
+
+def test_retarget_keeps_her_heels(her_rig):
+    """A barefoot source standing in its rest pose: her heeled foot stays as it was built, not laid as flat as the
+    source's, so her ankles keep their height and her hips are not pulled down to reach them."""
+    bones = [b for b in JOINT if b in her_rig.names]
+    rest = np.zeros((22, 3))
+    for b in bones:
+        rest[JOINT[b]] = her_rig.rest_world[her_rig.index(b)] @ TO_ENGINE  # engine -> source axes
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):  # a flat foot: the ball far ahead of the ankle, 27 degrees below level
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    n = 30
+    clip = retarget(np.tile(np.eye(3), (n, 22, 1, 1)), np.zeros((n, 3)), rest, parents, 0.0, her_rig)
+    pos = joint_positions(clip, her_rig)
+    for side in ("left", "right"):
+        ankle, ball = (her_rig.rest_world[her_rig.index(f"{side}{x}")] for x in ("Foot", "Toes"))
+        foot = pos[:, clip.bones.index(f"{side}Toes")] - pos[:, clip.bones.index(f"{side}Foot")]
+        assert np.abs(pos[:, clip.bones.index(f"{side}Foot"), 2] - ankle[2]).max() < 0.003
+        cos = foot @ (ball - ankle) / np.linalg.norm(foot, axis=1) / np.linalg.norm(ball - ankle)
+        assert np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).max() < 1.0
+    assert her_rig.rest_world[her_rig.index("hips"), 2] - clip.root[:, 2].min() < 0.015  # legs straight but for REACH

@@ -28,11 +28,12 @@ JOINT = {  # live bone -> source joint
     "leftShoulder": 13, "leftUpperArm": 16, "leftLowerArm": 18, "leftHand": 20,
     "rightShoulder": 14, "rightUpperArm": 17, "rightLowerArm": 19, "rightHand": 21,
 }
-# bones whose rest direction (toward the named child) is matched to the source's; hands and toes follow their parent
+# bones whose rest direction (toward the named child) is matched to the source's; a hand follows its forearm. Feet
+# and toes are not matched: they keep the rig's own build (a heeled boot stays heeled on a barefoot source's motion)
 AIMED = {f"{s}{a}": f"{s}{b}" for s in ("left", "right") for a, b in (
-    ("UpperLeg", "LowerLeg"), ("LowerLeg", "Foot"), ("Foot", "Toes"),
+    ("UpperLeg", "LowerLeg"), ("LowerLeg", "Foot"),
     ("Shoulder", "UpperArm"), ("UpperArm", "LowerArm"), ("LowerArm", "Hand"))}
-FOLLOW = {f"{s}{a}": f"{s}{b}" for s in ("left", "right") for a, b in (("Hand", "LowerArm"), ("Toes", "Foot"))}
+FOLLOW = {f"{s}Hand": f"{s}LowerArm" for s in ("left", "right")}
 CONTACT_HEIGHT = 0.035  # the source's ball joint is this close to its standing height (m) ...
 CONTACT_SPEED = 0.35  # ... and slower than this (m/s): the foot is planted
 EASE = 5  # frames over which a pin's correction fades in before a contact and out after it
