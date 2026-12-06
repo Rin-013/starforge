@@ -131,6 +131,20 @@ def test_a_walk_that_settles_sideways_into_its_stop_keeps_its_heading(her_rig, c
     assert np.abs(track.yaw - track.yaw[0]).max() < math.radians(8.0), math.degrees(np.abs(track.yaw - track.yaw[0]).max())
 
 
+def test_a_standing_take_that_shuffles_about_still_faces_where_her_hips_face(her_rig, clips):
+    """A long standing take moves further in all than a short walk goes, and a quick step aside in it is no heading
+    (it was read as one: an idle built from a 38 s recorded wait stood her 82 degrees off her facing)."""
+    idle, times = clips["idle_1"], 10
+    root = np.tile(idle.root, (times, 1))
+    t = np.arange(len(root)) / idle.fps
+    root[:, 0] += 0.05 * np.sin(2.0 * math.pi * t / 3.0) + 0.3 * np.clip((t - 20.0) / 0.4, 0.0, 1.0)  # she sways, and steps aside once
+    long = dataclasses.replace(idle, root=root, quats=np.tile(idle.quats, (times, 1, 1)), planted=np.tile(idle.planted, (times, 1)))
+    track = Track.of(long, her_rig)
+    assert track.dist[-1] > 2.0  # further in all than a short walk
+    facing = np.tile(Track.of(idle, her_rig).yaw, times)
+    assert np.abs(track.yaw - facing).max() < math.radians(5.0), math.degrees(np.abs(track.yaw - facing).max())
+
+
 def test_arrives_at_spots_and_points_facing_them(take):
     assert len(take.sent) == len(SCRIPT) + 1  # every command went out and she arrived after the last
     for i in (0, 1, 3, 4):  # the goals she was left to reach

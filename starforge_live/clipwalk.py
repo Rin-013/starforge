@@ -78,9 +78,11 @@ class Track:
         centre = _smooth(clip.root[:, :2].astype(float), half)
         step = np.diff(centre, axis=0, prepend=centre[:1])
         dist = np.cumsum(np.linalg.norm(step, axis=1))
-        if dist[-1] > 1.0:  # she travels: the frame heads where she goes at her pace. Standing frames take the nearest
-            # such heading, and so do the frames in which she gains or sheds her pace: a recorded body settles
-            # sideways over its last slow steps, which is no change of heading.
+        if np.linalg.norm(centre - centre[0], axis=1).max() > 1.0:  # she travels (the take leads further than a
+            # metre from where it begins; a long standing take covers more than that in all, shuffling about): the
+            # frame heads where she goes at her pace. Standing frames take the nearest such heading, and so do the
+            # frames in which she gains or sheds her pace: a recorded body settles sideways over its last slow
+            # steps, which is no change of heading.
             pace = np.linalg.norm(step, axis=1) * clip.fps
             moving = np.flatnonzero(pace > max(0.25, 0.7 * np.percentile(pace, 90)))
             heading = np.unwrap(np.arctan2(-step[moving, 0], step[moving, 1]))
