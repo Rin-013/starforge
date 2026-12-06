@@ -114,7 +114,7 @@ class Reel:
 
     def __init__(self, track: Track, blocks: list[tuple[int, int]], rig_floor: float):
         clip = track.clip
-        parts = {k: [] for k in ("quats", "root", "ball", "centre", "yaw", "dist", "planted")}
+        parts = {k: [] for k in ("quats", "root", "ball", "centre", "yaw", "dist", "planted", "lift")}
         turn, shift, travelled = 0.0, np.zeros(2), -track.dist[blocks[0][0]]
         jumps, prev = [], None
         self.starts = []  # reel index where each block starts
@@ -136,9 +136,10 @@ class Reel:
             parts["yaw"].append(track.yaw[a:b] + turn)
             parts["dist"].append(track.dist[a:b] + travelled)
             parts["planted"].append(clip.planted[a:b])
+            parts["lift"].append(np.zeros((b - a, 2)) if clip.lift is None else clip.lift[a:b])
             prev = b
         self.fps = clip.fps
-        self.quats, self.root, ball, self.centre, self.yaw, self.dist, self.planted = (np.concatenate(parts[k]) for k in parts)
+        self.quats, self.root, ball, self.centre, self.yaw, self.dist, self.planted, lift = (np.concatenate(parts[k]) for k in parts)
         n = len(self.yaw)
         for at, cont, new, turn_before in jumps:  # what the last block led to, minus what this one starts with
             w = np.array([1.0 - smoothstep(k / SEAM) for k in range(min(SEAM, n - at))])[:, None]
@@ -152,7 +153,7 @@ class Reel:
             lead_ball = (track.ball[cont] - [*track.centre[cont], 0.0]) @ rot_z(turn_before).T + [*self.centre[at], 0.0]
             ball[at:at + len(w)] += w[:, None] * (lead_ball - ball[at])
         self.quats /= np.linalg.norm(self.quats, axis=-1, keepdims=True)
-        self.ball = np.stack([ball[:, s] + pin(ball[:, s], self.planted[:, s], rig_floor) for s in (0, 1)], axis=1)
+        self.ball = np.stack([ball[:, s] + pin(ball[:, s], self.planted[:, s], rig_floor, lift[:, s]) for s in (0, 1)], axis=1)
         self.stances = [runs(self.planted[:, s]) for s in (0, 1)]
         self.tau = np.stack([self._stance_times(len(self.yaw), self.stances[s]) for s in (0, 1)], axis=1)
         self.to_pos, self.to_yaw, self.stride = self.centre.copy(), self.yaw.copy(), 1.0

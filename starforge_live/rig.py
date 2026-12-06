@@ -2,12 +2,13 @@
 
 """The live rig: a VRM's humanoid skeleton in engine convention (+Z up, +Y front, +X her right), T-pose.
 
-Reads the GLB's JSON chunk only (numpy and the standard library). VRM 0.x models face -Z in glTF space,
-VRM 1.0 models face +Z; both are turned so she faces +Y.
+Reads the GLB's JSON chunk, and from its mesh only the tip of each shoe (numpy and the standard library). VRM 0.x
+models face -Z in glTF space, VRM 1.0 models face +Z; both are turned so she faces +Y.
 """
 
 from __future__ import annotations
 
+import struct
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +49,7 @@ class Rig:
     offsets: np.ndarray  # (J, 3) rest offset from the parent (hips: its world position)
     rest_world: np.ndarray  # (J, 3) rest world positions
     vrm_version: int  # 0 or 1
+    toe_tip: np.ndarray | None = None  # (2, 3) left, right: from the toes joint to the tip of the shoe; None = unknown
 
     def index(self, name: str) -> int:
         return self.names.index(name)
@@ -65,7 +67,7 @@ class Rig:
         world = self.rest_world[idx]
         parents_arr = np.array(parents, dtype=np.int32)
         offsets = world - np.where(parents_arr[:, None] >= 0, world[np.maximum(parents_arr, 0)], 0.0)
-        return Rig(tuple(keep), parents_arr, offsets.astype(np.float32), world, self.vrm_version)
+        return Rig(tuple(keep), parents_arr, offsets.astype(np.float32), world, self.vrm_version, self.toe_tip)
 
 
 def _node_matrix(node: dict) -> np.ndarray:
@@ -83,8 +85,60 @@ def _node_matrix(node: dict) -> np.ndarray:
     return m
 
 
-def rig_from_gltf(doc: dict) -> Rig:
-    """The live rig from a VRM's glTF JSON."""
+_COMPONENT = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def _accessor(doc: dict, raw: bytes, start: int, i: int) -> np.ndarray:
+    """A glTF accessor's values (count, width) as floats, read from the GLB's binary chunk that starts at `start`."""
+    a = doc["accessors"][i]
+    view = doc["bufferViews"][a["bufferView"]]
+    kind, width = np.dtype(_COMPONENT[a["componentType"]]), _WIDTH[a["type"]]
+    out = np.ndarray((a["count"], width), kind, raw, start + view.get("byteOffset", 0) + a.get("byteOffset", 0),
+                     (view.get("byteStride", kind.itemsize * width), kind.itemsize))
+    return out / np.iinfo(kind).max if a.get("normalized") else out.astype(np.float64)
+
+
+def _toe_tips(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarray, rig: Rig) -> np.ndarray | None:
+    """(2, 3) from the left and the right toes joint to the tip of that shoe at rest: the foremost vertex that follows
+    the toes bone. Mesh positions are taken as rest-pose world positions, which is how a VRM stores them."""
+    start = 28 + struct.unpack_from("<I", raw, 12)[0]
+    parent = {c: i for i, n in enumerate(doc["nodes"]) for c in n.get("children", ())}
+
+    def under(node: int | None, top: int) -> bool:
+        while node is not None and node != top:
+            node = parent.get(node)
+        return node == top
+
+    tips = []
+    for side in ("left", "right"):
+        if f"{side}Toes" not in bones:
+            return None
+        ball = rig.rest_world[rig.index(f"{side}Toes")].astype(np.float64)
+        ahead = (ball - rig.rest_world[rig.index(f"{side}Foot")]) * [1.0, 1.0, 0.0]
+        tip = None
+        for node in doc["nodes"]:
+            if "mesh" not in node or "skin" not in node:
+                continue
+            follows = np.array([under(j, bones[f"{side}Toes"]) for j in doc["skins"][node["skin"]]["joints"]])
+            for prim in doc["meshes"][node["mesh"]]["primitives"]:
+                at = prim["attributes"]
+                if "JOINTS_0" not in at:
+                    continue
+                weight = (_accessor(doc, raw, start, at["WEIGHTS_0"]) * follows[_accessor(doc, raw, start, at["JOINTS_0"]).astype(int)]).sum(axis=1)
+                p = (_accessor(doc, raw, start, at["POSITION"]) @ to_engine.T)[weight > 0.5]
+                if len(p):
+                    far = p[np.argmax((p - ball) @ ahead)]
+                    if tip is None or (far - tip) @ ahead > 0.0:
+                        tip = far
+        if tip is None:
+            return None
+        tips.append(tip - ball)
+    return np.array(tips)
+
+
+def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
+    """The live rig from a VRM's glTF JSON; with the file's bytes `raw`, also the tip of each shoe from its mesh."""
     ext = doc.get("extensions", {})
     if "VRMC_vrm" in ext:
         version = 1
@@ -115,9 +169,13 @@ def rig_from_gltf(doc: dict) -> Rig:
     pos = np.array([to_engine @ world_of(bones[n])[:3, 3] for n in names])
     parents_arr = np.array(parents, dtype=np.int32)
     offsets = pos - np.where(parents_arr[:, None] >= 0, pos[np.maximum(parents_arr, 0)], 0.0)
-    return Rig(names, parents_arr, offsets.astype(np.float32), pos.astype(np.float32), version)
+    rig = Rig(names, parents_arr, offsets.astype(np.float32), pos.astype(np.float32), version)
+    if raw is not None:
+        rig.toe_tip = _toe_tips(doc, raw, bones, to_engine, rig)
+    return rig
 
 
 def load_rig(path: str | Path) -> Rig:
     """The live rig of a .vrm file."""
-    return rig_from_gltf(parse_glb_json(Path(path).read_bytes()))
+    raw = Path(path).read_bytes()
+    return rig_from_gltf(parse_glb_json(raw), raw)

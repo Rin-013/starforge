@@ -1,6 +1,7 @@
 """The clip-driven locomotion measured on the synthetic rig. Its clips are recorded from the coded gait (a walk with
 a start and a stop, a quarter turn and its mirror image, an idle), so no private asset is needed. Also the retarget
 from a body model."""
+import dataclasses
 import math
 import time
 
@@ -9,7 +10,7 @@ import pytest
 
 from starforge_live.clipwalk import ClipController, Reel, Track, path_curve
 from starforge_live.locomotion import MARGIN, LocomotionController
-from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, mirrored, planted_frames, retarget
+from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
 
 FPS = 60.0
 OPEN = {"walkable": {"min": [-6.0, -6.0], "max": [6.0, 6.0]}, "obstacles": [], "spots": {"here": {"pos": [0.0, 0.0], "facing_deg": 90}}}
@@ -347,3 +348,51 @@ def test_retarget_keeps_her_heels(her_rig):
         cos = foot @ (ball - ankle) / np.linalg.norm(foot, axis=1) / np.linalg.norm(ball - ankle)
         assert np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).max() < 1.0
     assert her_rig.rest_world[her_rig.index("hips"), 2] - clip.root[:, 2].min() < 0.015  # legs straight but for REACH
+
+
+def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):
+    """A barefoot source with a longer foot walks over one planted foot and pushes off it, heel high. Her shorter,
+    heeled foot cannot raise her ankle that far with its ball on the floor: she rolls onto the tip of her shoe and
+    then lifts off a little early, and her hips stay with the source's instead of diving after the foot."""
+    tip = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
+    rig = dataclasses.replace(her_rig, toe_tip=np.array([tip, tip]))
+    bones = [b for b in JOINT if b in rig.names]
+    rest = np.zeros((22, 3))
+    for b in bones:
+        rest[JOINT[b]] = rig.rest_world[rig.index(b)] @ TO_ENGINE  # engine -> source axes
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+
+    def rx(a):  # about the source's +X (her left): a leg swings back, a heel rises
+        c, s = np.cos(a), np.sin(a)
+        return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
+
+    n, knee = 45, np.radians(4.0)
+    lean = np.radians(np.linspace(-18.0, 24.0, n))  # the standing leg: its foot ahead of the hips, then behind
+    pitch = np.radians(np.clip((np.degrees(lean) - 4.0) * 2.5, 0.0, 50.0))  # the heel rises once the hips are past
+    rot = np.tile(np.eye(3), (n, 22, 1, 1))
+    transl = np.zeros((n, 3))
+    for t in range(n):
+        rot[t, 1], rot[t, 4], rot[t, 7] = rx(lean[t]), rx(knee), rx(pitch[t] - lean[t] - knee)
+        rot[t, 10] = rx(-pitch[t])  # its toes stay flat on the floor
+        rot[t, 2], rot[t, 5] = rx(np.radians(-30.0)), rx(np.radians(90.0))  # the other leg is held up
+        chain = rx(lean[t]) @ (rest[4] - rest[1]) + rx(lean[t] + knee) @ (rest[7] - rest[4]) + rx(pitch[t]) @ (rest[10] - rest[7])
+        transl[t] = rest[10] - rest[1] - chain  # the root goes wherever keeps the standing ball on its floor point
+    clip = retarget(rot, transl, rest, parents, 0.0, rig)
+
+    hips = rig.rest_world[rig.index("hips"), 2] + transl[:, 1]  # where the source's hips are, on her
+    assert (hips - clip.root[:, 2]).max() < 0.03
+    on = clip.planted[:, 0]
+    assert on[np.argmax(pitch > np.radians(20.0))] and not on[-1]  # still down well into the push, off before its end
+    live = rig.subset(clip.bones)
+    m, world = matrices(clip.quats), []
+    for i, p in enumerate(live.parents):
+        world.append(m[:, i] if p < 0 else world[p] @ m[:, i])
+    toes = clip.bones.index("leftToes")
+    ball = joint_positions(clip, rig)[:, toes]
+    floor = rig.rest_world[rig.index("leftToes")]
+    assert np.abs(ball[on, :2] - ball[on, :2].mean(axis=0)).max() < 1e-3  # the ball stays on its floor point ...
+    assert -1e-3 < (ball[on, 2] - floor[2]).min() and (ball[on, 2] - floor[2]).max() > 0.015  # ... and rises
+    assert np.abs((ball + world[toes] @ tip)[on, 2] - (floor + tip)[2]).max() < 3e-3  # over a tip that stays down

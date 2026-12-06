@@ -1,4 +1,7 @@
 """The live rig from a synthetic VRM: facing per version, node transforms composed, parents, 1.0 thumb names."""
+import json
+import struct
+
 import numpy as np
 import pytest
 
@@ -33,3 +36,29 @@ def test_rig_parents_offsets_and_names(her_rig):
     sub = r.subset(("hips", "leftUpperLeg", "leftFoot"))
     assert sub.names == ("hips", "leftUpperLeg", "leftFoot") and sub.parents.tolist() == [-1, 0, 1]
     assert np.allclose(sub.offsets[2], r.rest_world[r.index("leftFoot")] - r.rest_world[r.index("leftUpperLeg")])
+
+
+def test_rig_reads_the_tip_of_each_shoe(tmp_path):
+    """The foremost vertex that follows a toes bone is the tip of that shoe; a file without a mesh has none."""
+    doc = vrm_doc(1)
+    node = {s: doc["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"][f"{s}Toes"]["node"] for s in ("left", "right")}
+    tip = np.array([0.0, 0.045, -0.019])
+    engine = np.array([np.array(_BODY[f"{s}Toes"][1]) + d for s in ("left", "right") for d in ([0.0, 0.02, -0.01], tip)])
+    blob = ((engine @ np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]])).astype("<f4").tobytes()  # engine -> glTF axes
+            + np.array([[0, 0, 0, 0]] * 2 + [[1, 0, 0, 0]] * 2, dtype="u1").tobytes()
+            + np.tile(np.array([1, 0, 0, 0], dtype="<f4"), (4, 1)).tobytes())
+    doc["buffers"] = [{"byteLength": len(blob)}]
+    doc["bufferViews"] = [{"buffer": 0, "byteOffset": a, "byteLength": n} for a, n in ((0, 48), (48, 16), (64, 64))]
+    doc["accessors"] = [{"bufferView": i, "componentType": c, "count": 4, "type": t}
+                        for i, (c, t) in enumerate(((5126, "VEC3"), (5121, "VEC4"), (5126, "VEC4")))]
+    doc["skins"] = [{"joints": [node["left"], node["right"]]}]
+    doc["meshes"] = [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}}]}]
+    doc["nodes"].append({"mesh": 0, "skin": 0})
+    js = json.dumps(doc).encode("utf-8")
+    js += b" " * (-len(js) % 4)
+    path = tmp_path / "her.vrm"
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(blob)) + struct.pack("<II", len(js), 0x4E4F534A) + js
+                     + struct.pack("<II", len(blob), 0x004E4942) + blob)
+    assert np.allclose(load_rig(path).toe_tip, [tip, tip], atol=1e-6)
+    path.write_bytes(glb_bytes(vrm_doc(1)))
+    assert load_rig(path).toe_tip is None
