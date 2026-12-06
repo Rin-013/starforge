@@ -62,18 +62,19 @@ class World:
         self.teller: StateTeller | None = None  # tells her state, once a mind has joined
 
     def _table(self, looks: bool) -> list[dict]:
-        """The actions a mind may take: the room's own, one per act, and the body's looks and stop_act."""
+        """The actions a mind may take: the room's own, one per act, and the body's looks and stop_act. Each of the
+        room's own is described as what she can do: a verb phrase that can follow "I", its parameter in braces."""
         def one_of(key: str, names: list[str]) -> dict:
             return {"type": "object", "properties": {key: {"type": "string", "enum": names}}, "required": [key]}
 
-        room = [{"name": "go_to", "description": f"{self.name} walks to a place in her room.", "schema": one_of("place", sorted(self.spots))},
-                {"name": "stand_still", "description": f"{self.name} stops walking and stands where she is."}]
+        room = [{"name": "go_to", "description": "walk over to the {place}", "schema": one_of("place", sorted(self.spots))},
+                {"name": "stand_still", "description": "stop walking and stand still"}]
         body = []
         if looks:
-            body += [{"name": "look_at", "description": f"{self.name} looks at a place in her room.", "schema": one_of("spot", sorted(self.spots))},
-                     {"name": "look_away", "description": f"{self.name} looks where her body faces."}]
+            body += [{"name": "look_at", "description": "look at the {spot}", "schema": one_of("spot", sorted(self.spots))},
+                     {"name": "look_away", "description": "look ahead again"}]
         if self.acts:
-            body.append({"name": "stop_act", "description": f"{self.name} stops an act before it ends.",
+            body.append({"name": "stop_act", "description": "stop the {name} early",
                          "schema": one_of("name", sorted(self.acts))})
         clash = sorted(set(self.acts) & {a["name"] for a in room + body})
         if clash:

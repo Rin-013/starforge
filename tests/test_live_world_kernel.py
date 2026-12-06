@@ -58,6 +58,11 @@ def test_the_actions_are_the_room_s_and_every_act_her_body_can_play():
     assert by["look_at"]["schema"] == {"type": "object", "properties": {"spot": {"type": "string", "enum": ["bed", "centre", "desk"]}},
                                        "required": ["spot"]}
     assert "schema" not in by["look_away"]
+    for a in (by[n] for n in ("go_to", "stand_still", "look_at", "look_away", "stop_act")):
+        # the room words its own actions as what she can do (a verb phrase that can follow "I"), a parameter in braces
+        assert "Mira" not in a["description"] and not a["description"].endswith(".")
+        keys = list(a.get("schema", {}).get("properties", {}))
+        assert [k for k in keys if "{" + k + "}" in a["description"]] == keys and ("{" in a["description"]) == bool(keys)
     assert by["stop_act"]["schema"] == {"type": "object", "properties": {"name": {"type": "string", "enum": ["nod", "wave"]}},
                                         "required": ["name"]}
     # a body without a table offers only the room's own; a body with layers and no acts can still look

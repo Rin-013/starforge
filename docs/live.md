@@ -70,7 +70,9 @@ listens there (`starforge_live/world.py`):
 - the list of actions is built from data: `go_to {"place": ...}` (the `enum` is the room's named spots) and
   `stand_still`; one action per act her body can play (the private `acts/acts.json`, each under its own name with
   its description, no parameters); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
-  has layers (`starforge_live/layers.py`);
+  has layers (`starforge_live/layers.py`). A description says what she can do as a plain verb phrase that can
+  follow "I", with the action's parameter in braces (`walk over to the {place}`), so a mind can read each action
+  and each of its values as one sentence of hers; an act's description in `acts.json` is best written the same way;
 - the mind may send an `action` whenever it wants and as often as it wants, and gets its `action/result` at once (a
   place or action the room does not have fails in plain words). A new action never waits for an old one: a new
   `go_to` replaces the walk under way, an act takes only its own body channels. Every action needs an `id` (a string
