@@ -102,6 +102,39 @@ class Track:
         return landings[k], landings[k + 1]
 
 
+def spliced(parts: list[tuple[Clip, int, int]], rig: Rig) -> Clip:
+    """One clip from stretches [a, b) of several takes of one performer (the start of one, the walk of another, the
+    stop of a third). Each stretch is moved rigidly so that its trajectory continues the frame the stretch before
+    led to, and what still differs there is faded over SEAM frames. Cut the takes at the same moment of the stride
+    (Track.landings())."""
+    out, led = {k: [] for k in ("root", "quats", "planted", "lift")}, None
+    for clip, a, b in parts:
+        track = Track.of(clip, rig)
+        end = min(b + 1, len(track.yaw))  # with the frame this stretch leads to, where the take has it
+        turn = 0.0 if led is None else led[3] - track.yaw[a]
+        r2 = rot_z(turn)[:2, :2]
+        shift = np.zeros(2) if led is None else led[2] - r2 @ track.centre[a]
+        root = np.concatenate([clip.root[a:end, :2] @ r2.T + shift, clip.root[a:end, 2:]], axis=1).astype(float)
+        quats = clip.quats[a:end].astype(float).copy()
+        quats[:, 0] = quat_mul(_yaw_quat(turn), quats[:, 0])
+        if led is not None:
+            quats *= np.where(np.sum(quats[0] * led[1], axis=-1) < 0.0, -1.0, 1.0)[None, :, None]
+            w = np.array([1.0 - smoothstep(k / SEAM) for k in range(min(SEAM, len(root)))])[:, None]
+            root[:len(w)] += w * (led[0] - root[0])
+            q = quats[:len(w)]
+            quats[:len(w)] = q + w[:, None] * (_same_side(quat_mul(quat_mul(led[1], quat_inv(quats[0]))[None], q), q) - q)
+        led = (root[-1], quats[-1], r2 @ track.centre[end - 1] + shift, track.yaw[end - 1] + turn) if end > b else None
+        out["root"].append(root[:b - a])
+        out["quats"].append(quats[:b - a])
+        out["planted"].append(clip.planted[a:b])
+        out["lift"].append(np.zeros((b - a, 2)) if clip.lift is None else clip.lift[a:b])
+    first = parts[0][0]
+    quats = np.concatenate(out["quats"])
+    quats /= np.linalg.norm(quats, axis=-1, keepdims=True)
+    return Clip(first.bones, first.fps, np.concatenate(out["root"]).astype(first.root.dtype), quats.astype(first.quats.dtype),
+                np.concatenate(out["planted"]), np.concatenate(out["lift"]))
+
+
 class Reel:
     """Frames of a track in playing order (a list of [a, b) blocks), placed in the room.
 

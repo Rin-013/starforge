@@ -9,7 +9,8 @@ import time
 import numpy as np
 import pytest
 
-from starforge_live.clipwalk import ClipController, Reel, Track, path_curve
+from starforge_core.schema import quat_mul
+from starforge_live.clipwalk import ClipController, Reel, Track, path_curve, spliced
 from starforge_live.locomotion import MARGIN, LocomotionController
 from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
 from starforge_live.world import World
@@ -298,6 +299,33 @@ def test_reel_loops_the_walk_cycle_without_a_seam(her_rig, clips):
     assert np.all(np.diff(reel.dist) > -1e-9)
     assert np.linalg.norm(np.diff(reel.root, axis=0), axis=1).max() < 0.06  # the hips never jump (30 fps frames)
     assert np.linalg.norm(np.diff(reel.centre, axis=0), axis=1).max() < 0.05
+
+
+def test_takes_are_spliced_into_one_clip(her_rig, clips):
+    """A walk recorded as three takes somewhere else in the capture room (its start, its middle, its stop) comes out
+    as the one walk it was; and a walk cut short at two landings has no jump where its ends meet."""
+    walk = clips["walk"]
+    track = Track.of(walk, her_rig)
+    a, b = track.cycle()
+
+    def elsewhere(turn, shift):
+        c, s = math.cos(turn), math.sin(turn)
+        quats = walk.quats.astype(float).copy()
+        quats[:, 0] = quat_mul(np.array([0.0, 0.0, math.sin(turn / 2), math.cos(turn / 2)]), quats[:, 0])
+        root = np.concatenate([walk.root[:, :2] @ np.array([[c, s], [-s, c]]) + shift, walk.root[:, 2:]], axis=1)
+        return dataclasses.replace(walk, root=root, quats=quats)
+
+    whole = spliced([(walk, 0, a), (elsewhere(1.2, [5.0, -3.0]), a, b), (elsewhere(-2.0, [-1.0, 4.0]), b, len(walk.root))], her_rig)
+    assert whole.bones == walk.bones and whole.fps == walk.fps and np.array_equal(whole.planted, walk.planted)
+    assert np.allclose(whole.root, walk.root, atol=1e-4)
+    assert np.abs(np.sum(whole.quats * walk.quats, axis=-1)).min() > 1.0 - 1e-6  # the same rotations
+    landings = track.landings()
+    short = spliced([(walk, 0, landings[0]), (walk, landings[-1], len(walk.root))], her_rig)
+    assert len(short.root) == landings[0] + len(walk.root) - landings[-1]
+    assert np.linalg.norm(np.diff(short.root, axis=0), axis=1).max() < 0.06  # the hips never jump (30 fps frames)
+    turn = 2.0 * np.degrees(np.arccos(np.clip(np.abs(np.sum(short.quats[1:] * short.quats[:-1], axis=-1)), 0.0, 1.0)))
+    assert turn.max() * short.fps < MAX_LEG_SPEED_DEG
+    assert Track.of(short, her_rig).dist[-1] == pytest.approx(track.dist[-1] - (track.dist[landings[-1]] - track.dist[landings[0]]), abs=0.05)
 
 
 def test_retarget_keeps_the_pose_and_plants_the_feet(her_rig):

@@ -66,6 +66,10 @@ of the Bandai Namco Research Motion Dataset, `ACCAD` that of ACCAD's open "Femal
 starting, walking, turning and stopping). The files themselves are private data (the `data` folder), never in
 this repository.
 
+A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
+`clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
+so that it continues the one before.
+
 ## OBS
 
 Add a Browser source with the URL `http://127.0.0.1:<port>/?cam=wide`, width 1920, height 1080,
