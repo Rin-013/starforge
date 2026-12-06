@@ -75,6 +75,10 @@ of the Bandai Namco Research Motion Dataset, `ACCAD` that of ACCAD's open "Femal
 starting, walking, turning and stopping). The files themselves are private data (the `data` folder), never in
 this repository.
 
+Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
+puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
+and the frame after, and further from there than either of those is from its own).
+
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
 so that it continues the one before.

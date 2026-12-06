@@ -12,7 +12,7 @@ Source convention: metres, +Y up, +Z front, +X the character's left, floor at y 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -264,6 +264,21 @@ def mirrored(clip: Clip) -> Clip:
     return Clip(clip.bones, clip.fps, clip.root * np.array([-1.0, 1.0, 1.0], dtype=clip.root.dtype),
                 clip.quats[:, swap] * np.array([1.0, -1.0, -1.0, 1.0], dtype=clip.quats.dtype), clip.planted[:, ::-1].copy(),
                 None if clip.lift is None else clip.lift[:, ::-1].copy())
+
+
+def despiked(clip: Clip, jump: float = 8.0) -> Clip:
+    """The clip without its single-frame capture glitches: a frame in which a joint stands more than `jump` degrees
+    from halfway between the frame before and the frame after, and further from there than either of those two
+    stands from halfway between its own neighbours, takes that halfway rotation. (A joint that turns steadily, however
+    fast, stands halfway between its neighbours in every frame.)"""
+    q = clip.quats.astype(float)
+    mid = q[:-2] + q[2:] * np.sign(np.sum(q[:-2] * q[2:], axis=-1, keepdims=True))
+    mid /= np.linalg.norm(mid, axis=-1, keepdims=True)
+    off = np.zeros(q.shape[:2])
+    off[1:-1] = np.degrees(2.0 * np.arccos(np.abs(np.sum(q[1:-1] * mid, axis=-1)).clip(0.0, 1.0)))
+    worst = (off[1:-1] > jump) & (off[1:-1] > off[:-2]) & (off[1:-1] > off[2:])
+    q[1:-1][worst] = mid[worst]
+    return replace(clip, quats=q.astype(clip.quats.dtype))
 
 
 def joint_positions(clip: Clip, rig: Rig) -> np.ndarray:

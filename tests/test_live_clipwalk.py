@@ -12,7 +12,7 @@ import pytest
 from starforge_core.schema import quat_mul
 from starforge_live.clipwalk import ClipController, Reel, Track, path_curve, spliced
 from starforge_live.locomotion import MARGIN, LocomotionController
-from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
+from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
 from starforge_live.world import World
 
 FPS = 60.0
@@ -367,6 +367,22 @@ def test_retarget_keeps_the_pose_and_plants_the_feet(her_rig):
     left, right = clip.bones.index("leftUpperArm"), clip.bones.index("rightUpperArm")
     assert np.allclose(other.quats[:, right], clip.quats[:, left] * [1, -1, -1, 1], atol=1e-6)
     assert np.allclose(other.quats[:, left], [0, 0, 0, 1], atol=1e-6)
+
+
+def test_a_single_frame_that_stands_apart_is_put_back_between_its_neighbours():
+    """A capture glitch: one frame in which a joint jumps away and back. Motion that goes on is left as it is."""
+    def about_x(degrees):
+        half = np.radians(np.asarray(degrees, float)) / 2.0
+        return np.stack([np.sin(half), 0.0 * half, 0.0 * half, np.cos(half)], axis=-1)
+
+    n = 20
+    quats = np.stack([about_x(np.zeros(n)), about_x(10.0 * np.arange(n))], axis=1).astype(np.float32)  # hips still, spine at 300 deg/s
+    clip = Clip(("hips", "spine"), 30.0, np.zeros((n, 3), np.float32), quats, np.ones((n, 2), bool))
+    assert np.array_equal(despiked(clip).quats, quats)
+    off = quats.copy()
+    off[8, 0], off[12, 1] = about_x(20.0), about_x(100.0)  # the still joint 20 degrees off, the turning one 20 degrees behind
+    mended = despiked(dataclasses.replace(clip, quats=off)).quats
+    assert mended.dtype == quats.dtype and np.abs(mended - quats).max() < 1e-6
 
 
 def test_retarget_keeps_her_heels(her_rig):
