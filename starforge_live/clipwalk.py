@@ -22,7 +22,7 @@ import numpy as np
 
 from starforge_core.schema import quat_inv, quat_mul
 from starforge_live.contract import LiveFrame, MotionSource
-from starforge_live.footik import max_hips_height, quats_from_matrices, rot_z, two_bone_ik
+from starforge_live.footik import MAX_REACH, max_hips_height, quats_from_matrices, rot_z, two_bone_ik
 from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import LocomotionController, Planner, load_room
 from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs
@@ -30,7 +30,6 @@ from starforge_live.rig import Rig, load_rig
 
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
-REACH = 0.995  # the hips stay low enough that each ankle is within this fraction of the leg's length
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
@@ -172,7 +171,7 @@ class Reel:
 
     def bake(self, legs: list[tuple], leg_length: float) -> None:
         """Place every frame in the room, once to_pos, to_yaw and stride are set: hips, body rotations, the ball and
-        the rotation of each foot. The hips are lowered where a leg would have to stretch past REACH, spread over
+        the rotation of each foot. The hips are lowered where a leg would have to stretch past MAX_REACH, spread over
         the neighbouring frames so nothing kinks."""
         n = len(self.yaw)
         idx = np.arange(n, dtype=float)
@@ -199,7 +198,7 @@ class Reel:
             twist[:, 0, 1], twist[:, 2, 2] = -twist[:, 1, 0], 1.0
             feet[:, s] = twist @ m[:, 0] @ m[:, up] @ m[:, lo] @ m[:, foot]
             leg = self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
-            room = np.sqrt(np.maximum((REACH * leg_length) ** 2 - leg[:, 0] ** 2 - leg[:, 1] ** 2, 0.0))
+            room = np.sqrt(np.maximum((MAX_REACH * leg_length) ** 2 - leg[:, 0] ** 2 - leg[:, 1] ** 2, 0.0))
             drop = np.maximum(drop, leg[:, 2] - room)
         if drop.max() > 0.0:
             drop = np.lib.stride_tricks.sliding_window_view(np.pad(drop, 4, mode="edge"), 9).max(axis=1)
@@ -494,7 +493,7 @@ class ClipController:
         # can still leave its leg short at toe-off: the hips then sink toward what the leg needs, softly (a critically
         # damped spring), and until they are there the leg solver lets that foot leave the floor a little early.
         need = max(0.0, *(hips[2] - max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
-                                                    self.upper + self.lower, REACH) for s in (0, 1)))
+                                                    self.upper + self.lower, MAX_REACH) for s in (0, 1)))
         self.sink_v += (SINK * SINK * (need - self.sink) - 2.0 * SINK * self.sink_v) * dt
         self.sink += self.sink_v * dt
         if self.sink <= 0.0:

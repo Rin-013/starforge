@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from starforge_live.footik import max_hips_height, quats_from_matrices, two_bone_ik
+from starforge_live.footik import MAX_REACH, max_hips_height, quats_from_matrices, two_bone_ik
 from starforge_live.rig import Rig
 
 TO_ENGINE = np.array([[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]])  # source axes -> engine axes
@@ -37,7 +37,6 @@ FOLLOW = {f"{s}Hand": f"{s}LowerArm" for s in ("left", "right")}
 CONTACT_HEIGHT = 0.035  # the source's ball joint is this close to its standing height (m) ...
 CONTACT_SPEED = 0.35  # ... and slower than this (m/s): the foot is planted
 EASE = 5  # frames over which a pin's correction fades in before a contact and out after it
-REACH = 0.995  # the hips stay low enough that each ankle is within this fraction of the leg's length
 DIP = 0.02  # the hips give this much (m) to keep a foot that is pushing off on the floor; past it the foot has left
 ROLL = 17  # steps in which the turn of the toes is searched as a foot rolls onto the tip of its shoe
 
@@ -230,7 +229,7 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
                                                    ball[:, 2] - floor_z)
             lift = np.maximum(lift, roll)
         target = ankle + pin(ball, planted[:, side], floor_z, lift)
-        short = [hips[t, 2] - max_hips_height(hips[t, 2], hip[t], target[t], upper + lower, REACH) for t in range(n)]
+        short = [hips[t, 2] - max_hips_height(hips[t, 2], hip[t], target[t], upper + lower, MAX_REACH) for t in range(n)]
         for a, b in runs(planted[:, side]):
             last = b
             while last > a and short[last] > DIP:
@@ -244,14 +243,15 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
         lifts[:, side] = np.where(planted[:, side], lift, 0.0)
         legs.append((name, up, lo, foot, target))
 
-    # lower the hips where a leg would have to stretch past REACH, spread over neighbouring frames so nothing kinks
+    # lower the hips where a leg would have to stretch past what the leg solver reaches, spread over the frames next
+    # to it so nothing kinks, and no wider: a step's push must not lower the whole step
     drop = np.zeros(n)
     for name, up, lo, foot, target in legs:
         hip = hips + np.einsum("tij,j->ti", rot["hips"], live.offsets[up])
-        limit = np.array([max_hips_height(hips[t, 2], hip[t], target[t], upper + lower, REACH) for t in range(n)])
+        limit = np.array([max_hips_height(hips[t, 2], hip[t], target[t], upper + lower, MAX_REACH) for t in range(n)])
         drop = np.maximum(drop, hips[:, 2] - limit)
     if drop.max() > 0.0:
-        width = 4
+        width = 2
         padded = np.pad(drop, width, mode="edge")
         drop = np.array([padded[t:t + 2 * width + 1].max() for t in range(n)])
         kernel = np.hanning(2 * width + 3)[1:-1]

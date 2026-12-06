@@ -350,11 +350,14 @@ def test_retarget_keeps_her_heels(her_rig):
     assert her_rig.rest_world[her_rig.index("hips"), 2] - clip.root[:, 2].min() < 0.015  # legs straight but for REACH
 
 
-def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):
-    """A barefoot source with a longer foot walks over one planted foot and pushes off it, heel high. Her shorter,
-    heeled foot cannot raise her ankle that far with its ball on the floor: she rolls onto the tip of her shoe and
-    then lifts off a little early, and her hips stay with the source's instead of diving after the foot."""
-    tip = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
+TIP = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
+
+
+def push_off(her_rig):
+    """A barefoot source with a longer foot walks over one planted foot, its knee 4 degrees bent, and pushes off it,
+    heel high. Returns her rig with its shoe tips, the source (rotations, root, rest joints, parents) and the pitch of
+    the source's standing foot."""
+    tip = TIP
     rig = dataclasses.replace(her_rig, toe_tip=np.array([tip, tip]))
     bones = [b for b in JOINT if b in rig.names]
     rest = np.zeros((22, 3))
@@ -380,6 +383,15 @@ def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):
         rot[t, 2], rot[t, 5] = rx(np.radians(-30.0)), rx(np.radians(90.0))  # the other leg is held up
         chain = rx(lean[t]) @ (rest[4] - rest[1]) + rx(lean[t] + knee) @ (rest[7] - rest[4]) + rx(pitch[t]) @ (rest[10] - rest[7])
         transl[t] = rest[10] - rest[1] - chain  # the root goes wherever keeps the standing ball on its floor point
+    return rig, rot, transl, rest, parents, pitch
+
+
+def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):
+    """Her shorter, heeled foot cannot raise her ankle as far as the source's with its ball on the floor: she rolls
+    onto the tip of her shoe and then lifts off a little early, and her hips stay with the source's instead of diving
+    after the foot."""
+    rig, rot, transl, rest, parents, pitch = push_off(her_rig)
+    tip = TIP
     clip = retarget(rot, transl, rest, parents, 0.0, rig)
 
     hips = rig.rest_world[rig.index("hips"), 2] + transl[:, 1]  # where the source's hips are, on her
@@ -396,3 +408,13 @@ def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):
     assert np.abs(ball[on, :2] - ball[on, :2].mean(axis=0)).max() < 1e-3  # the ball stays on its floor point ...
     assert -1e-3 < (ball[on, 2] - floor[2]).min() and (ball[on, 2] - floor[2]).max() > 0.015  # ... and rises
     assert np.abs((ball + world[toes] @ tip)[on, 2] - (floor + tip)[2]).max() < 3e-3  # over a tip that stays down
+
+
+def test_retarget_keeps_her_hips_up_while_the_source_stands_flat(her_rig):
+    """While the source stands over its flat foot her leg is as straight as the source's: neither a reach limit short
+    of the leg solver's nor the push that comes after lowers her hips there."""
+    rig, rot, transl, rest, parents, pitch = push_off(her_rig)
+    clip = retarget(rot, transl, rest, parents, 0.0, rig)
+    under = rig.rest_world[rig.index("hips"), 2] + transl[:, 1] - clip.root[:, 2]  # her hips below the source's, on her
+    flat = pitch == 0.0
+    assert flat.sum() > 15 and under[flat].max() < 0.0005, under[flat].max()
