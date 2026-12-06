@@ -622,15 +622,21 @@ def walker() -> MotionSource:
     """What drives her on the stage (server.SOURCE_FACTORY), from the local settings' data folder: the matched walker
     if it holds takes to walk with (matched/turn_left*.npz, turn_right*.npz, idle*.npz, at least one of each, and a
     take under another name), else the clip controller if it holds its clips (clips/walk.npz, turn_left*.npz,
-    turn_right*.npz and at least one idle*.npz), else the coded gait."""
+    turn_right*.npz and at least one idle*.npz), else the coded gait. Where the data folder holds acts/acts.json, that
+    walker carries the acts on its body layers (layers.Layered)."""
+    from starforge_live.layers import Layered, load_acts
     from starforge_live.match import MatchController
     from starforge_live.server import load_config
 
     cfg = load_config()
     rig, room = load_rig(cfg["avatar"]), load_room()
     takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))
+    source = None
     for controller, held, walks in ((MatchController, takes, [n for n in takes if not n.startswith(("idle", "turn_"))]),
                                     (ClipController, clips, [n for n in clips if n == "walk"])):
         if all(any(n.startswith(kind) for n in held) for kind in ("turn_left", "turn_right", "idle")) and walks:
-            return controller(rig, room, held)
-    return LocomotionController(rig, room)
+            source = controller(rig, room, held)
+            break
+    source = source or LocomotionController(rig, room)
+    acts = Path(cfg["data"]) / "acts"
+    return Layered(source, rig, room, load_acts(acts)) if (acts / "acts.json").exists() else source

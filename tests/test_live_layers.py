@@ -1,0 +1,417 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Body layers (starforge_live/layers.py): acts on the torso, the arms and the head over a walking base, and the head's
+look. The base is the clip controller on the clips recorded from the coded gait (test_live_clipwalk); the acts are
+synthetic clips made here."""
+import json
+import math
+
+import numpy as np
+import pytest
+from test_live_clipwalk import FPS, ROOM, clips  # noqa: F401  (clips is a fixture)
+
+from starforge_live import clipwalk
+from starforge_live.clipwalk import ClipController
+from starforge_live.contract import LiveFrame
+from starforge_live.layers import CHANNELS, OMEGA, Act, Layered, load_acts
+from starforge_live.locomotion import LocomotionController
+from starforge_live.retarget import Clip, matrices
+
+DT = 1.0 / FPS
+ARM_L = ("leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand")
+ARM_R = tuple(n.replace("left", "right") for n in ARM_L)
+
+
+def about(axis, degrees):
+    """xyzw quaternions (..., 4) turning `degrees` about a unit axis."""
+    half = np.radians(np.asarray(degrees, float))[..., None] / 2.0
+    return np.concatenate([np.sin(half) * np.asarray(axis, float), np.cos(half)], axis=-1)
+
+
+def clip_of(poses: dict, seconds: float, fps: float = 30.0) -> Clip:
+    """A clip of the named bones (plus hips at rest, whose root is ignored), each pose a function of time (s) -> xyzw."""
+    t = np.arange(int(round(seconds * fps)) + 1) / fps
+    bones = ("hips",) + tuple(poses)
+    quats = np.stack([about([0, 0, 1], 0.0 * t)] + [poses[b](t) for b in poses], axis=1).astype(np.float32)
+    return Clip(bones, fps, np.zeros((len(t), 3), np.float32), quats, np.ones((len(t), 2), bool))
+
+
+def _wave(side: float):
+    """The arm raised high (about her front axis) and the forearm waving to and fro."""
+    return {f"{'left' if side < 0 else 'right'}UpperArm": lambda t: about([0, 1, 0], -side * (70.0 + 0 * t)),
+            f"{'left' if side < 0 else 'right'}LowerArm": lambda t: about([0, 0, 1], -side * (40.0 + 30.0 * np.sin(2 * np.pi * 1.5 * t)))}
+
+
+ACTS = {
+    "wave": Act(clip_of(_wave(-1.0), 2.0), ("arm_left",), "She waves with her left hand."),
+    "clap": Act(clip_of({"leftUpperArm": lambda t: about([0, 0, 1], -60.0 - 10.0 * np.sin(2 * np.pi * 2 * t)),
+                         "rightUpperArm": lambda t: about([0, 0, 1], 60.0 + 10.0 * np.sin(2 * np.pi * 2 * t))}, 1.5),
+                ("arm_left", "arm_right"), "She claps."),
+    "nod": Act(clip_of({"head": lambda t: about([1, 0, 0], -15.0 * np.sin(2 * np.pi * t))}, 1.0), ("head",), "She nods."),
+    "lean": Act(clip_of({"spine": lambda t: about([0, 1, 0], 10.0 + 0 * t), "chest": lambda t: about([0, 1, 0], 8.0 + 0 * t)}, 1.0),
+                ("torso",), "She leans to her right."),
+}
+
+
+def angle(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Degrees between xyzw quaternions."""
+    return np.degrees(2.0 * np.arccos(np.clip(np.abs(np.sum(a * b, axis=-1)), 0.0, 1.0)))
+
+
+def run(rig, clips, script, seconds, layered=True, seed=0):
+    """The clip controller (wrapped when `layered`) for `seconds`, sent script [(time, command)]; frames, the source."""
+    base = ClipController(rig, ROOM, clips, seed)
+    src = Layered(base, rig, ROOM, ACTS) if layered else base
+    todo, frames = sorted(script, key=lambda s: s[0]), []
+    for k in range(int(round(seconds * FPS))):
+        while todo and todo[0][0] <= k * DT + 1e-9:
+            src.command(todo.pop(0)[1])
+        frames.append(src.step(DT))
+    return np.stack([f.root_position for f in frames]), np.stack([f.rotations for f in frames]).astype(float), src
+
+
+WALK = (0.0, {"type": "walk_to", "x": 0.6, "y": 1.8})
+# a wave starts as she walks, a clap cuts it on the left arm and takes the right, a stop ends the clap, a second wave
+# plays to its end; a nod and a lean ride along
+SCRIPT = [WALK, (0.5, {"type": "act", "name": "wave", "id": 1}), (1.2, {"type": "act", "name": "clap", "id": 2}),
+          (1.4, {"type": "act", "name": "lean", "id": 3}), (2.0, {"type": "stop_act", "name": "clap"}),
+          (2.5, {"type": "act", "name": "wave", "id": 4}), (2.6, {"type": "act", "name": "nod", "id": 5})]
+SECONDS = 5.5
+
+
+@pytest.fixture(scope="module")
+def plain(her_rig, clips):
+    return run(her_rig, clips, [WALK], SECONDS, layered=False)
+
+
+@pytest.fixture(scope="module")
+def acted(her_rig, clips):
+    return run(her_rig, clips, SCRIPT, SECONDS)
+
+
+def rows(src, names):
+    return [src.bones.index(n) for n in names if n in src.bones]
+
+
+def test_root_hips_and_legs_are_exactly_the_bases(plain, acted):
+    """(a) With acts running over her walk, the root, the hips and both legs are the base's own, frame for frame."""
+    root, quat, src = acted
+    legs = rows(src, ["hips"] + [f"{s}{b}" for s in ("left", "right") for b in ("UpperLeg", "LowerLeg", "Foot", "Toes")])
+    assert np.linalg.norm(plain[0][-1, :2] - plain[0][0, :2]) > 0.5  # the base walked
+    assert np.array_equal(root, plain[0]) and np.array_equal(quat[:, legs], plain[1][:, legs])
+    layered = rows(src, [n for names in CHANNELS.values() for n in names])
+    assert angle(quat[:, layered], plain[1][:, layered]).max() > 60.0  # and the acts did show
+
+
+def test_every_change_of_source_is_smooth_and_the_arm_follows_the_clip(her_rig, plain, acted):
+    """(b) Starting, cutting, stopping and ending an act never moves a bone more than a bound between two frames, and
+    the arm is on the clip within 0.35 s.
+
+    The bound: a bone's output is exp(x) * s, s the pose it follows and x the offset left by a change. s moves at most S
+    (the fastest any base row or act clip turns, measured); x starts at the rate the output had less the rate of s (at
+    most 2 S) and decays as a critically damped spring, whose own rate never exceeds |v0| + OMEGA |x0| / e, |x0| at
+    most G (the widest angle between the poses a bone switches between, measured) plus a frame of motion. So a frame
+    moves a bone at most dt (S + 2 S + OMEGA (G + 2 S dt) / e). A cut with no blend would jump by up to G."""
+    _, quat, src = acted
+    layered = rows(src, [n for names in CHANNELS.values() for n in names])
+    speed = [angle(plain[1][1:, layered], plain[1][:-1, layered]).max() * FPS]
+    gap = 0.0
+    for act in ACTS.values():
+        q = act.clip.quats.astype(float)
+        speed.append(angle(q[1:], q[:-1]).max() * act.clip.fps)
+        for k, b in enumerate(act.clip.bones[1:], 1):
+            base = plain[1][:, src.bones.index(b)]
+            gap = max(gap, float(angle(base[:, None], q[None, :, k]).max()))
+    s = max(speed)
+    bound = DT * (3.0 * s + OMEGA * (gap + 2.0 * s * DT) / math.e)
+    moved = angle(quat[1:, layered], quat[:-1, layered])
+    print(f"S = {s:.0f} deg/s, G = {gap:.0f} deg, bound = {bound:.1f} deg per frame, largest move = {moved.max():.1f} deg")
+    assert gap > 100.0 and moved.max() < bound < 0.25 * gap
+    # 0.35 s after the first wave started, its arm is within a few degrees of the clip's own pose
+    k = int(round((0.5 + 0.35) * FPS))
+    arm = rows(src, ARM_L[1:3])
+    want = np.stack([about([0, 1, 0], 70.0), about([0, 0, 1], 40.0 + 30.0 * math.sin(2 * math.pi * 1.5 * 0.35))])
+    assert angle(quat[k, arm], want).max() < 5.0, angle(quat[k, arm], want)
+
+
+def test_an_act_on_one_arm_leaves_the_other_arm_as_the_base_has_it(plain, acted):
+    """(c) While the first wave holds her left arm alone, her right arm, torso and head are the base's exactly."""
+    _, quat, src = acted
+    k0, k1 = int(0.5 * FPS), int(1.2 * FPS)
+    others = rows(src, CHANNELS["arm_right"] + CHANNELS["torso"] + CHANNELS["head"])
+    assert np.array_equal(quat[k0:k1, others], plain[1][k0:k1, others])
+    assert angle(quat[k1 - 1, rows(src, ARM_L)], plain[1][k1 - 1, rows(src, ARM_L)]).max() > 60.0
+
+
+def test_events_tell_truly_what_became_of_each_act(her_rig, clips):
+    """(d) started then done for an act that plays out; cut when another act takes its channel or a stop ends it;
+    refused for an unknown name; never done for a cut act, even when the rest of it plays out on its other channel."""
+    src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    told = []
+
+    def go(seconds, *commands):
+        for c in commands:
+            src.command(c)
+        for _ in range(int(round(seconds * FPS))):
+            src.step(DT)
+        told.extend((e["id"], e["name"], e["status"]) for e in src.take_events())
+
+    go(1.2, {"type": "act", "name": "nod", "id": "a"})  # plays out (1 s)
+    go(0.5, {"type": "act", "name": "clap", "id": "b"})
+    go(1.2, {"type": "act", "name": "wave", "id": "c"})  # takes the left arm; the clap's right arm plays out
+    go(0.2, {"type": "act", "name": "lean", "id": "d"}, {"type": "stop_act", "name": "lean"},
+       {"type": "act", "name": "dance", "id": "e"})
+    go(0.1, {"type": "stop_act", "name": "dance"}, {"type": "act", "name": "wave", "id": "f"})
+    assert told == [("a", "nod", "started"), ("a", "nod", "done"), ("b", "clap", "started"), ("c", "wave", "started"),
+                    ("b", "clap", "cut"), ("d", "lean", "started"), ("d", "lean", "cut"), ("e", "dance", "refused"),
+                    ("c", "wave", "cut"), ("f", "wave", "started")]
+    state = src.state()
+    assert state["arm_left"]["act"] == "wave" and state["arm_left"]["id"] == "f" and 0.0 < state["arm_left"]["progress"] < 0.1
+    assert state["arm_right"] == {"act": None, "id": None, "progress": 0.0} and state["look"] is None
+    src.command({"type": "look", "spot": "window"})
+    assert src.state()["look"] == "window"
+    src.command({"type": "look", "spot": "nowhere"})  # an unknown spot changes nothing
+    assert src.state()["look"] == "window"
+    src.command({"type": "look", "at": [1, 2, 1.5]})
+    assert src.state()["look"] == [1.0, 2.0, 1.5]
+    src.command({"type": "reset"})
+    assert src.take_events() == [{"id": "f", "name": "wave", "status": "cut"}] and src.state()["look"] is None
+
+
+def test_a_partly_cut_act_is_told_when_it_leaves_her_body(her_rig, clips):
+    """When a new act takes only some of an old act's channels, the old act plays on in the others and state() shows it
+    there; its one end is told when it leaves her body, as cut, whether its rest played out or was stopped."""
+    for stop in (False, True):
+        src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+        src.command({"type": "act", "name": "clap", "id": "b"})
+        src.step(DT)
+        src.command({"type": "act", "name": "wave", "id": "a"})
+        src.step(DT)
+        assert src.take_events() == [{"id": "b", "name": "clap", "status": "started"}, {"id": "a", "name": "wave", "status": "started"}]
+        assert src.state()["arm_right"]["act"] == "clap" and src.state()["arm_left"]["act"] == "wave"
+        if stop:
+            src.command({"type": "stop_act", "name": "clap"})
+        for _ in range(int(1.6 * FPS)):
+            src.step(DT)
+        assert src.take_events() == [{"id": "b", "name": "clap", "status": "cut"}]
+        assert src.state()["arm_right"]["act"] is None
+
+
+def test_an_act_table_names_each_act_s_channels_once_and_says_what_it_is(tmp_path):
+    ACTS["wave"].clip.save(tmp_path / "wave.npz")
+    for entry in ({"channels": []}, {"channels": ["arm_left", "arm_left"]}, {"channels": ["legs"]}):
+        (tmp_path / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "description": "x", **entry}}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_acts(tmp_path)
+    (tmp_path / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "channels": ["arm_left"]}}), encoding="utf-8")
+    with pytest.raises(KeyError):
+        load_acts(tmp_path)
+
+
+def test_odd_commands_change_nothing_and_never_break_a_step(her_rig, clips):
+    """A look point that is not three finite numbers changes nothing, like an unknown spot; an act whose id is not a
+    plain value is refused (state() holds only plain values); a step of no time, even as an act starts or is cut,
+    never makes her pose NaN."""
+    src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    src.command({"type": "look", "spot": "window"})
+    for bad in ([1.0, 2.0], "abc", [1, 2, "x"], None, [1, 2, float("nan")], [1, 2, 3, 4]):
+        src.command({"type": "look", "at": bad})
+        assert src.state()["look"] == "window", bad
+        src.step(DT)
+    src.command({"type": "act", "name": "wave", "id": [1, 2]})
+    assert src.take_events() == [{"id": [1, 2], "name": "wave", "status": "refused"}] and src.state()["arm_left"]["act"] is None
+    for k in range(60):
+        if k == 10:
+            src.command({"type": "act", "name": "wave", "id": 1})
+        if k == 30:
+            src.command({"type": "act", "name": "clap", "id": 2})
+        frame = src.step(0.0 if k in (10, 30) else DT)
+        assert np.isfinite(frame.rotations).all(), k
+
+
+def test_reset_lets_go_of_the_acts_without_a_jump(her_rig):
+    """Over a base whose own reset keeps her pose (the coded gait), a reset with a wave and a look running moves no bone
+    more in that frame than the base moves it."""
+    def go(layered):
+        src = Layered(LocomotionController(her_rig, ROOM), her_rig, ROOM, ACTS) if layered else LocomotionController(her_rig, ROOM)
+        out = []
+        for k in range(int(1.5 * FPS)):
+            if k == int(0.2 * FPS) and layered:
+                src.command({"type": "act", "name": "wave", "id": 1})
+                src.command({"type": "look", "at": [-1.0, 2.0, 1.4]})
+            if k == int(1.0 * FPS):
+                src.command({"type": "reset"})
+            out.append(src.step(DT).rotations.astype(float))
+        return np.stack(out), src
+    (acted, src), (plain, _) = go(True), go(False)
+    k = int(1.0 * FPS)
+    moved, base = angle(acted[k], acted[k - 1]), angle(plain[k], plain[k - 1])
+    assert moved.max() < base.max() + 8.0, (moved.max(), base.max(), src.bones[int(np.argmax(moved))])
+
+
+def yaw_point(src, rig, degrees, far=2.0):
+    """A room point `far` metres from her head at `degrees` of yaw against her chest (positive to her left), level."""
+    frame = src.step(DT)
+    front, pos, chest = head_front(rig, src.bones, frame.rotations.astype(float))
+    pos = pos + frame.root_position
+    a = math.radians(degrees)
+    return (pos + chest @ np.array([-math.sin(a), math.cos(a), 0.0]) * far).tolist()
+
+
+def test_she_turns_her_head_to_the_side_the_target_is_on(her_rig, clips):
+    """Looking far to one side and then far to the other, past the clamp, she turns to the new side; the same after the
+    look was cleared. Only a target near straight behind her keeps her head on the side it is on."""
+    probe = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    left, right = yaw_point(probe, her_rig, -100.0), yaw_point(probe, her_rig, 130.0)
+    for script in ([(0.0, {"type": "look", "at": left}), (1.5, {"type": "look", "at": right})],
+                   [(0.0, {"type": "look", "at": left}), (1.5, {"type": "look"}), (3.0, {"type": "look", "at": right})]):
+        out, _ = look_run(her_rig, clips, script, script[-1][0] + 1.5)
+        front, _, chest, _ = out[-1]
+        f = chest.T @ front
+        assert math.degrees(math.atan2(-f[0], f[1])) > 60.0
+
+
+def test_the_look_rides_on_a_head_act(her_rig, clips):
+    """A nod while she looks at a point: the head still nods about the look (the look is added on top of the act), and
+    once the nod is over she is on the point again."""
+    point = np.array([-1.2, 2.4, 1.6])
+    out, _ = look_run(her_rig, clips, [(0.0, {"type": "look", "at": point.tolist()}), (1.5, {"type": "act", "name": "nod"})], 3.5)
+    off = [math.degrees(math.acos(min(float(f @ ((point - p) / np.linalg.norm(point - p))), 1.0))) for f, p, _, _ in out]
+    assert off[int(1.4 * FPS)] < 3.0 and max(off[int(1.5 * FPS):int(2.5 * FPS)]) > 10.0 and off[-1] < 3.0
+
+
+def head_front(rig, bones, rotations):
+    """World front (+Y) of the head and its position, by forward kinematics of a frame."""
+    sub = rig.subset(tuple(bones))
+    m = matrices(rotations[[bones.index(n) for n in sub.names]])
+    world, pos = [None] * len(sub.names), [None] * len(sub.names)
+    for i, p in enumerate(sub.parents):
+        world[i] = m[i] if p < 0 else world[p] @ m[i]
+        pos[i] = np.zeros(3) if p < 0 else pos[p] + world[p] @ sub.offsets[i]
+    h = sub.index("head")
+    return world[h][:, 1], pos[h], world[sub.index("chest")]
+
+
+def look_run(rig, clips, script, seconds):
+    src = Layered(ClipController(rig, ROOM, clips), rig, ROOM, ACTS)
+    out, todo = [], sorted(script, key=lambda s: s[0])
+    for k in range(int(round(seconds * FPS))):
+        while todo and todo[0][0] <= k * DT + 1e-9:
+            src.command(todo.pop(0)[1])
+        f = src.step(DT)
+        front, pos, chest = head_front(rig, src.bones, f.rotations.astype(float))
+        out.append((front, pos + f.root_position, chest, f.rotations.astype(float)))
+    return out, src
+
+
+def test_she_looks_at_a_point_holds_at_the_clamp_and_eases_back(her_rig, clips):
+    """(e) A reachable point: her head's front ends within a few degrees of it. A point behind her: she turns her head
+    as far as it goes (70 degrees against her chest) and holds there. Never a jump between frames, and when the look
+    is cleared her head is the base's again."""
+    point = np.array([-1.2, 2.4, 1.6])  # ahead to her left, a little above her eyes
+    behind = np.array([0.05, -3.0, 1.3])
+    out, src = look_run(her_rig, clips, [(0.5, {"type": "look", "at": point.tolist()}), (2.5, {"type": "look", "at": behind.tolist()}),
+                                         (5.0, {"type": "look"})], 7.5)
+    plain = run(her_rig, clips, [], 7.5, layered=False)[1]
+    front, pos = out[int(2.4 * FPS)][:2]
+    to = (point - pos) / np.linalg.norm(point - pos)
+    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < 3.0
+    yaws = []
+    for front, _, chest, _ in out[int(3.5 * FPS):int(5.0 * FPS)]:
+        f = chest.T @ front
+        yaws.append(math.degrees(math.atan2(-f[0], f[1])))
+    assert np.abs(np.abs(yaws) - 70.0).max() < 2.0 and (np.sign(yaws) == np.sign(yaws[0])).all(), (min(yaws), max(yaws))
+    head = rows(src, ["neck", "head"])
+    rot = np.stack([o[3] for o in out])
+    moved = angle(rot[1:, head], rot[:-1, head]).max()
+    assert moved < 6.0, moved  # degrees per frame; a snap to the clamp would be 70
+    assert np.array_equal(rot[-30:, head], plain[-30:, head])  # eased back: the base's own head
+
+
+def test_a_spot_is_looked_at_from_her_eye_height(her_rig, clips):
+    out, _ = look_run(her_rig, clips, [(0.0, {"type": "look", "spot": "centre"})], 2.0)
+    front, pos = out[-1][:2]
+    spot = np.array([*ROOM["spots"]["centre"]["pos"], pos[2]])
+    to = (spot - pos) / np.linalg.norm(spot - pos)
+    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < 3.0
+
+
+class Recorder:
+    """A base that stands still and keeps every command it is given."""
+
+    bones = ("hips", "spine", "chest", "neck", "head") + ARM_L + ARM_R
+
+    def __init__(self):
+        self.got = []
+
+    def step(self, dt):
+        return LiveFrame(0.0, np.array([0.0, 0.0, 0.952], np.float32), np.tile(np.float32([0, 0, 0, 1]), (len(self.bones), 1)))
+
+    def command(self, cmd):
+        self.got.append(cmd)
+
+
+def test_commands_it_does_not_know_reach_the_base(her_rig):
+    """(f) Every other command goes to the base unchanged; reset goes to both; acts and looks stay with the layers."""
+    base = Recorder()
+    src = Layered(base, her_rig, ROOM, ACTS)
+    for cmd in ({"type": "walk_to", "x": 1.0, "y": 0.5}, {"type": "act", "name": "wave"}, {"type": "look", "spot": "bed"},
+                {"type": "stop_act", "name": "wave"}, {"type": "go", "spot": "desk"}, {"type": "reset"}, {"type": "whatever", "n": 3}):
+        src.command(cmd)
+    assert base.got == [{"type": "walk_to", "x": 1.0, "y": 0.5}, {"type": "go", "spot": "desk"}, {"type": "reset"},
+                        {"type": "whatever", "n": 3}]
+    assert src.bones == base.bones and src.step(DT).rotations.shape == (len(base.bones), 4)
+
+
+def test_walker_wraps_only_where_the_data_folder_holds_acts(her_rig, clips, tmp_path, monkeypatch):
+    """(g) Without an acts folder walker() returns what it returned before (the coded gait, or the clip controller
+    where clips are); with acts/acts.json it returns that walker inside Layered, the acts loaded from the table."""
+    import starforge_live.server as server
+    monkeypatch.setattr(server, "load_config", lambda: {"avatar": "unused.vrm", "data": str(tmp_path)})
+    monkeypatch.setattr(clipwalk, "load_rig", lambda path: her_rig)
+    monkeypatch.setattr(clipwalk, "load_room", lambda: ROOM)
+    assert type(clipwalk.walker()) is LocomotionController
+    (tmp_path / "clips").mkdir()
+    for name, clip in clips.items():
+        clip.save(tmp_path / "clips" / f"{name}.npz")
+    assert type(clipwalk.walker()) is ClipController
+    folder = tmp_path / "acts"
+    folder.mkdir()
+    ACTS["wave"].clip.save(folder / "wave.npz")
+    (folder / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "channels": ["arm_left"],
+                                                           "description": "She waves with her left hand."}}), encoding="utf-8")
+    src = clipwalk.walker()
+    assert type(src) is Layered and type(src.base) is ClipController and src.bones == src.base.bones
+    table = load_acts(folder)
+    assert list(table) == ["wave"] and table["wave"].channels == ("arm_left",)
+    assert np.array_equal(table["wave"].clip.quats, ACTS["wave"].clip.quats)
+    src.command({"type": "act", "name": "wave", "id": 7})
+    src.step(DT)
+    assert src.take_events() == [{"id": 7, "name": "wave", "status": "started"}]
+
+
+class Turner(Recorder):
+    """A base that stands and turns on the spot at `rate` degrees per second."""
+
+    def __init__(self, rate):
+        super().__init__()
+        self.rate, self.t = rate, 0.0
+
+    def step(self, dt):
+        self.t += dt
+        frame = super().step(dt)
+        frame.rotations[0] = about([0, 0, 1], self.rate * self.t)
+        return frame
+
+
+def test_her_head_stays_on_the_target_while_her_body_turns(her_rig):
+    """While her body turns under a look, her head keeps on the point instead of being carried round and catching up."""
+    src = Layered(Turner(60.0), her_rig, ROOM, ACTS)
+    point = np.array(yaw_point(src, her_rig, 40.0))
+    src.command({"type": "look", "at": point.tolist()})
+    off = []
+    for _ in range(int(1.3 * FPS)):
+        f = src.step(DT)
+        front, pos, _ = head_front(her_rig, src.bones, f.rotations.astype(float))
+        to = point - (pos + f.root_position)
+        off.append(math.degrees(math.acos(min(float(front @ to / np.linalg.norm(to)), 1.0))))
+    assert max(off[int(0.8 * FPS):]) < 4.0, max(off[int(0.8 * FPS):])

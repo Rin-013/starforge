@@ -1,0 +1,303 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Body layers: acts that ride on the walk, on her torso, each arm and her head, and where her head looks.
+
+Layered wraps any MotionSource (the base). The base still moves her whole body; above the legs four channels may each
+hold one act: a recorded clip (retarget.Clip; only its local rotations for the channel's bones are used, its root is
+ignored). An act takes only the channels it claims, so a wave rides on a walk and the other arm keeps its swing; a new
+act on a busy channel cuts the old one there. The root, the hips and the legs come out exactly as the base gave them.
+
+Every change of what a bone follows (base to act, act to act, act back to base) is inertialized: the offset from the
+pose she was in, and its rate, die away as a critically damped spring, so nothing jumps. The head can also be turned
+toward a point or a named spot of the room, on top of whatever the head channel shows.
+
+Commands: {"type": "act", "name": NAME, "id": ID}, {"type": "stop_act", "name": NAME}, {"type": "look", "spot": NAME},
+{"type": "look", "at": [x, y, z]}, {"type": "look"} (look where the body looks). Any other command goes to the base;
+"reset" goes to both. What happened to each act is told by take_events(), and state() is the picture of her body.
+
+The act table (load_acts): a folder holding acts.json = {NAME: {"clip": "FILE.npz", "channels": [...],
+"description": "one plain sentence"}} and the clips beside it.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from starforge_live.contract import LiveFrame, MotionSource
+from starforge_live.footik import quats_from_matrices, rot_pow, rot_x, rot_z
+from starforge_live.gait import spring, wrap
+from starforge_live.retarget import Clip, matrices
+from starforge_live.rig import HUMANOID_ORDER, Rig
+
+_FINGERS = HUMANOID_ORDER[HUMANOID_ORDER.index("rightHand") + 1:]
+CHANNELS: dict[str, tuple[str, ...]] = {
+    "torso": ("spine", "chest", "upperChest"),
+    "arm_left": ("leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand") + tuple(n for n in _FINGERS if n.startswith("left")),
+    "arm_right": ("rightShoulder", "rightUpperArm", "rightLowerArm", "rightHand") + tuple(n for n in _FINGERS if n.startswith("right")),
+    "head": ("neck", "head"),
+}
+OMEGA = 16.0  # 1/s: what a change of source leaves behind dies away as a critically damped spring (5 % left at 0.3 s)
+SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times it) is gone
+LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
+MAX_YAW, MAX_PITCH = math.radians(70.0), math.radians(35.0)  # how far the head turns against the chest
+NECK_SHARE = 0.4  # of a look, the neck takes this much and the head the rest
+BEHIND = math.radians(160.0)  # a target this far round or more is behind her: she turns her head on the side it is on
+
+
+def _mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product of xyzw quaternions (float64)."""
+    ax, ay, az, aw = (a[..., i] for i in range(4))
+    bx, by, bz, bw = (b[..., i] for i in range(4))
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], axis=-1)
+
+
+def _inv(q: np.ndarray) -> np.ndarray:
+    return q * np.array([-1.0, -1.0, -1.0, 1.0])
+
+
+def _log(q: np.ndarray) -> np.ndarray:
+    """Rotation vectors (..., 3) of unit quaternions, the short way round."""
+    q = q * np.where(q[..., 3:] < 0.0, -1.0, 1.0)
+    s = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
+    angle = 2.0 * np.arctan2(s, q[..., 3:])
+    return q[..., :3] * np.where(s > 1e-12, angle / np.maximum(s, 1e-12), 2.0)
+
+
+def _exp(r: np.ndarray) -> np.ndarray:
+    """Unit quaternions of rotation vectors (..., 3)."""
+    angle = np.linalg.norm(r, axis=-1, keepdims=True)
+    k = np.where(angle > 1e-12, np.sin(0.5 * angle) / np.maximum(angle, 1e-12), 0.5)
+    return np.concatenate([r * k, np.cos(0.5 * angle)], axis=-1)
+
+
+@dataclass
+class Act:
+    """An entry of the act table: the clip, the channels it claims, and what it is in one plain sentence."""
+
+    clip: Clip
+    channels: tuple[str, ...]
+    description: str
+
+
+def load_acts(folder: str | Path) -> dict[str, Act]:
+    """The act table of a folder: its acts.json and the clips beside it. Each act claims one or more channels, each
+    once (a ValueError says which act does not)."""
+    folder = Path(folder)
+    table = json.loads((folder / "acts.json").read_text(encoding="utf-8"))
+    for name, e in table.items():
+        if not e["channels"] or len(set(e["channels"])) != len(e["channels"]) or not set(e["channels"]) <= set(CHANNELS):
+            raise ValueError(f"act {name!r}: channels {e['channels']!r} are not one or more of {list(CHANNELS)}, each once")
+    return {name: Act(Clip.load(folder / e["clip"]), tuple(e["channels"]), e["description"]) for name, e in table.items()}
+
+
+class _Playing:
+    """One act in play: its clip sampled between frames, from t = 0 to its last frame."""
+
+    def __init__(self, name: str, act_id, act: Act, col: dict[int, int]):
+        self.name, self.id, self.col = name, act_id, col  # col: bone index -> the clip's column for it
+        self.quats = act.clip.quats.astype(float)
+        self.fps = act.clip.fps
+        self.length = max(len(self.quats) - 1, 1) / self.fps
+        self.t, self.fresh, self.told = 0.0, True, False  # told: done or cut has been reported
+        self.cut = False  # another act has taken one of its channels
+
+    def sample(self, t: float, cols: list[int]) -> np.ndarray:
+        f = min(max(t, 0.0) * self.fps, len(self.quats) - 1.0)
+        i = min(int(f), max(len(self.quats) - 2, 0))
+        a, b = self.quats[i, cols], self.quats[min(i + 1, len(self.quats) - 1), cols]
+        return _mul(a, _exp((f - i) * _log(_mul(_inv(a), b))))
+
+
+class Layered:
+    """MotionSource: `base` with acts from `acts` on its channels above the legs, and a head that looks about `room`."""
+
+    def __init__(self, base: MotionSource, rig: Rig, room: dict, acts: dict[str, Act]):
+        self.base, self.acts, self.spots = base, acts, room.get("spots", {})
+        self.bones = base.bones
+        self.ix = {n: i for i, n in enumerate(self.bones)}
+        self.layered = [(self.ix[n], ch) for ch, names in CHANNELS.items() for n in names if n in self.ix]
+        self.rows = np.array([j for j, _ in self.layered], dtype=int)
+        sub = rig.subset(tuple(self.bones))
+        chain = [sub.index("head")]
+        while sub.parents[chain[-1]] >= 0:
+            chain.append(int(sub.parents[chain[-1]]))
+        chain.reverse()  # hips ... neck, head
+        self.chain = [self.ix[sub.names[k]] for k in chain]
+        self.chain_off = [sub.offsets[k].astype(float) for k in chain]
+        self.events: list[dict] = []
+        self._clear()
+
+    def _clear(self) -> None:
+        self.playing: dict[str, _Playing | None] = {ch: None for ch in CHANNELS}
+        self.follow: list[_Playing | None] = [None] * len(self.rows)  # what each layered bone followed last step
+        self.x, self.v = np.zeros((len(self.rows), 3)), np.zeros((len(self.rows), 3))  # offset (rotation vector), rate
+        self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
+        self.target = None  # ("spot", name) or ("at", point) or None
+        self.w, self.w_v = 0.0, 0.0  # how much of the look is shown
+        self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # the look's yaw and pitch against the chest
+        self.chest = None  # the chest front's yaw and pitch in the room at the last look step
+
+    # --- commands and reports --------------------------------------------------------------------------------
+
+    def _tell(self, p: _Playing, status: str) -> None:
+        """Tell what became of `p` once it holds no channel: cut if another act took one of its channels."""
+        if not p.told and all(held is not p for held in self.playing.values()):
+            p.told = True
+            self.events.append({"id": p.id, "name": p.name, "status": "cut" if p.cut else status})
+
+    def _release(self, p: _Playing, status: str) -> None:
+        for ch, held in self.playing.items():
+            if held is p:
+                self.playing[ch] = None
+        self._tell(p, status)
+
+    def _running(self) -> list[_Playing]:
+        return list({id(p): p for p in self.playing.values() if p is not None}.values())
+
+    def command(self, cmd: dict) -> None:
+        kind = cmd.get("type")
+        if kind == "act":
+            name, act = cmd.get("name"), self.acts.get(cmd.get("name"))
+            if act is None or not isinstance(cmd.get("id"), (str, int, float, type(None))):
+                self.events.append({"id": cmd.get("id"), "name": name, "status": "refused"})
+                return
+            col = {self.ix[n]: act.clip.bones.index(n) for ch in act.channels for n in CHANNELS[ch]
+                   if n in self.ix and n in act.clip.bones}
+            p = _Playing(name, cmd.get("id"), act, col)
+            for ch in act.channels:  # a busy channel: the old act is cut there and plays on in its others
+                old, self.playing[ch] = self.playing[ch], p
+                if old is not None:
+                    old.cut = True
+                    self._tell(old, "cut")
+            self.events.append({"id": p.id, "name": name, "status": "started"})
+        elif kind == "stop_act":
+            for p in self._running():
+                if p.name == cmd.get("name"):
+                    self._release(p, "cut")
+        elif kind == "look":
+            if "spot" in cmd:
+                if cmd["spot"] in self.spots:
+                    self.target = ("spot", cmd["spot"])
+            elif "at" in cmd:
+                try:
+                    point = np.array(cmd["at"], dtype=float)
+                except (TypeError, ValueError):
+                    return
+                if point.shape == (3,) and np.isfinite(point).all():  # anything else changes nothing
+                    self.target = ("at", point)
+            else:
+                self.target = None
+        else:
+            if kind == "reset":  # the acts and the look let go; what they leave dies away as after any act
+                for p in self._running():
+                    self._release(p, "cut")
+                self.target, self.base_prev, self.chest = None, None, None
+            self.base.command(cmd)
+
+    def take_events(self) -> list[dict]:
+        """What happened to the acts since the last call: {"id", "name", "status"}, status started, done (its clip
+        played to its end), cut (another act took one of its channels, or a stop or a reset ended it; told when it
+        has left her body, so it agrees with state()) or refused (no act of that name, or an id that is not a plain
+        value)."""
+        out, self.events = self.events, []
+        return out
+
+    def state(self) -> dict:
+        """Per channel the act in play (name, id, how far through it is, 0..1), and where she looks."""
+        out = {ch: {"act": None if p is None else p.name, "id": None if p is None else p.id,
+                    "progress": 0.0 if p is None else min(p.t / p.length, 1.0)} for ch, p in self.playing.items()}
+        out["look"] = None if self.target is None else self.target[1] if self.target[0] == "spot" else [float(v) for v in self.target[1]]
+        return out
+
+    # --- the tick --------------------------------------------------------------------------------------------
+
+    def step(self, dt: float) -> LiveFrame:
+        frame = self.base.step(dt)
+        base = frame.rotations.astype(float)
+        for p in self._running():
+            if p.fresh:
+                p.fresh = False
+            else:
+                p.t += dt
+            if p.t >= p.length:
+                self._release(p, "done")
+
+        # what each layered bone follows now, its pose and its rate
+        follow = [p if (p := self.playing[ch]) is not None and j in p.col else None for j, ch in self.layered]
+        target = base[self.rows]
+        per_s = 1.0 / dt if dt > 0.0 else 0.0  # a step of no time carries no rate
+        rate = np.zeros((len(self.rows), 3)) if self.base_prev is None else _log(_mul(target, _inv(self.base_prev[self.rows]))) * per_s
+        for p in self._running():
+            ks = [k for k, f in enumerate(follow) if f is p]
+            if ks:
+                cols = [p.col[int(self.rows[k])] for k in ks]
+                now = p.sample(p.t, cols)
+                target[ks], rate[ks] = now, _log(_mul(p.sample(p.t + dt, cols), _inv(now))) * per_s
+
+        # a bone that follows something new starts from the pose it would have gone on to, at the rate it had
+        self.x, self.v = spring(self.x, self.v, 0.0, OMEGA, dt)
+        changed = [k for k in range(len(follow)) if follow[k] is not self.follow[k]]
+        if changed and self.last is not None:
+            last = self.last[self.rows[changed]]
+            had = np.zeros((len(changed), 3)) if self.prev is None else _log(_mul(last, _inv(self.prev[self.rows[changed]]))) * per_s
+            self.x[changed] = _log(_mul(_mul(_exp(had * dt), last), _inv(target[changed])))
+            self.v[changed] = had - rate[changed]
+        self.follow = follow
+        still = (np.linalg.norm(self.x, axis=1) < SETTLED) & (np.linalg.norm(self.v, axis=1) < OMEGA * SETTLED)
+        self.x[still], self.v[still] = 0.0, 0.0
+        target[~still] = _mul(_exp(self.x[~still]), target[~still])
+
+        out = base.copy()
+        out[self.rows] = target
+        self.prev, self.last, self.base_prev = self.last, out.copy(), base
+        self._look(out, base, frame.root_position.astype(float), dt)
+        rotations = frame.rotations.copy()
+        rotations[self.rows] = out[self.rows]  # the root, the hips and the legs stay exactly the base's
+        return LiveFrame(frame.time, frame.root_position, rotations)
+
+    def _look(self, rot: np.ndarray, base: np.ndarray, root: np.ndarray, dt: float) -> None:
+        """Turn neck and head (in `rot`) by the turn that would aim the base's own head (in `base`) at the target,
+        clamped, eased in and out, so what a head act adds to the base's head rides on top. The look keeps its place
+        in the room while her chest turns under it."""
+        if self.target is None and self.w == 0.0:
+            self.chest = None
+            return
+        m = matrices(rot[self.chain])
+        world, pos = [m[0]], root
+        for k in range(1, len(self.chain)):
+            pos = pos + world[-1] @ self.chain_off[k]
+            world.append(world[-1] @ m[k])
+        chest = world[-3]  # the frame the look is measured against
+        rel = matrices(base[self.chain[-2:]])
+        front = (rel[0] @ rel[1])[:, 1]  # the base's head front, against the chest
+        yaw, pitch = math.atan2(-front[0], front[1]), math.asin(min(max(front[2], -1.0), 1.0))
+        now = np.array([math.atan2(-chest[0, 1], chest[1, 1]), math.asin(min(max(chest[2, 1], -1.0), 1.0))])
+        if self.chest is not None:  # the chest turned since the last step: the look turns back by as much
+            self.ang = np.clip(self.ang - [wrap(now[0] - self.chest[0]), now[1] - self.chest[1]], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
+        self.chest = now
+        if self.target is not None:
+            point = np.array([*self.spots[self.target[1]]["pos"], pos[2]]) if self.target[0] == "spot" else self.target[1]
+            d = chest.T @ (point - pos)
+            raw = math.atan2(-d[0], d[1])
+            if abs(raw) > BEHIND:  # near straight behind her she stays on the side her head is turned to
+                shown = yaw + self.w * wrap(self.ang[0] - yaw)
+                raw = shown + wrap(raw - shown)
+            want = np.clip([raw, math.atan2(d[2], math.hypot(d[0], d[1]))], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
+            if self.w < 1e-3:
+                self.ang, self.ang_v = want, np.zeros(2)
+            else:
+                self.ang, self.ang_v = spring(self.ang, self.ang_v, want, LOOK_OMEGA, dt)
+        self.w, self.w_v = spring(self.w, self.w_v, 0.0 if self.target is None else 1.0, LOOK_OMEGA, dt)
+        if self.target is None and self.w < 1e-4:
+            self.w, self.w_v = 0.0, 0.0
+            return
+        to_yaw, to_pitch = yaw + self.w * wrap(self.ang[0] - yaw), pitch + self.w * (self.ang[1] - pitch)
+        turn = rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw)  # in the chest's frame
+        n2 = rot_pow(turn, NECK_SHARE) @ m[-2]
+        rot[self.chain[-2:]] = quats_from_matrices(np.stack([n2, n2.T @ turn @ m[-2] @ m[-1]]))
