@@ -208,6 +208,10 @@ class Layered:
         out, self.events = self.events, []
         return out
 
+    def table(self) -> list[dict]:
+        """The acts it can play, for a mind's list of actions: each one's name, description and channels."""
+        return [{"name": n, "description": a.description, "channels": list(a.channels)} for n, a in self.acts.items()]
+
     def state(self) -> dict:
         """Per channel the act in play (name, id, how far through it is, 0..1), and where she looks."""
         out = {ch: {"act": None if p is None else p.name, "id": None if p is None else p.id,

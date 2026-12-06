@@ -29,7 +29,7 @@ def test_the_world_opens_with_what_exists():
     w = world()
     assert w.opening()[2]["data"]["message"] == "Mira is in her room. Places in the room: bed, centre, desk."  # not seen yet
     w.observe(np.array([0.05, 0.38, 0.9]), 1 / 60)
-    first, register, where = w.opening()
+    first, register, where, state = w.opening()
     assert first == {"command": "startup", "game": "A room"}
     assert register["command"] == "actions/register" and register["game"] == "A room"
     go, still = register["data"]["actions"]
@@ -38,6 +38,7 @@ def test_the_world_opens_with_what_exists():
     assert still["name"] == "stand_still" and "schema" not in still
     assert where["command"] == "context" and where["data"]["silent"] is True
     assert where["data"]["message"] == "Mira is in her room, at the centre. Places in the room: bed, centre, desk."
+    assert state["command"] == "starforge/state" and state["data"]["at"] == "centre"
 
 
 def test_her_choice_walks_her_and_arriving_is_told_once():
@@ -105,10 +106,10 @@ def test_the_link_speaks_plain_text_to_a_mind_and_carries_her_choice():
         async for msg in ws:
             assert msg.type == WSMsgType.TEXT
             seen.append(json.loads(msg.data))
-            if len(seen) == 3:
+            if len(seen) == 4:
                 await ws.send_str("not json")
                 await ws.send_str(json.dumps(action("go_to", json.dumps({"place": "bed"}), id="b7")))
-            if len(seen) == 5:
+            if len(seen) == 7:
                 await ws.close()
         return ws
 
@@ -131,9 +132,10 @@ def test_the_link_speaks_plain_text_to_a_mind_and_carries_her_choice():
         await runner.cleanup()
 
     asyncio.run(main())
-    assert [m["command"] for m in seen[:3]] == ["startup", "actions/register", "context"]
-    result, told = sorted(seen[3:], key=lambda m: m["command"])
+    assert [m["command"] for m in seen[:4]] == ["startup", "actions/register", "context", "starforge/state"]
+    result, told, started = sorted(seen[4:], key=lambda m: m["command"])
     assert result["data"] == {"id": "b7", "success": True, "message": "Mira is walking to the bed."}
+    assert started["data"] == {"id": "b7", "name": "go_to", "status": "started"}
     assert told["data"]["message"] == "Mira is at the bed now."
     assert commands == [{"type": "go", "spot": "bed"}]
 

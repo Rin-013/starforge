@@ -23,6 +23,7 @@ from aiohttp import WSMsgType, web
 
 from starforge_live import contract
 from starforge_live.contract import MotionSource
+from starforge_live.layers import Layered
 from starforge_live.world import World, connect
 
 SOURCE_FACTORY = "starforge_live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
@@ -64,6 +65,7 @@ async def _ticker(app: web.Application) -> None:
     """Steps the shared source at FPS on a deadline clock and sends each frame to every /live client."""
     source, clients, dt = app[SOURCE], app[CLIENTS], 1.0 / FPS
     world, outbox = app[WORLD] or (None, None)
+    take, state = getattr(source, "take_events", None), getattr(source, "state", None)  # a body with layers
     deadline = time.perf_counter()
     while True:
         now = time.perf_counter()
@@ -71,8 +73,9 @@ async def _ticker(app: web.Application) -> None:
             deadline = now
         while deadline <= now:
             frame = source.step(dt)
+            events = take() if take else []
             if world is not None:
-                send, commands = world.observe(frame.root_position, dt)
+                send, commands = world.observe(frame.root_position, dt, frame.rotations[0], state() if state else None, events)
                 for cmd in commands:
                     source.command(cmd)
                 for message in send:
@@ -96,6 +99,9 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     try:
         async for msg in ws:
             if msg.type == WSMsgType.TEXT and (cmd := _parse(msg.data)) is not None:
+                if app[WORLD] and cmd.get("type") in ("walk_to", "go", "stop", "reset"):  # the page takes her walk over
+                    for message in app[WORLD][0].steered():
+                        app[WORLD][1].put_nowait(message)
                 app[SOURCE].command(cmd)
     finally:
         app[CLIENTS].discard(ws)
@@ -124,8 +130,9 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     factory = factory or load_factory()
     app = web.Application()
     app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
-    app[WORLD] = mind and (World(json.loads(room.read_text(encoding="utf-8")), mind["name"], f"{mind['name']}'s room"),
-                           asyncio.Queue())
+    table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
+    app[WORLD] = mind and (World(json.loads(room.read_text(encoding="utf-8")), mind["name"], f"{mind['name']}'s room",
+                                 table() if table else [], isinstance(app[SOURCE], Layered)), asyncio.Queue())
 
     async def ticking(app: web.Application):
         tasks = [asyncio.create_task(_ticker(app))]

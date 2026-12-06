@@ -64,14 +64,28 @@ Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": 
 [Neuro API](https://github.com/VedalAI/neuro-sdk/blob/main/API/SPECIFICATION.md) and keeps trying while nobody
 listens there (`starforge_live/world.py`):
 
-- on joining it sends `startup`, registers the actions that exist, and one silent `context` line saying where she is
-  and which places the room has;
-- `go_to {"place": ...}` (the `enum` is the room's named spots) and `stand_still` are the whole list; the mind may
-  send an `action` whenever it wants, and gets its `action/result` at once (a place or action the room does not
-  have fails in plain words);
-- later it is told once, as a silent `context` line, that she has arrived or could not get there;
-- a body that ends up outside the room is put back where it began (`{"type": "reset"}` to the source) and the mind
-  is told.
+- on joining it sends `startup`, registers the actions that exist, one silent `context` line saying where she is
+  and which places the room has, and one `starforge/state`;
+- the list of actions is built from data: `go_to {"place": ...}` (the `enum` is the room's named spots) and
+  `stand_still`; one action per act her body can play (the private `acts/acts.json`, each under its own name with
+  its description, no parameters); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
+  has layers (`starforge_live/layers.py`);
+- the mind may send an `action` whenever it wants and as often as it wants, and gets its `action/result` at once (a
+  place or action the room does not have fails in plain words). A new action never waits for an old one: a new
+  `go_to` replaces the walk under way, an act takes only its own body channels. Every action needs an `id` (a string
+  or a whole number) that is not still open;
+- what becomes of each action is told by its id: `{"command": "starforge/event", "data": {"id", "name", "status"}}`
+  with status `started`, `done` (it ran to its own end), `failed` (with a `code`, such as `blocked`), `cut` (a newer
+  action, a stop, the page or a reset replaced it; a `code` says which of the last two) or `refused` (the body would
+  not start it). Every accepted action gets exactly one closing event; nothing is told done that did not end by
+  itself;
+- her body is told as plain values, never as a sentence: `{"command": "starforge/state", "data": {"pos", "facing",
+  "moving", "at", "goal", "goal_id", "lost", "channels", "look"}}`, when something in it changed, at most ten times
+  a second;
+- the silent `context` lines stay (she has arrived, she could not get there), so a mind that speaks only the plain
+  Neuro API still follows along;
+- a body that ends up outside the room is put back where it began (`{"type": "reset"}` to the source), every open
+  action is closed as `cut`, and the mind is told.
 
 The page's clicks and the recorder's scripts still work; they are for testing.
 
