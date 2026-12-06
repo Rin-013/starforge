@@ -34,6 +34,8 @@ SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has lef
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
 MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
+APPROACH = (0.5, 0.8, 1.1)  # how far before a spot she may come onto the line of its facing (m), the nearest first
+DETOUR = 1.0  # ... and how much longer than the plain way such a way may be (m)
 LOOKAHEAD, MAX_BEND, PATH_STEP = 0.4, 1.0 / 0.5, 0.03  # the path she walks: pursuit distance, 1 / turn radius, sampling (m)
 CUT = 0.07  # a curve may leave the walkable floor, or cut into the planner's margin round the furniture, by this (m)
 LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
@@ -377,11 +379,11 @@ class ClipController:
         reel.bake(self.legs, self.upper + self.lower)
         return reel
 
-    def _curve(self, points: list[np.ndarray], clear: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
-        """The curve she walks along the waypoints from her heading: its points, its headings and the distance along
-        it. None if no curve from her heading arrives there, or (with `clear`) if that curve swings out of the room
-        or too near the furniture."""
-        curve, heading, arrived = path_curve(points, self.yaw)
+    def _curve(self, points: list[np.ndarray], clear: bool, yaw: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """The curve she walks along the waypoints from her heading (or from `yaw`): its points, its headings and
+        the distance along it. None if no such curve arrives there, or (with `clear`) if that curve swings out of
+        the room or too near the furniture."""
+        curve, heading, arrived = path_curve(points, self.yaw if yaw is None else yaw)
         if not arrived:
             return None
         if clear and (np.any(curve < self.planner.lo - CUT) or np.any(curve > self.planner.hi + CUT) or any(
@@ -389,6 +391,27 @@ class ClipController:
                 for deep in (np.minimum(curve - lo, hi - curve).min(axis=1) for lo, hi in self.planner.boxes))):
             return None
         return curve, heading, np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
+
+    def _way(self, target: np.ndarray, facing: float | None, running: bool) -> list[np.ndarray]:
+        """Waypoints to the target. Where she is to face some way there, they come in along that facing if a curve
+        from her heading can be walked so: she then stands as she arrives, and no turn on the spot follows the walk."""
+        plain = self.planner.plan(self.pos.copy(), target)
+        if facing is None or len(plain) < 2 or float(np.linalg.norm(plain[-1] - self.pos)) <= MIN_WALK:
+            return plain
+        end, back = plain[-1], np.array([math.sin(facing), -math.cos(facing)])
+        straight = sum(float(np.linalg.norm(b - a)) for a, b in zip(plain, plain[1:]))
+        for before in APPROACH:
+            near = end + before * back
+            if (float(np.linalg.norm(near - self.pos)) <= MIN_WALK or not self.planner.free_point(near)
+                    or not self.planner.segment_free(near, end)):
+                continue
+            points = self.planner.plan(self.pos.copy(), near) + [end]
+            to = points[1] - self.pos
+            turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)  # further off than TURN_FIRST, she will have turned to it
+            way = self._curve(points, True, self.yaw if running or abs(turn) <= TURN_FIRST else self.yaw + turn)
+            if way is not None and abs(wrap(way[1][-1] - facing)) <= FACING_SLACK and way[2][-1] - straight <= DETOUR:
+                return points
+        return plain
 
     def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
         """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if she
@@ -430,7 +453,7 @@ class ClipController:
         """Choose what follows: toward the goal if there is one, else stand."""
         if self.goal is not None and not self.halt:
             target, facing = self.goal
-            points = self.planner.plan(self.pos.copy(), target)
+            points = self._way(target, facing, running)
             walk = len(points) > 1 and float(np.linalg.norm(points[-1] - self.pos)) > MIN_WALK
             if walk:
                 to = points[1] - self.pos

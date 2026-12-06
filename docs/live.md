@@ -32,6 +32,11 @@ If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left.npz`, `tur
 `retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
 coded gait walks her (`locomotion.LocomotionController`). `posecheck.PoseCheck` is the left/right pose tour.
 
+A spot of `room.json` may say which way she faces there (`facing_deg`). Where a curve she can walk allows it, her
+way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stands as she arrives; where none does
+(the spot faces back at her, furniture is in the way, the way round is over a metre longer) she walks straight
+there and turns on the spot.
+
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
 holds `turn_left.npz`, `turn_right.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
 (starts, walks, walking turns, stops; add each take's `retarget.mirrored` image). Several times a second the frame

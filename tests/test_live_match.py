@@ -128,3 +128,7 @@ def test_her_last_step_lands_where_the_way_ends(her_rig, takes):
     assert ctl.kind == "idle" and ctl.goal is None
     assert strides and min(strides) > 0.3
     assert math.hypot(ctl.pos[0] - 0.0, ctl.pos[1] - 1.9) < 0.05, ctl.pos
+
+
+def test_she_comes_in_along_a_spots_facing_as_the_clip_controller_does(her_rig, takes):
+    base.test_she_comes_in_along_a_spots_facing_and_stands_as_she_arrives(her_rig, takes, MatchController)

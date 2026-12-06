@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from starforge_core.schema import quat_mul
-from starforge_live.clipwalk import ClipController, Reel, Track, path_curve, spliced
+from starforge_live.clipwalk import MIN_WALK, ClipController, Reel, Track, path_curve, spliced
 from starforge_live.locomotion import MARGIN, LocomotionController
 from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
 from starforge_live.world import World
@@ -143,6 +143,31 @@ def test_a_standing_take_that_shuffles_about_still_faces_where_her_hips_face(her
     assert track.dist[-1] > 2.0  # further in all than a short walk
     facing = np.tile(Track.of(idle, her_rig).yaw, times)
     assert np.abs(track.yaw - facing).max() < math.radians(5.0), math.degrees(np.abs(track.yaw - facing).max())
+
+
+def gone_to(ctl, spot):
+    """The kinds of reel she plays from being told to go to a spot until she has stood there idle for a second."""
+    ctl.command({"type": "go", "spot": spot})
+    kinds, idle = [], 0
+    while idle < FPS and len(kinds) < 60 * FPS:
+        ctl.step(1.0 / FPS)
+        kinds.append(ctl.kind)
+        idle = idle + 1 if ctl.kind == "idle" and ctl.goal is None and not ctl.fresh else 0
+    return kinds
+
+
+def test_she_comes_in_along_a_spots_facing_and_stands_as_she_arrives(her_rig, clips, controller=ClipController):
+    """A spot ahead of her that faces to her right: she walks a curve that ends along that facing, and no turn on
+    the spot follows the walk. A spot that faces back at her cannot be come into that way: she turns there."""
+    spots = {"aside": {"pos": [1.5, 3.0], "facing_deg": -90}, "back": {"pos": [0.0, 3.0], "facing_deg": 180}}
+    for spot, turns_after in (("aside", False), ("back", True)):
+        ctl = controller(her_rig, OPEN | {"spots": OPEN["spots"] | spots}, clips)
+        kinds = gone_to(ctl, spot)
+        want = spots[spot]
+        assert math.hypot(ctl.pos[0] - want["pos"][0], ctl.pos[1] - want["pos"][1]) < MIN_WALK + 0.01, (spot, ctl.pos)
+        assert abs((math.degrees(ctl.yaw) - want["facing_deg"] + 180.0) % 360.0 - 180.0) < 9.0, (spot, math.degrees(ctl.yaw))
+        last_walk = max(k for k, kind in enumerate(kinds) if kind == "walk")
+        assert ("turn" in kinds[last_walk:]) == turns_after, spot
 
 
 def test_arrives_at_spots_and_points_facing_them(take):
