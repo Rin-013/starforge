@@ -62,7 +62,8 @@ clip = retarget(*bvh.source(motion, bvh.BANDAI_NAMCO), rig, motion.fps)
 Capture skeletons differ in which joints they have and in how each joint is turned at rest, so a `bvh.Profile`
 says, for one family of files, which joint stands for each of the retargeter's 22, how its joints are turned when
 the body stands in a T, its unit, and how high the ball joint of a standing foot is. `BANDAI_NAMCO` is the profile
-of the Bandai Namco Research Motion Dataset. The files themselves are private data (the `data` folder), never in
+of the Bandai Namco Research Motion Dataset, `ACCAD` that of ACCAD's open "Female 1" takes (one woman standing,
+starting, walking, turning and stopping). The files themselves are private data (the `data` folder), never in
 this repository.
 
 ## OBS

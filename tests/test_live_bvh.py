@@ -212,3 +212,46 @@ def test_the_bandai_namco_profile_stands_a_body_built_its_way_in_a_t(tmp_path):
     assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-6)  # even-sided
     assert left[1] > 0 and np.allclose(left[[4, 7]], left[1]) and np.allclose(front[[1, 4, 7]], 0, atol=1e-6)  # legs straight down
     assert front[10] > 0.08 and abs(up[10] - 0.043) < 1e-9 and floor == 0.0  # feet forward, standing on the floor
+
+
+def test_the_accad_profile_reads_a_body_written_standing_in_a_t(tmp_path):
+    """That library writes its skeleton already standing in a T, with three joints up the spine (made-up lengths
+    here): all rotations zero is that T in metres on the floor, and a turn or a bend comes through as written."""
+    offset = {"Hips": (0, 99.1, 0), "ToSpine": (0, 1, -7), "Spine": (0, 10, 1), "Spine1": (0, 12, 2), "Neck": (0, 27, 2),
+              "Head": (0, 9, 2), "LeftShoulder": (8, 20, 3), "LeftArm": (12, 1, 1), "LeftForeArm": (19, 0, -2),
+              "LeftHand": (23, 0, 0), "RightShoulder": (-8, 20, 3), "RightArm": (-12, 1, 1), "RightForeArm": (-19, 0, -2),
+              "RightHand": (-23, 0, 0), "LeftUpLeg": (9, -7, 0), "LeftLeg": (0, -44, 0), "LeftFoot": (0, -36, 0),
+              "LeftToeBase": (0, -5, 13), "RightUpLeg": (-9, -7, 0), "RightLeg": (0, -44, 0), "RightFoot": (0, -36, 0),
+              "RightToeBase": (0, -5, 13)}
+    kids = {"Hips": ("ToSpine", "LeftUpLeg", "RightUpLeg"), "ToSpine": ("Spine",), "Spine": ("Spine1",),
+            "Spine1": ("Neck", "LeftShoulder", "RightShoulder"), "Neck": ("Head",), "LeftShoulder": ("LeftArm",),
+            "LeftArm": ("LeftForeArm",), "LeftForeArm": ("LeftHand",), "RightShoulder": ("RightArm",),
+            "RightArm": ("RightForeArm",), "RightForeArm": ("RightHand",), "LeftUpLeg": ("LeftLeg",), "LeftLeg": ("LeftFoot",),
+            "LeftFoot": ("LeftToeBase",), "RightUpLeg": ("RightLeg",), "RightLeg": ("RightFoot",), "RightFoot": ("RightToeBase",)}
+    lines, order = ["HIERARCHY"], []
+
+    def emit(name):
+        root = name == "Hips"
+        lines.extend([f"{'ROOT' if root else 'JOINT'} {name}", "{", "OFFSET {} {} {}".format(*offset[name]),
+                      f"CHANNELS {'6 Xposition Yposition Zposition' if root else '3'} Zrotation Xrotation Yrotation"])
+        order.append(name)
+        for k in kids.get(name, ()):
+            emit(k)
+        if name not in kids:
+            lines.extend(["End Site", "{", "OFFSET 0 1 6", "}"])
+        lines.append("}")
+
+    emit("Hips")
+    still = {n: (0, 0, 0) for n in order}
+    moved = still | {"Hips": (0, 0, 30), "LeftLeg": (0, 40, 0)}  # degrees about Z, X, Y: a turn to her left, a bent knee
+    rows = [" ".join(str(v) for v in [*at, *(c for n in order for c in pose[n])]) for at, pose in (((0, 99.1, 0), still), ((20, 99.1, 0), moved))]
+    (tmp_path / "t.bvh").write_text("\n".join([*lines, "MOTION", "Frames: 2", "Frame Time: 0.0333333", *rows]) + "\n", encoding="ascii")
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "t.bvh"), bvh.ACCAD)
+    left, up, front = rest[:, 0], rest[:, 1], rest[:, 2]
+    assert floor == 0.0 and abs(up[10] - 0.071) < 1e-9 and abs(up[0] - (0.071 + 0.05 + 0.36 + 0.44 + 0.07)) < 1e-9  # on the floor
+    assert up[15] > up[12] > up[9] > up[6] > up[3] > up[0] > up[4] > up[7] > up[10]  # three spine joints, each its own
+    assert left[20] > left[18] > left[16] > left[13] > 0 > left[14] > left[17] > left[19] > left[21] and front[10] > 0.1
+    assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-9)
+    assert np.allclose(rotmat[0], np.eye(3)) and np.allclose(transl[0], 0, atol=1e-9)
+    assert np.allclose(rotmat[1, 0], ry(30)) and np.allclose(rotmat[1, 4], rx(40)) and np.allclose(transl[1], [0.2, 0, 0])
+    assert np.allclose(rotmat[1, [1, 2, 3, 5, 6, 7, 9, 12, 16, 20]], np.eye(3))

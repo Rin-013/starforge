@@ -156,3 +156,17 @@ def _bandai_namco() -> Profile:
 # the knees bend about their own Y alone and the elbows nearly so, as these turns say they must; and a standing
 # foot's ankle is 7.5 cm over its ball joint along an 11.75 cm bone, with the ball joint 4.3 cm over the floor.
 BANDAI_NAMCO = _bandai_namco()
+
+
+def _accad() -> Profile:
+    joints = ("Hips", "LeftUpLeg", "RightUpLeg", "ToSpine", "LeftLeg", "RightLeg", "Spine", "LeftFoot", "RightFoot", "Spine1",
+              "LeftToeBase", "RightToeBase", "Neck", "LeftShoulder", "RightShoulder", "Head", "LeftArm", "RightArm",
+              "LeftForeArm", "RightForeArm", "LeftHand", "RightHand")
+    return Profile(joints, {n: np.eye(3) for n in joints}, unit=0.01, ball_height=0.071)
+
+
+# ACCAD's open motion capture, its "Female 1" takes (accad.osu.edu/research/motion-lab/mocap-system-and-data):
+# centimetres, 30 fps, the skeleton written standing in a T that faces +Z with its left along +X, so no joint is
+# turned. Measured on those 81 takes: standing and walking, the hips stay within 4 to 7 degrees of that T's upright,
+# and the joint at the ball of a standing foot is 7.1 cm over the floor.
+ACCAD = _accad()
