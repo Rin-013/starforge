@@ -32,6 +32,15 @@ If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left.npz`, `tur
 `retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
 coded gait walks her (`locomotion.LocomotionController`). `posecheck.PoseCheck` is the left/right pose tour.
 
+With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
+holds `turn_left.npz`, `turn_right.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
+(starts, walks, walking turns, stops; add each take's `retarget.mirrored` image). Several times a second the frame
+in play is compared with every frame of every take: by where its body goes over the next second, where its feet
+are, and how they and the hips move. Where another frame continues her pose better along the way she wants to go,
+she goes on from that one, so a set of takes needs no cutting by hand. Her pace is the set's own (how fast its
+takes walk, gain speed from a stand and shed it into one), and near the goal she goes onto a take that comes to a
+stand, its strides shortened so that its last step lands there.
+
 ## A mind chooses
 
 Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in

@@ -69,8 +69,8 @@ class Take:
     nothing left to do for a second) or a number of seconds she has been walking in the reel being played. `sent`
     holds the frame at which each command went out; the take ends when she has arrived after the last one."""
 
-    def __init__(self, rig, clips, script, seed=0):
-        ctl = ClipController(rig, ROOM, clips, seed)
+    def __init__(self, rig, clips, script, seed=0, controller=ClipController):
+        ctl = controller(rig, ROOM, clips, seed)
         todo, idle = list(script) + [("arrived", None)], 0
         frames, standing, where, kinds, since, self.sent = [], [], [], [], [], []
         while todo and len(frames) < 200 * FPS:
@@ -117,6 +117,18 @@ def test_recorded_clips_are_what_the_controller_needs(her_rig, clips):
         turn = Track.of(clips[name], her_rig)
         assert sign * (turn.yaw[-1] - turn.yaw[0]) == pytest.approx(math.pi / 2, abs=0.1), name
     assert clips["idle_1"].planted.all()
+
+
+def test_a_walk_that_settles_sideways_into_its_stop_keeps_its_heading(her_rig, clips):
+    """A recorded body drifts sideways over its last slow steps; the trajectory frame must not swing round for it
+    (it did, by 47 degrees on a recorded walk-to-stand, and a reel then turned her body back by as much)."""
+    walk = clips["walk"]
+    pace = np.gradient(Track.of(walk, her_rig).dist) * walk.fps
+    slow = int(np.flatnonzero(pace > 0.5 * pace.max())[-1])  # from here she sheds her pace
+    root = walk.root.copy()
+    root[slow:, 0] += 0.12 * np.minimum(np.arange(len(root) - slow) / (0.6 * walk.fps), 1.0)  # 12 cm aside in 0.6 s
+    track = Track.of(dataclasses.replace(walk, root=root), her_rig)
+    assert np.abs(track.yaw - track.yaw[0]).max() < math.radians(8.0), math.degrees(np.abs(track.yaw - track.yaw[0]).max())
 
 
 def test_arrives_at_spots_and_points_facing_them(take):

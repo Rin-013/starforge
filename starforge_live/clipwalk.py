@@ -78,8 +78,11 @@ class Track:
         centre = _smooth(clip.root[:, :2].astype(float), half)
         step = np.diff(centre, axis=0, prepend=centre[:1])
         dist = np.cumsum(np.linalg.norm(step, axis=1))
-        if dist[-1] > 1.0:  # she travels: the frame heads where she goes; standing frames take the nearest heading
-            moving = np.flatnonzero(np.linalg.norm(step, axis=1) * clip.fps > 0.25)
+        if dist[-1] > 1.0:  # she travels: the frame heads where she goes at her pace. Standing frames take the nearest
+            # such heading, and so do the frames in which she gains or sheds her pace: a recorded body settles
+            # sideways over its last slow steps, which is no change of heading.
+            pace = np.linalg.norm(step, axis=1) * clip.fps
+            moving = np.flatnonzero(pace > max(0.25, 0.7 * np.percentile(pace, 90)))
             heading = np.unwrap(np.arctan2(-step[moving, 0], step[moving, 1]))
             yaw = _smooth(np.interp(np.arange(len(dist)), moving, heading)[:, None], half)[:, 0]
         else:  # she stays: the frame faces where her hips face
@@ -372,12 +375,10 @@ class ClipController:
         reel.bake(self.legs, self.upper + self.lower)
         return reel
 
-    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
-        """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if no
-        curve from her heading arrives there, or (with `clear`) if that curve swings out of the room or too near the
-        furniture."""
-        track = self.tracks["walk"]
-        a, b = track.cycle()
+    def _curve(self, points: list[np.ndarray], clear: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """The curve she walks along the waypoints from her heading: its points, its headings and the distance along
+        it. None if no curve from her heading arrives there, or (with `clear`) if that curve swings out of the room
+        or too near the furniture."""
         curve, heading, arrived = path_curve(points, self.yaw)
         if not arrived:
             return None
@@ -385,7 +386,17 @@ class ClipController:
                 np.any(deep > max(CUT, deep[0] + 1e-9))  # from inside the margin she may leave it, never go deeper
                 for deep in (np.minimum(curve - lo, hi - curve).min(axis=1) for lo, hi in self.planner.boxes))):
             return None
-        arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
+        return curve, heading, np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
+
+    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
+        """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if she
+        cannot walk a curve there (_curve)."""
+        way = self._curve(points, clear)
+        if way is None:
+            return None
+        curve, heading, arc = way
+        track = self.tracks["walk"]
+        a, b = track.cycle()
         # the cuts of the clip that could cover the path: its start to one landing, some cycles, another landing to
         # its stop; the one whose strides need the least shortening is played
         land, d = track.landings(), track.dist
@@ -552,14 +563,18 @@ class ClipController:
 
 
 def walker() -> MotionSource:
-    """What drives her on the stage (server.SOURCE_FACTORY), from the local settings: the clip controller if the data
-    folder holds its clips (clips/walk.npz, turn_left.npz, turn_right.npz and at least one idle*.npz), else the
-    coded gait."""
+    """What drives her on the stage (server.SOURCE_FACTORY), from the local settings' data folder: the matched walker
+    if it holds takes to walk with (matched/turn_left.npz, turn_right.npz, at least one idle*.npz and at least one
+    take under another name), else the clip controller if it holds its clips (clips/walk.npz, turn_left.npz,
+    turn_right.npz and at least one idle*.npz), else the coded gait."""
+    from starforge_live.match import MatchController
     from starforge_live.server import load_config
 
     cfg = load_config()
     rig, room = load_rig(cfg["avatar"]), load_room()
-    clips = {p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / "clips").glob("*.npz"))}
-    if {"walk", "turn_left", "turn_right"} <= set(clips) and any(n.startswith("idle") for n in clips):
-        return ClipController(rig, room, clips)
+    takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))
+    for controller, held, walks in ((MatchController, takes, [n for n in takes if not n.startswith(("idle", "turn_"))]),
+                                    (ClipController, clips, [n for n in clips if n == "walk"])):
+        if {"turn_left", "turn_right"} <= set(held) and any(n.startswith("idle") for n in held) and walks:
+            return controller(rig, room, held)
     return LocomotionController(rig, room)
