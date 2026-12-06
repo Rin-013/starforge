@@ -7,12 +7,12 @@ import math
 import numpy as np
 import pytest
 import test_live_clipwalk as base
-from test_live_clipwalk import FPS, ROOM, Take, clips, recorded  # noqa: F401  (clips is a fixture)
+from test_live_clipwalk import FPS, OPEN, ROOM, Take, clips, recorded  # noqa: F401  (clips is a fixture)
 
 from starforge_core.schema import quat_mul
 from starforge_live.clipwalk import MIN_WALK, Track
 from starforge_live.match import HORIZON, Library, MatchController
-from starforge_live.retarget import mirrored
+from starforge_live.retarget import matrices, mirrored
 
 SCRIPT = [("arrived", {"type": "go", "spot": "desk"}), ("arrived", {"type": "go", "spot": "window"}),
           ("arrived", {"type": "walk_to", "x": 0.6, "y": 1.6}), (0.4, {"type": "walk_to", "x": -1.2, "y": 1.4}),
@@ -132,3 +132,74 @@ def test_her_last_step_lands_where_the_way_ends(her_rig, takes):
 
 def test_she_comes_in_along_a_spots_facing_as_the_clip_controller_does(her_rig, takes):
     base.test_she_comes_in_along_a_spots_facing_and_stands_as_she_arrives(her_rig, takes, MatchController)
+
+
+def feet_against_hips(take) -> np.ndarray:
+    """Each foot's direction against her hips' in every frame of a take, degrees (T, 2), positive to her left."""
+    front = matrices(take.quat[:, 0])[:, :2, 1]
+    yaw = np.arctan2(-front[:, 0], front[:, 1])
+    feet = [take.pos[:, take.ix[side + "Toes"], :2] - take.pos[:, take.ix[side + "Foot"], :2] for side in ("left", "right")]
+    return np.degrees(np.stack([(np.arctan2(-d[:, 0], d[:, 1]) - yaw + np.pi) % (2 * np.pi) - np.pi for d in feet], axis=1))
+
+
+def test_takes_that_begin_and_end_turned_leave_her_feet_under_her(her_rig, clips):
+    """A recorded woman turns as she starts and as she stops: her takes begin and end with her hips facing well away
+    from the way she goes. Here every take to walk with ends in a quarter turn on the spot; she still stands with
+    her feet under her hips wherever she stops, facing as each spot asks."""
+    room = OPEN | {"spots": {"there": {"pos": [0.0, 2.4], "facing_deg": 90}}}
+    turned = recorded(her_rig, [(1.0, {"type": "go", "spot": "there"})], 10.0, room)
+    track = Track.of(turned, her_rig)
+    front = matrices(turned.quats[-1, 0])[:2, 1]
+    assert math.degrees(math.atan2(-front[0], front[1]) - track.yaw[-1]) == pytest.approx(90.0, abs=5.0)  # as recorded
+    takes = {k: clips[k] for k in ("turn_left", "turn_right", "idle_1")} | {"turned": turned, "turned_mirrored": mirrored(turned)}
+    script = [("arrived", {"type": "go", "spot": s}) for s in ("desk", "window", "bed", "centre")]
+    take = Take(her_rig, takes, script, controller=MatchController)
+    assert len(take.sent) == len(script) + 1
+    off = feet_against_hips(take)[np.array(take.kinds) == "idle"]
+    assert np.abs(off).max() < 25.0, (off.min(axis=0), off.max(axis=0))
+    for i, (_, cmd) in enumerate(script):
+        want, k = ROOM["spots"][cmd["spot"]], take.sent[i + 1] - 1
+        front = matrices(take.quat[k, 0])[:2, 1]
+        faces = math.degrees(math.atan2(-front[0], front[1]))
+        assert math.hypot(*(take.where[k][:2] - want["pos"])) < MIN_WALK + 0.01, cmd
+        assert abs((faces - want["facing_deg"] + 180.0) % 360.0 - 180.0) < 12.0, (cmd, faces)
+
+
+def test_a_start_that_turns_her_is_played_where_her_way_begins_that_far_off(her_rig, clips):
+    """Here every take to walk with begins with a quarter turn on the spot, as a recorded woman's often does. Asked to
+    a point at her side, she sets off at once on the take that turns that way; asked straight ahead, she first turns
+    on the spot so that one of them leads there. Her hips never jump as she sets off."""
+    room = OPEN | {"spots": {"there": {"pos": [-2.4, 0.0], "facing_deg": 90}}}
+    turned = recorded(her_rig, [(1.0, {"type": "go", "spot": "there"})], 10.0, room)
+    track = Track.of(turned, her_rig)
+    assert math.degrees(track.off[0]) == pytest.approx(-90.0, abs=10.0) and abs(math.degrees(track.off[-1])) < 10.0  # as recorded
+    takes = {k: clips[k] for k in ("turn_left", "turn_right", "idle_1")} | {"turned": turned, "turned_mirrored": mirrored(turned)}
+    for x, y, first in ((-1.6, 0.4, "turned"), (1.6, 0.4, "turned_mirrored"), (0.0, 1.9, "turn_")):
+        ctl, played, hips = MatchController(her_rig, ROOM, takes), [], []
+        play = ctl._play
+        ctl._play = lambda kind, reel: (played.append(ctl.playing[0]), play(kind, reel))[1]
+        for _ in range(int(FPS)):
+            ctl.step(1.0 / FPS)
+        ctl.command({"type": "walk_to", "x": x, "y": y})
+        for _ in range(int(14 * FPS)):
+            front = matrices(ctl.step(1.0 / FPS).rotations[:1].astype(float))[0, :2, 1]
+            hips.append(math.atan2(-front[0], front[1]))
+        assert played[0].startswith(first), (x, y, played)
+        assert ctl.kind == "idle" and math.hypot(ctl.pos[0] - x, ctl.pos[1] - y) < MIN_WALK + 0.01, (x, y, ctl.pos)
+        assert np.degrees(np.abs(np.diff(np.unwrap(hips)))).max() * FPS < 400.0, (x, y)  # deg/s: no snap of her hips
+
+
+def test_a_set_without_a_start_from_a_stand_still_walks(her_rig, takes):
+    """Takes that are in their stride from the first frame to the last (a treadmill set) give her no start to choose."""
+    walk = takes["walk"]
+    track = Track.of(walk, her_rig)
+    a, b = track.cycle()
+    cut = slice(a - 20, b + 20)
+    stride = dataclasses.replace(walk, root=walk.root[cut], quats=walk.quats[cut], planted=walk.planted[cut],
+                                 lift=None if walk.lift is None else walk.lift[cut])
+    ctl = MatchController(her_rig, ROOM, {k: takes[k] for k in ("turn_left", "turn_right", "idle_1")} | {"stride": stride})
+    assert ctl._starts() == []
+    ctl.command({"type": "walk_to", "x": 0.0, "y": 1.9})
+    for _ in range(int(2 * FPS)):
+        ctl.step(1.0 / FPS)
+    assert ctl.kind == "walk" and ctl.pos[1] > 0.6, (ctl.kind, ctl.pos)

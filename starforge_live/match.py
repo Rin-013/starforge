@@ -28,16 +28,19 @@ from starforge_live.rig import Rig
 HORIZON = (10, 20, 30)  # clip frames ahead at which a frame's own path is described (to one second at 30 fps)
 EVERY = 6  # clip frames between two comparisons
 SPAN = 90  # clip frames of a take laid out at once
-APART = ((6, 0.5), (6, 1.0), (6, 0.15), (6, 1.0), (3, 0.4))  # the columns of a row, and the difference in them that
-# counts as one: the path's positions (m) and its facings (two numbers per horizon each), the feet (m), the feet's
-# speed and the hips' speed (m/s). The reel is laid along the way whatever its take's own path, so her pose going on
-# unbroken counts for more than the path fitting closely.
+APART = ((6, 0.5), (6, 1.0), (6, 0.15), (6, 1.0), (3, 0.4), (2, 0.35))  # the columns of a row, and the difference in
+# them that counts as one: the path's positions (m) and its facings (two numbers per horizon each), the feet (m), the
+# feet's speed and the hips' speed (m/s), and her hips' facing against the way she goes (its sine and cosine). The
+# reel is laid along the way whatever its take's own path, so her pose going on unbroken counts for more than the
+# path fitting closely.
 KEEP = 0.5  # another frame must fit this much better than going on does (squared differences, summed)
 SHORTEN = 2.0  # a frame whose strides would be shortened to the share f fits worse by this times -log(f)
 WANDER = 1.0  # ... and one that does not lead to a stand at the way's end by this, once another could
 GAIN, BRAKE = 1.0, 1.0  # how fast she gains and sheds speed (m/s^2) where no take of the set shows it
 STILL = 0.1  # slower than this she stands (m/s)
 REACH = 0.8  # a stop out of her stride is asked for this far ahead (m)
+FACE = 0.7  # a take that would leave her hips facing otherwise than asked where the way ends: the difference (sine and
+# cosine) that counts as one. A turn on the spot can still follow, so this weighs less than her pose going on unbroken
 
 
 class Library:
@@ -46,7 +49,7 @@ class Library:
 
     def __init__(self, tracks: dict[str, Track], walks: set[str]):
         self.names, self.start, self.stops = list(tracks), {}, {}
-        raw, take, frame, speed, can, left, slows, gains, brakes = [], [], [], [], [], [], [], [], []
+        raw, take, frame, speed, can, left, slows, gains, brakes, ends = [], [], [], [], [], [], [], [], [], []
         for k, (name, t) in enumerate(tracks.items()):
             n, fps = len(t.yaw), t.clip.fps
             c, s = np.cos(t.yaw), np.sin(t.yaw)
@@ -61,7 +64,8 @@ class Library:
             hips_v = np.gradient(t.clip.root.astype(float), axis=0) * fps
             feet = [np.concatenate([own(t.ball[:, side, :2] - t.centre), t.ball[:, side, 2:]], axis=1) for side in (0, 1)]
             feet_v = [np.concatenate([own(ball_v[:, side, :2]), ball_v[:, side, 2:]], axis=1) for side in (0, 1)]
-            raw.append(np.concatenate(path + faces + feet + feet_v + [own(hips_v[:, :2]), hips_v[:, 2:]], axis=1))
+            turned = np.stack([np.sin(t.off), np.cos(t.off)], axis=1)
+            raw.append(np.concatenate(path + faces + feet + feet_v + [own(hips_v[:, :2]), hips_v[:, 2:], turned], axis=1))
             pace = np.gradient(t.dist) * fps
             top = float(pace.max())
             self.start[name] = sum(len(r) for r in raw[:-1])
@@ -71,6 +75,7 @@ class Library:
             can.append((np.arange(n) < last) & (name in walks))
             left.append(t.dist[-1] - t.dist if self.stops[name] else np.full(n, np.inf))
             take.append(np.full(n, k))
+            ends.append(np.tile(turned[-1], (n, 1)))
             frame.append(np.arange(n))
             speed.append(pace)
             slows.append(np.zeros(n, dtype=bool))
@@ -83,8 +88,8 @@ class Library:
                     brakes += [pace[a] ** 2 / (2.0 * (t.dist[b] - t.dist[a]))] if t.dist[b] > t.dist[a] else []
                     slows[-1][a:] = True
         raw = np.concatenate(raw)
-        self.take, self.frame, self.speed, self.can, self.left, self.slows = (
-            np.concatenate(v) for v in (take, frame, speed, can, left, slows))
+        self.take, self.frame, self.speed, self.can, self.left, self.slows, self.ends = (
+            np.concatenate(v) for v in (take, frame, speed, can, left, slows, ends))
         self.longest = float(np.max(self.left[self.can & np.isfinite(self.left)], initial=0.0))  # the longest way to a stand
         moving = self.can & (self.speed > STILL)
         self.cruise = float(np.percentile(self.speed[moving], 75)) if moving.any() else 1.0
@@ -101,16 +106,19 @@ class Library:
         """For every row, how far its strides are shortened so that its take's last step lands `left` metres on."""
         return np.where(self.lands(left), np.clip(left / np.maximum(self.left, 1e-6), 0.0, 1.0), 1.0)
 
-    def best(self, query: np.ndarray, row: int, must: bool, left: float, reach: float) -> int | None:
+    def best(self, query: np.ndarray, row: int, must: bool, left: float, reach: float, end: float | None = None) -> int | None:
         """The row to go on from, or None to keep playing `row`: another row is taken only if it fits `query` better
         by KEEP than going on does, unless she `must` have one (it may then be `row` itself). A row's own path counts
         as she would walk it, `left` metres before the way's end. She never goes on from a row that is coming to a
         stand short of the way's end, and within `reach` of it (the room she needs to shed her speed) only from rows
-        that come to their stand there."""
+        that come to their stand there. With `end`, how her hips are to face against the way where it ends, a row
+        whose take comes to its stand there facing otherwise fits worse."""
         apart, stride, lands = self.rows - query, self.strides(left), self.lands(left)
         apart[:, :6] = self.rows[:, :6] * stride[:, None] - query[:6]
         cost = np.sum(apart ** 2, axis=1) - SHORTEN * np.log(np.maximum(stride, 1e-3))
         cost += WANDER * (~lands & (left < self.longest))
+        if end is not None:
+            cost += lands * np.sum((self.ends - [math.sin(end), math.cos(end)]) ** 2, axis=1) / FACE ** 2
         cost[~(self.can & (lands if left <= reach else lands | ~self.slows))] = np.inf
         j = int(np.argmin(cost))
         if not np.isfinite(cost[j]):
@@ -161,15 +169,19 @@ class MatchController(ClipController):
                 faces += [math.sin(turn), math.cos(turn)]
         return np.array(path + faces)
 
-    def _matched(self, s: float, row: int, must: bool, stride: float = 1.0) -> Reel | None:
+    def _matched(self, s: float, row: int, must: bool, stride: float = 1.0, off: float | None = None) -> Reel | None:
         """The reel that goes on from the best matching frame, laid along the way from `s`; None to keep playing.
-        `stride` is that of the reel in play."""
+        `stride` is that of the reel in play, `off` how her hips face against the way as she sets off from a stand."""
         curve, heading, arc = self.way
         lib, left = self.library, float(arc[-1] - s)
         query = lib.rows[row].copy()
         speed = float(lib.speed[row]) * stride
         query[:12] = self._wanted(s, speed) * lib.scale[:12]
-        j = lib.best(query, row, must, left, speed * speed / (2.0 * lib.brake))
+        if off is not None:
+            query[-2:] = np.array([math.sin(off), math.cos(off)]) * lib.scale[-2:]
+        facing = None if self.goal is None else self.goal[1]
+        end = None if facing is None else float(facing - heading[-1])
+        j = lib.best(query, row, must, left, speed * speed / (2.0 * lib.brake), end)
         return None if j is None else self._laid(s, j)
 
     def _laid(self, s: float, row: int) -> Reel:
@@ -188,14 +200,18 @@ class MatchController(ClipController):
         self.playing, self.gone = (name, first), s
         return reel
 
-    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
+    def _starts(self) -> list[float]:
+        lib = self.library
+        return [-float(t.off[0]) for n, t in self.tracks.items() if lib.can[lib.start[n]] and lib.speed[lib.start[n]] < STILL]
+
+    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False, yaw: float | None = None) -> Reel | None:
         """Along the waypoints on matched frames: from the frame in play, unless another fits the new way better.
         None if she cannot walk a curve there."""
-        way = self._curve(points, clear)
+        way = self._curve(points, clear, yaw)
         if way is None:
             return None
         row, stride, self.way = self._row(self.at), self.reel.stride if running else 1.0, way
-        return self._matched(0.0, row, False, stride) or self._laid(0.0, row)
+        return self._matched(0.0, row, False, stride, None if running else self.yaw - way[1][0]) or self._laid(0.0, row)
 
     def _stop(self) -> None:
         """Out of her stride to a stand, straight ahead as far as the room allows."""

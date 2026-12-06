@@ -46,6 +46,13 @@ she goes on from that one, so a set of takes needs no cutting by hand. Her pace 
 takes walk, gain speed from a stand and shed it into one), and near the goal she goes onto a take that comes to a
 stand, its strides shortened so that its last step lands there.
 
+A recorded person turns as she starts and as she stops: her takes begin and end with her hips facing well away from
+the way she goes. Every frame therefore also knows how her hips face against its way. A start that turns her is
+played where her way begins that far off her facing, so she sets off without a turn on the spot (what no start of
+the set covers, past 25 degrees, she still turns on the spot first); frames follow one another with her hips facing
+alike; a stop that leaves her facing as the spot asks is preferred; and she stands as her last step left her, her
+feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
+
 Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
 it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.

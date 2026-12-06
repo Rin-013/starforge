@@ -33,6 +33,7 @@ SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) 
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
+SETTLED = math.radians(15.0)  # ... and where she has come to stand, one this close: her hips settle some degrees off her way
 MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 APPROACH = (0.5, 0.8, 1.1)  # how far before a spot she may come onto the line of its facing (m), the nearest first
 DETOUR = 1.0  # ... and how much longer than the plain way such a way may be (m)
@@ -71,6 +72,7 @@ class Track:
     dist: np.ndarray  # (T,) distance travelled along the trajectory
     first: int  # the frames worth playing: from just before the first step ...
     last: int  # ... to just after the last
+    off: np.ndarray  # (T,) her hips' facing against that heading: a recorded woman turns as she starts and stops
 
     @staticmethod
     def of(clip: Clip, rig: Rig) -> Track:
@@ -80,6 +82,8 @@ class Track:
         centre = _smooth(clip.root[:, :2].astype(float), half)
         step = np.diff(centre, axis=0, prepend=centre[:1])
         dist = np.cumsum(np.linalg.norm(step, axis=1))
+        front = matrices(clip.quats[:, 0])[:, :, 1]
+        hips = np.unwrap(np.arctan2(-front[:, 0], front[:, 1]))
         if np.linalg.norm(centre - centre[0], axis=1).max() > 1.0:  # she travels (the take leads further than a
             # metre from where it begins; a long standing take covers more than that in all, shuffling about): the
             # frame heads where she goes at her pace. Standing frames take the nearest such heading, and so do the
@@ -89,13 +93,13 @@ class Track:
             moving = np.flatnonzero(pace > max(0.25, 0.7 * np.percentile(pace, 90)))
             heading = np.unwrap(np.arctan2(-step[moving, 0], step[moving, 1]))
             yaw = _smooth(np.interp(np.arange(len(dist)), moving, heading)[:, None], half)[:, 0]
+            yaw += 2.0 * math.pi * round(float(hips[0] - yaw[0]) / (2.0 * math.pi))
         else:  # she stays: the frame faces where her hips face
-            front = matrices(clip.quats[:, 0])[:, :, 1]
-            yaw = _smooth(np.unwrap(np.arctan2(-front[:, 0], front[:, 1]))[:, None], half)[:, 0]
+            yaw = _smooth(hips[:, None], half)[:, 0]
         stepping = np.flatnonzero(~clip.planted.all(axis=1))
         first, last = (stepping[0], stepping[-1]) if len(stepping) else (0, len(dist) - 1)
         return Track(clip, ball, centre, yaw, dist, max(int(first - LEAD_IN * clip.fps), 0),
-                     min(int(last + LEAD_OUT * clip.fps), len(dist) - 1))
+                     min(int(last + LEAD_OUT * clip.fps), len(dist) - 1), hips - yaw)
 
     def landings(self) -> list[int]:
         """The frames at which the left foot lands: the walk may be cut from any one of them to any other."""
@@ -153,7 +157,7 @@ class Reel:
 
     def __init__(self, track: Track, blocks: list[tuple[int, int]], rig_floor: float):
         clip = track.clip
-        parts = {k: [] for k in ("quats", "root", "ball", "centre", "yaw", "dist", "planted", "lift")}
+        parts = {k: [] for k in ("quats", "root", "ball", "centre", "yaw", "dist", "planted", "lift", "off")}
         turn, shift, travelled = 0.0, np.zeros(2), -track.dist[blocks[0][0]]
         jumps, prev = [], None
         self.starts = []  # reel index where each block starts
@@ -176,9 +180,11 @@ class Reel:
             parts["dist"].append(track.dist[a:b] + travelled)
             parts["planted"].append(clip.planted[a:b])
             parts["lift"].append(np.zeros((b - a, 2)) if clip.lift is None else clip.lift[a:b])
+            parts["off"].append(track.off[a:b])
             prev = b
         self.fps = clip.fps
-        self.quats, self.root, ball, self.centre, self.yaw, self.dist, self.planted, lift = (np.concatenate(parts[k]) for k in parts)
+        self.quats, self.root, ball, self.centre, self.yaw, self.dist, self.planted, lift, self.off = (
+            np.concatenate(parts[k]) for k in parts)
         n = len(self.yaw)
         for at, cont, new, turn_before in jumps:  # what the last block led to, minus what this one starts with
             w = np.array([1.0 - smoothstep(k / SEAM) for k in range(min(SEAM, n - at))])[:, None]
@@ -393,6 +399,22 @@ class ClipController:
             return None
         return curve, heading, np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
 
+    def _starts(self) -> list[float]:
+        """The turn each start of her walk makes by itself: how far the way it goes lies off her hips as she stands."""
+        track = self.tracks["walk"]
+        return [-float(track.off[track.first])]
+
+    def _leave(self, to: np.ndarray, running: bool) -> tuple[float, float]:
+        """How she sets off toward a point `to` away: what she has to turn that no start of her walk turns her by
+        itself, and the heading her way leaves along (in her stride: the one she has). Further than TURN_FIRST she
+        makes that turn on the spot before she walks, and her way then leaves straight for the point."""
+        if running:
+            return 0.0, self.yaw
+        turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)
+        own = min(self._starts() or [0.0], key=lambda a: abs(wrap(turn - a)))  # a set may hold no start at all
+        rest = wrap(turn - own)
+        return rest, self.yaw + (own if abs(rest) <= TURN_FIRST else turn)
+
     def _way(self, target: np.ndarray, facing: float | None, running: bool) -> list[np.ndarray]:
         """Waypoints to the target. Where she is to face some way there, they come in along that facing if a curve
         from her heading can be walked so: she then stands as she arrives, and no turn on the spot follows the walk."""
@@ -411,17 +433,15 @@ class ClipController:
             corner = abs(wrap(math.atan2(-come[0], come[1]) - facing))  # the corner onto the line of the facing
             if before * MAX_BEND < math.tan(min(corner, 3.1) / 2.0):  # too sharp to round in what is left of the way
                 continue
-            to = points[1] - self.pos
-            turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)  # further off than TURN_FIRST, she will have turned to it
-            way = self._curve(points, True, self.yaw if running or abs(turn) <= TURN_FIRST else self.yaw + turn)
+            way = self._curve(points, True, self._leave(points[1] - self.pos, running)[1])
             if way is not None and abs(wrap(way[1][-1] - facing)) <= FACING_SLACK and way[2][-1] - straight <= DETOUR:
                 return points
         return plain
 
-    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False) -> Reel | None:
-        """The walk clip along the waypoints: its start (unless she walks already), cycles, its stop. None if she
-        cannot walk a curve there (_curve)."""
-        way = self._curve(points, clear)
+    def _walking(self, points: list[np.ndarray], running: bool, clear: bool = False, yaw: float | None = None) -> Reel | None:
+        """The walk clip along the waypoints, leaving along `yaw` (her heading if none): its start (unless she walks
+        already), cycles, its stop. None if she cannot walk a curve there (_curve)."""
+        way = self._curve(points, clear, yaw)
         if way is None:
             return None
         curve, heading, arc = way
@@ -461,15 +481,15 @@ class ClipController:
             points = self._way(target, facing, running)
             walk = len(points) > 1 and float(np.linalg.norm(points[-1] - self.pos)) > MIN_WALK
             if walk:
-                to = points[1] - self.pos
-                turn = wrap(math.atan2(-to[0], to[1]) - self.yaw)
+                turn, leave = self._leave(points[1] - self.pos, running)
                 if running or abs(turn) <= TURN_FIRST:
                     # the curve has to keep off the furniture while there is another way: stopping, or turning first
-                    reel = self._walking(points, running, clear=running or abs(turn) > FACING_SLACK)
+                    reel = self._walking(points, running, running or abs(turn) > FACING_SLACK, leave)
                     if reel is not None:
                         return self._play("walk", reel)
             else:
                 turn = 0.0 if facing is None else wrap(facing - self.yaw)
+                turn = 0.0 if abs(turn) <= SETTLED else turn
             if running:  # no good curve from this stride: stop, then turn to the goal
                 return self._stop()
             if abs(turn) > FACING_SLACK:
@@ -524,6 +544,8 @@ class ClipController:
             self._next(running=True)
         elif self.at >= reel.end:
             self.fresh = False
+            if self.kind == "walk":  # she stands as her last step left her: where her hips face, not the way she came
+                self.yaw += float(reel.off[min(int(reel.end), len(reel.off) - 1)])
             self._next()
         self.time += dt
         return self._frame(self.reel, min(self.at, len(self.reel.yaw) - 1.001), dt)
