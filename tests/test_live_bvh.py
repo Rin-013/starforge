@@ -255,3 +255,83 @@ def test_the_accad_profile_reads_a_body_written_standing_in_a_t(tmp_path):
     assert np.allclose(rotmat[0], np.eye(3)) and np.allclose(transl[0], 0, atol=1e-9)
     assert np.allclose(rotmat[1, 0], ry(30)) and np.allclose(rotmat[1, 4], rx(40)) and np.allclose(transl[1], [0.2, 0, 0])
     assert np.allclose(rotmat[1, [1, 2, 3, 5, 6, 7, 9, 12, 16, 20]], np.eye(3))
+
+
+def written(path, offset, kids, channels, frames):
+    """A BVH of the skeleton `offset` / `kids` under "Hips", each joint turning by `channels`; frames: the hips'
+    place and {joint: its three channel values}, zero for the joints not named."""
+    lines, order = ["HIERARCHY"], []
+
+    def emit(name):
+        root = name == "Hips"
+        lines.extend([f"{'ROOT' if root else 'JOINT'} {name}", "{", "OFFSET {} {} {}".format(*offset[name]),
+                      f"CHANNELS {'6 Xposition Yposition Zposition' if root else '3'} {channels}"])
+        order.append(name)
+        for k in kids.get(name, ()):
+            emit(k)
+        if name not in kids:
+            lines.extend(["End Site", "{", "OFFSET 0 1 0", "}"])
+        lines.append("}")
+
+    emit("Hips")
+    rows = [" ".join(str(v) for v in [*at, *(c for n in order for c in pose.get(n, (0, 0, 0)))]) for at, pose in frames]
+    path.write_text("\n".join([*lines, "MOTION", f"Frames: {len(rows)}", "Frame Time: 0.0333333", *rows]) + "\n", encoding="ascii")
+
+
+def test_the_interact_profile_reads_a_body_with_more_joints_than_the_retargeter_does(tmp_path):
+    """That set writes its skeleton standing in a T that faces +X, its right along +Z, with four joints up the spine
+    and two in the neck (made-up lengths here). The retargeter reads three and one: the bones of the joints left out
+    add up, and what they turn is carried by the next joint read."""
+    offset = {"Hips": (0, 96, 0), "Spine": (0, 12, 0), "Spine1": (-2, 11, 0), "Spine2": (-1, 12, 0), "Spine3": (0, 12, 0),
+              "Neck": (1.5, 15, 0), "Neck1": (0.5, 5, 0), "Head": (1, 5, 0), "RightShoulder": (0, 10, 0), "RightArm": (0, 0, 19),
+              "RightForeArm": (0, 0, 31), "RightHand": (0, 0, 23), "LeftShoulder": (0, 10, 0), "LeftArm": (0, 0, -19),
+              "LeftForeArm": (0, 0, -31), "LeftHand": (0, 0, -23), "RightUpLeg": (0, 0, 11), "RightLeg": (0, -50, 0),
+              "RightFoot": (0, -42, 0), "RightToeBase": (13, -3.4, 0), "LeftUpLeg": (0, 0, -11), "LeftLeg": (0, -50, 0),
+              "LeftFoot": (0, -42, 0), "LeftToeBase": (13, -3.4, 0)}
+    kids = {"Hips": ("Spine", "RightUpLeg", "LeftUpLeg"), "Spine": ("Spine1",), "Spine1": ("Spine2",), "Spine2": ("Spine3",),
+            "Spine3": ("Neck", "RightShoulder", "LeftShoulder"), "Neck": ("Neck1",), "Neck1": ("Head",),
+            "RightShoulder": ("RightArm",), "RightArm": ("RightForeArm",), "RightForeArm": ("RightHand",),
+            "LeftShoulder": ("LeftArm",), "LeftArm": ("LeftForeArm",), "LeftForeArm": ("LeftHand",),
+            "RightUpLeg": ("RightLeg",), "RightLeg": ("RightFoot",), "RightFoot": ("RightToeBase",),
+            "LeftUpLeg": ("LeftLeg",), "LeftLeg": ("LeftFoot",), "LeftFoot": ("LeftToeBase",)}
+    # degrees about Z, Y, X: a turn to her left, a knee bent back, and a lean forward in a spine joint that is left out
+    moved = {"Hips": (0, 30, 0), "LeftLeg": (-40, 0, 0), "Spine1": (-20, 0, 0)}
+    written(tmp_path / "t.bvh", offset, kids, "Zrotation Yrotation Xrotation", [((0, 96, 0), {}), ((0, 96, -20), moved)])
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "t.bvh"), bvh.INTERACT)
+    left, up, front = rest[:, 0], rest[:, 1], rest[:, 2]
+    assert floor == 0.0 and abs(up[10] - 0.006) < 1e-9 and abs(up[0] - (0.006 + 0.034 + 0.42 + 0.50)) < 1e-9  # on the floor
+    assert up[15] > up[12] > up[9] > up[6] > up[3] > up[0] > up[4] > up[7] > up[10] and front[10] > 0.1  # facing +Z here
+    assert np.allclose(rest[6] - rest[3], [0, 0.23, -0.03]) and np.allclose(rest[15] - rest[12], [0, 0.10, 0.015])  # bones added up
+    assert left[20] > left[18] > left[16] > left[13] == 0 == left[14] > left[17] > left[19] > left[21]
+    assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-9)
+    assert np.allclose(rotmat[0, 0], ry(90)) and np.allclose(rotmat[0, 1:], np.eye(3)) and np.allclose(transl[0], 0, atol=1e-9)
+    assert np.allclose(rotmat[1, 0], ry(120)) and np.allclose(rotmat[1, 4], rx(40)) and np.allclose(transl[1], [0, 0, -0.2])
+    assert np.allclose(rotmat[1, 6], rx(20)) and np.allclose(rotmat[1, [1, 2, 3, 5, 7, 9, 12, 15, 16, 20]], np.eye(3))
+
+
+def test_the_100style_profile_reads_its_t_and_leaves_one_spine_joint_out(tmp_path):
+    """That set writes its skeleton standing in a T that faces +Z with four joints up the spine (made-up lengths)."""
+    offset = {"Hips": (0, 99, 0), "Chest": (0, 13, 0), "Chest2": (0, 10, 0), "Chest3": (0, 9, 0), "Chest4": (0, 9, 0),
+              "Neck": (0, 13, 0), "Head": (0, 9, 0), "RightCollar": (-3, 7.5, 0), "RightShoulder": (-16, 0, 0),
+              "RightElbow": (-31, 0, 0), "RightWrist": (-25, 0, 0), "LeftCollar": (3, 7.5, 0), "LeftShoulder": (16, 0, 0),
+              "LeftElbow": (31, 0, 0), "LeftWrist": (25, 0, 0), "RightHip": (-11, 0, 0), "RightKnee": (0, -44, 0),
+              "RightAnkle": (0, -43, 0), "RightToe": (0, -10, 19), "LeftHip": (11, 0, 0), "LeftKnee": (0, -44, 0),
+              "LeftAnkle": (0, -43, 0), "LeftToe": (0, -10, 19)}
+    kids = {"Hips": ("Chest", "RightHip", "LeftHip"), "Chest": ("Chest2",), "Chest2": ("Chest3",), "Chest3": ("Chest4",),
+            "Chest4": ("Neck", "RightCollar", "LeftCollar"), "Neck": ("Head",), "RightCollar": ("RightShoulder",),
+            "RightShoulder": ("RightElbow",), "RightElbow": ("RightWrist",), "LeftCollar": ("LeftShoulder",),
+            "LeftShoulder": ("LeftElbow",), "LeftElbow": ("LeftWrist",), "RightHip": ("RightKnee",), "RightKnee": ("RightAnkle",),
+            "RightAnkle": ("RightToe",), "LeftHip": ("LeftKnee",), "LeftKnee": ("LeftAnkle",), "LeftAnkle": ("LeftToe",)}
+    # degrees about Y, X, Z: a turn to her left, a knee bent back, and a lean forward in the spine joint that is left out
+    moved = {"Hips": (30, 0, 0), "LeftKnee": (0, 40, 0), "Chest2": (0, 20, 0)}
+    written(tmp_path / "t.bvh", offset, kids, "Yrotation Xrotation Zrotation", [((0, 99, 0), {}), ((20, 99, 0), moved)])
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "t.bvh"), bvh.STYLE100)
+    left, up, front = rest[:, 0], rest[:, 1], rest[:, 2]
+    assert floor == 0.0 and abs(up[10] - 0.02) < 1e-9 and abs(up[0] - (0.02 + 0.10 + 0.43 + 0.44)) < 1e-9  # on the floor
+    assert up[15] > up[12] > up[9] > up[6] > up[3] > up[0] > up[4] > up[7] > up[10] and front[10] > 0.1
+    assert np.allclose(rest[6] - rest[3], [0, 0.19, 0])  # Chest2's bone and Chest3's
+    assert left[20] > left[18] > left[16] > left[13] > 0 > left[14] > left[17] > left[19] > left[21]
+    assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-9)
+    assert np.allclose(rotmat[0], np.eye(3)) and np.allclose(transl[0], 0, atol=1e-9)
+    assert np.allclose(rotmat[1, 0], ry(30)) and np.allclose(rotmat[1, 4], rx(40)) and np.allclose(transl[1], [0.2, 0, 0])
+    assert np.allclose(rotmat[1, 6], rx(20)) and np.allclose(rotmat[1, [1, 2, 3, 5, 7, 9, 12, 15, 16, 20]], np.eye(3))

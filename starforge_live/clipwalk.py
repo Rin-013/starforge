@@ -319,7 +319,8 @@ def path_curve(points: list[np.ndarray], yaw: float) -> tuple[np.ndarray, np.nda
 
 class ClipController:
     """MotionSource: she idles, turns and walks by playing clips; `clips` holds "walk" (stand, walk, stand),
-    "turn_left", "turn_right" (a quarter turn on the spot each) and any number of "idle..." clips."""
+    any number of "turn_left...", "turn_right..." (a turn on the spot each; the one whose own turn is nearest the turn
+    she has to make is played) and of "idle..." clips."""
 
     def __init__(self, rig: Rig, room: dict, clips: dict[str, Clip], seed: int = 0):
         self.planner = Planner(room)
@@ -472,9 +473,13 @@ class ClipController:
             if running:  # no good curve from this stride: stop, then turn to the goal
                 return self._stop()
             if abs(turn) > FACING_SLACK:
-                part = turn if abs(turn) <= 0.7 * math.pi else 0.5 * turn  # a wide turn takes two clips
-                return self._play("turn", self._standing(self.tracks["turn_left" if turn > 0 else "turn_right"], part,
-                                                         walk or part != turn))
+                # of the clips that turn her that way, the one whose own turn is nearest; a turn wider than a clip
+                # can well be stretched to takes two
+                own = {n: abs(t.yaw[t.last] - t.yaw[t.first]) for n, t in self.tracks.items()
+                       if n.startswith("turn_left" if turn > 0 else "turn_right")}
+                part = turn if abs(turn) <= max(0.7 * math.pi, 1.3 * max(own.values())) else 0.5 * turn
+                name = min(own, key=lambda n: abs(math.log(abs(part) / own[n])))
+                return self._play("turn", self._standing(self.tracks[name], part, walk or part != turn))
             self.goal = None
         if running:
             return self._stop()
@@ -593,9 +598,9 @@ class ClipController:
 
 def walker() -> MotionSource:
     """What drives her on the stage (server.SOURCE_FACTORY), from the local settings' data folder: the matched walker
-    if it holds takes to walk with (matched/turn_left.npz, turn_right.npz, at least one idle*.npz and at least one
-    take under another name), else the clip controller if it holds its clips (clips/walk.npz, turn_left.npz,
-    turn_right.npz and at least one idle*.npz), else the coded gait."""
+    if it holds takes to walk with (matched/turn_left*.npz, turn_right*.npz, idle*.npz, at least one of each, and a
+    take under another name), else the clip controller if it holds its clips (clips/walk.npz, turn_left*.npz,
+    turn_right*.npz and at least one idle*.npz), else the coded gait."""
     from starforge_live.match import MatchController
     from starforge_live.server import load_config
 
@@ -604,6 +609,6 @@ def walker() -> MotionSource:
     takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))
     for controller, held, walks in ((MatchController, takes, [n for n in takes if not n.startswith(("idle", "turn_"))]),
                                     (ClipController, clips, [n for n in clips if n == "walk"])):
-        if {"turn_left", "turn_right"} <= set(held) and any(n.startswith("idle") for n in held) and walks:
+        if all(any(n.startswith(kind) for n in held) for kind in ("turn_left", "turn_right", "idle")) and walks:
             return controller(rig, room, held)
     return LocomotionController(rig, room)

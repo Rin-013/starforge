@@ -122,8 +122,8 @@ class Library:
 
 
 class MatchController(ClipController):
-    """MotionSource: the clip controller with its walk matched frame by frame. `clips` holds "turn_left",
-    "turn_right" and "idle..." as the clip controller's does and, under any other names, the takes she walks with."""
+    """MotionSource: the clip controller with its walk matched frame by frame. `clips` holds "turn_left...",
+    "turn_right..." and "idle..." as the clip controller's does and, under any other names, the takes she walks with."""
 
     def __init__(self, rig: Rig, room: dict, clips: dict[str, Clip], seed: int = 0):
         super().__init__(rig, room, clips, seed)

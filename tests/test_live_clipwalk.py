@@ -39,9 +39,9 @@ MAX_BODY_SPEED_DEG = 250.0
 MAX_HIPS_ACCEL = 25.0  # m/s^2
 
 
-def recorded(rig, script, seconds) -> Clip:
+def recorded(rig, script, seconds, room=OPEN) -> Clip:
     """The coded gait in the open room as a clip: its body bones at 30 fps, feet planted where the ball is low and slow."""
-    ctl = LocomotionController(rig, OPEN, 0)
+    ctl = LocomotionController(rig, room, 0)
     body, todo, frames = ctl.gait.body, sorted(script, key=lambda s: s[0]), []
     for k in range(int(round(seconds * 30))):
         while todo and todo[0][0] <= k / 30:
@@ -559,3 +559,23 @@ def test_she_goes_where_her_mind_chooses_and_the_world_tells_it(her_rig, clips):
             if send:
                 break
     assert told == ["Mira is at the desk now.", "Mira is at the bed now."]
+
+
+def test_of_several_turn_clips_the_one_whose_own_turn_is_nearest_is_played(her_rig, clips):
+    """A set may hold any number of clips that turn her each way (names beginning turn_left, turn_right)."""
+    def room(deg):
+        return OPEN | {"spots": {"here": {"pos": [0.0, 0.0], "facing_deg": deg}}}
+
+    small = recorded(her_rig, [(0.5, {"type": "go", "spot": "here"})], 6.0, room(40))
+    more = clips | {"turn_left_small": small, "turn_right_small": mirrored(small)}
+    for deg, want in ((35, "turn_left_small"), (80, "turn_left"), (-50, "turn_right_small"), (-100, "turn_right"), (170, "turn_left")):
+        ctl, played = ClipController(her_rig, room(deg), more), []
+        standing = ctl._standing
+        ctl._standing = lambda track, *a, **k: (played.append(track), standing(track, *a, **k))[1]
+        ctl.command({"type": "go", "spot": "here"})
+        for _ in range(int(12 * FPS)):
+            ctl.step(1.0 / FPS)
+        turns = [next(n for n, t in ctl.tracks.items() if t is track) for track in played if track.clip is not more["idle_1"]]
+        assert turns == [want] * (2 if deg == 170 else 1), (deg, turns)  # the widest turn takes two of the quarter turns
+        off = abs((math.degrees(ctl.yaw) - deg + 180.0) % 360.0 - 180.0)
+        assert ctl.kind == "idle" and off < 3.0, (deg, math.degrees(ctl.yaw))  # she sways a degree or so as she idles

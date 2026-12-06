@@ -49,7 +49,7 @@ class Profile:
     """How one family of capture skeletons is built."""
 
     joints: tuple[str, ...]  # its joint for each of the retargeter's 22, in their order (a skeleton with two spine
-    # joints over the pelvis names its chest twice)
+    # joints over the pelvis names its chest twice; one with four leaves one out)
     turned: dict[str, np.ndarray]  # each of those joints' own axes in the world (3, 3) when the body stands in a T:
     # +Y up, facing +Z, its left along +X
     unit: float  # metres per unit of the file
@@ -119,10 +119,16 @@ def source(motion: Motion, profile: Profile) -> tuple[np.ndarray, np.ndarray, np
     for s in range(1, 22):
         p = int(PARENTS[s])
         rotmat[:, s] = np.swapaxes(turned[:, p], -1, -2) @ turned[:, s]
-        if pick[s] != pick[p]:  # the bone as the file has it, stood in the T
-            if motion.parents[pick[s]] != pick[p]:
-                raise ValueError(f"{profile.joints[s]} does not hang from {profile.joints[p]} in this file")
-            rest[s] = rest[p] + built[p] @ motion.offsets[pick[s]] * profile.unit
+        if pick[s] != pick[p]:  # the bone as the file has it, stood in the T; where joints the retargeter does not
+            # read lie between the two, their bones add up (a joint the profile does not turn is turned as the one read)
+            j, bone = pick[s], np.zeros(3)
+            while j != pick[p]:
+                up = int(motion.parents[j])
+                if up < 0:
+                    raise ValueError(f"{profile.joints[s]} does not hang from {profile.joints[p]} in this file")
+                bone += profile.turned.get(motion.names[up], built[p]) @ motion.offsets[j]
+                j = up
+            rest[s] = rest[p] + bone * profile.unit
         else:
             rest[s] = rest[p]
     rest[:, 1] += profile.ball_height - rest[list(BALLS), 1].min()
@@ -170,3 +176,32 @@ def _accad() -> Profile:
 # turned. Measured on those 81 takes: standing and walking, the hips stay within 4 to 7 degrees of that T's upright,
 # and the joint at the ball of a standing foot is 7.1 cm over the floor.
 ACCAD = _accad()
+
+
+def _interact() -> Profile:
+    joints = ("Hips", "LeftUpLeg", "RightUpLeg", "Spine", "LeftLeg", "RightLeg", "Spine2", "LeftFoot", "RightFoot", "Spine3",
+              "LeftToeBase", "RightToeBase", "Neck", "LeftShoulder", "RightShoulder", "Head", "LeftArm", "RightArm",
+              "LeftForeArm", "RightForeArm", "LeftHand", "RightHand")
+    return Profile(joints, {n: _turn("+z+y-x") for n in joints}, unit=0.01, ball_height=0.006)
+
+
+# InterAct (huggingface.co/datasets/leohocs/interact, its bvhs folder): two people at a time in one room, centimetres,
+# 30 fps, 60 joints with the fingers. The skeleton is written standing in a T that faces +X with its right along +Z, so
+# every joint is turned the same way. Four joints up the spine and two in the neck: Spine1 and Neck1 are left out, and
+# what they turn is carried by Spine2 and Head. Measured on a take of actor 006: the joint at the ball of a standing
+# foot is 0.6 cm over the floor (the ankle joint 4.9 cm).
+INTERACT = _interact()
+
+
+def _style100() -> Profile:
+    joints = ("Hips", "LeftHip", "RightHip", "Chest", "LeftKnee", "RightKnee", "Chest3", "LeftAnkle", "RightAnkle", "Chest4",
+              "LeftToe", "RightToe", "Neck", "LeftCollar", "RightCollar", "Head", "LeftShoulder", "RightShoulder",
+              "LeftElbow", "RightElbow", "LeftWrist", "RightWrist")
+    return Profile(joints, {n: np.eye(3) for n in joints}, unit=0.01, ball_height=0.02)
+
+
+# 100STYLE (zenodo.org/records/8127870): one performer, 100 styles of locomotion, centimetres, 60 fps, the skeleton
+# written standing in a T that faces +Z with its left along +X, so no joint is turned. Four joints up the spine: Chest2
+# is left out, and what it turns is carried by Chest3. A take is good between its two frames in the set's
+# Frame_Cuts.csv. Measured on five of its idle takes: the toe joint of a standing foot is 2.0 cm over the floor.
+STYLE100 = _style100()

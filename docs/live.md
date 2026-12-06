@@ -28,7 +28,7 @@ framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `
 
 What drives her is `SOURCE_FACTORY` in `starforge_live/server.py`: `clipwalk.walker`. She idles, and walks
 to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`, `reset`).
-If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left.npz`, `turn_right.npz`, `idle*.npz`, each a
+If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left*.npz`, `turn_right*.npz`, `idle*.npz`, each a
 `retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
 coded gait walks her (`locomotion.LocomotionController`). `posecheck.PoseCheck` is the left/right pose tour.
 
@@ -38,7 +38,7 @@ way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stan
 there and turns on the spot.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
-holds `turn_left.npz`, `turn_right.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
+holds `turn_left*.npz`, `turn_right*.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
 (starts, walks, walking turns, stops; add each take's `retarget.mirrored` image). Several times a second the frame
 in play is compared with every frame of every take: by where its body goes over the next second, where its feet
 are, and how they and the hips move. Where another frame continues her pose better along the way she wants to go,
@@ -81,8 +81,11 @@ Capture skeletons differ in which joints they have and in how each joint is turn
 says, for one family of files, which joint stands for each of the retargeter's 22, how its joints are turned when
 the body stands in a T, its unit, and how high the ball joint of a standing foot is. `BANDAI_NAMCO` is the profile
 of the Bandai Namco Research Motion Dataset, `ACCAD` that of ACCAD's open "Female 1" takes (one woman standing,
-starting, walking, turning and stopping). The files themselves are private data (the `data` folder), never in
-this repository.
+starting, walking, turning and stopping), `INTERACT` that of the InterAct set (two people at a time talking and
+moving about one room, hours of each performer) and `STYLE100` that of 100STYLE (one performer walking in 100
+styles). A skeleton with more joints up the spine or neck than the retargeter reads leaves some out: their bones add
+up, and what they turn is carried by the next joint read. The files themselves are private data (the `data` folder),
+never in this repository.
 
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
