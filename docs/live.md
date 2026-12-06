@@ -15,6 +15,7 @@ One git-ignored file at the repo root, `live.local.json`:
 - `data`: a private folder for local data (never committed).
 - `port`: the HTTP port; the server binds to 127.0.0.1 only.
 - `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
+- `mind` (optional): who chooses what she does, see "A mind chooses".
 
 ## Start
 
@@ -26,10 +27,28 @@ Then open `http://127.0.0.1:<port>/` (the wide camera). Other cameras: `?cam=fol
 framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `walk_to`.
 
 What drives her is `SOURCE_FACTORY` in `starforge_live/server.py`: `clipwalk.walker`. She idles, and walks
-to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`).
+to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`, `reset`).
 If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left.npz`, `turn_right.npz`, `idle*.npz`, each a
 `retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
 coded gait walks her (`locomotion.LocomotionController`). `posecheck.PoseCheck` is the left/right pose tour.
+
+## A mind chooses
+
+Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in
+`live.local.json`, the stage joins that WebSocket as a game speaking the
+[Neuro API](https://github.com/VedalAI/neuro-sdk/blob/main/API/SPECIFICATION.md) and keeps trying while nobody
+listens there (`starforge_live/world.py`):
+
+- on joining it sends `startup`, registers the actions that exist, and one silent `context` line saying where she is
+  and which places the room has;
+- `go_to {"place": ...}` (the `enum` is the room's named spots) and `stand_still` are the whole list; the mind may
+  send an `action` whenever it wants, and gets its `action/result` at once (a place or action the room does not
+  have fails in plain words);
+- later it is told once, as a silent `context` line, that she has arrived or could not get there;
+- a body that ends up outside the room is put back where it began (`{"type": "reset"}` to the source) and the mind
+  is told.
+
+The page's clicks and the recorder's scripts still work; they are for testing.
 
 ## OBS
 

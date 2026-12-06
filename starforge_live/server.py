@@ -5,6 +5,8 @@
 /live  one shared MotionSource ticking at 60 Hz; every client gets hello, then every frame.
 /step  lockstep for the recorder: a fresh MotionSource per connection, one frame per {"type": "step", "dt": s}.
 Any other text message from a client goes to the source's command().
+
+With a mind in the settings the shared source is also joined to it (world.py): the mind chooses what she does.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from aiohttp import WSMsgType, web
 
 from starforge_live import contract
 from starforge_live.contract import MotionSource
+from starforge_live.world import World, connect
 
 SOURCE_FACTORY = "starforge_live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
 FPS = 60.0
@@ -29,6 +32,7 @@ log = logging.getLogger(__name__)
 FACTORY = web.AppKey("factory", object)
 SOURCE = web.AppKey("source", object)
 CLIENTS = web.AppKey("clients", set)
+WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 
 
 def load_factory(dotted: str = SOURCE_FACTORY) -> Callable[[], MotionSource]:
@@ -59,13 +63,21 @@ def _parse(text: str) -> dict | None:
 async def _ticker(app: web.Application) -> None:
     """Steps the shared source at FPS on a deadline clock and sends each frame to every /live client."""
     source, clients, dt = app[SOURCE], app[CLIENTS], 1.0 / FPS
+    world, outbox = app[WORLD] or (None, None)
     deadline = time.perf_counter()
     while True:
         now = time.perf_counter()
         if now - deadline > 0.25:  # stalled (debugger, sleep): drop the backlog instead of fast-forwarding
             deadline = now
         while deadline <= now:
-            data = contract.pack(source.step(dt))
+            frame = source.step(dt)
+            if world is not None:
+                send, commands = world.observe(frame.root_position, dt)
+                for cmd in commands:
+                    source.command(cmd)
+                for message in send:
+                    outbox.put_nowait(message)
+            data = contract.pack(frame)
             for ws in list(clients):
                 try:
                     await ws.send_bytes(data)
@@ -106,20 +118,26 @@ async def _step(request: web.Request) -> web.WebSocketResponse:
 
 
 def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, room: Path = HERE / "room.json",
-             tick: bool = True) -> web.Application:
-    """The stage application. tick=False leaves the /live clock off (tests)."""
+             tick: bool = True, mind: dict | None = None) -> web.Application:
+    """The stage application. tick=False leaves the /live clock off (tests). mind: {"url": the WebSocket of a mind
+    that speaks the Neuro API, "name": what she is called}; without it nobody chooses for her but the page."""
     factory = factory or load_factory()
     app = web.Application()
     app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
+    app[WORLD] = mind and (World(json.loads(room.read_text(encoding="utf-8")), mind["name"], f"{mind['name']}'s room"),
+                           asyncio.Queue())
 
     async def ticking(app: web.Application):
-        task = asyncio.create_task(_ticker(app))
+        tasks = [asyncio.create_task(_ticker(app))]
+        if mind:
+            tasks.append(asyncio.create_task(connect(app[WORLD][0], mind["url"], app[SOURCE].command, app[WORLD][1])))
         yield
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        for task in tasks:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
     if tick:
         app.cleanup_ctx.append(ticking)
@@ -140,11 +158,11 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
 
 
 def load_config(path: Path = HERE.parent / "live.local.json") -> dict:
-    """The local settings: avatar (path of the .vrm), data (private folder), port."""
+    """The local settings: avatar (path of the .vrm), data (private folder), port, and mind if one chooses for her."""
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     cfg = load_config()
-    web.run_app(make_app(Path(cfg["avatar"])), host="127.0.0.1", port=int(cfg["port"]))
+    web.run_app(make_app(Path(cfg["avatar"]), mind=cfg.get("mind")), host="127.0.0.1", port=int(cfg["port"]))

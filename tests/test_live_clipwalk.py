@@ -2,6 +2,7 @@
 a start and a stop, a quarter turn and its mirror image, an idle), so no private asset is needed. Also the retarget
 from a body model."""
 import dataclasses
+import json
 import math
 import time
 
@@ -11,6 +12,7 @@ import pytest
 from starforge_live.clipwalk import ClipController, Reel, Track, path_curve
 from starforge_live.locomotion import MARGIN, LocomotionController
 from starforge_live.retarget import JOINT, TO_ENGINE, Clip, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
+from starforge_live.world import World
 
 FPS = 60.0
 OPEN = {"walkable": {"min": [-6.0, -6.0], "max": [6.0, 6.0]}, "obstacles": [], "spots": {"here": {"pos": [0.0, 0.0], "facing_deg": 90}}}
@@ -432,3 +434,33 @@ def test_retarget_gives_her_toes_nothing_of_a_twisted_source_toe(her_rig):
     turn = np.swapaxes(toes[:-1], 1, 2) @ toes[1:]
     step = np.degrees(np.arccos(np.clip((np.trace(turn, axis1=1, axis2=2) - 1.0) / 2.0, -1.0, 1.0)))
     assert step.max() < 8.0  # between frames at 30 fps
+
+
+def test_reset_puts_her_back_where_she_began(her_rig, clips):
+    ctl = ClipController(her_rig, ROOM, clips)
+    home = ctl.step(1 / FPS).root_position.copy()
+    ctl.command({"type": "go", "spot": "desk"})
+    for _ in range(int(4 * FPS)):
+        f = ctl.step(1 / FPS)
+    assert np.linalg.norm(f.root_position[:2] - home[:2]) > 0.5  # she is under way
+    ctl.command({"type": "reset"})
+    f = ctl.step(1 / FPS)
+    assert np.linalg.norm(f.root_position[:2] - home[:2]) < 0.1 and ctl.kind == "idle"
+    for _ in range(int(5 * FPS)):  # and the walk she was on is over
+        f = ctl.step(1 / FPS)
+    assert np.linalg.norm(f.root_position[:2] - home[:2]) < 0.1 and np.all(np.isfinite(f.rotations))
+
+
+def test_she_goes_where_her_mind_chooses_and_the_world_tells_it(her_rig, clips):
+    ctl, world, told = ClipController(her_rig, ROOM, clips), World(ROOM, "Mira", "A room"), []
+    for place in ("desk", "bed"):
+        chosen = {"command": "action", "data": {"id": place, "name": "go_to", "data": json.dumps({"place": place})}}
+        for cmd in world.receive(chosen)[1]:
+            ctl.command(cmd)
+        for _ in range(int(25 * FPS)):
+            send, commands = world.observe(ctl.step(1 / FPS).root_position, 1 / FPS)
+            assert commands == []
+            told += [m["data"]["message"] for m in send]
+            if send:
+                break
+    assert told == ["Mira is at the desk now.", "Mira is at the bed now."]

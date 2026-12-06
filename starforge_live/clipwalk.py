@@ -302,10 +302,16 @@ class ClipController:
                               live.offsets[foot].astype(float), live.offsets[toes].astype(float)))
         self.upper, self.lower = float(np.linalg.norm(self.legs[0][4])), float(np.linalg.norm(self.legs[0][5]))
         self.floor = float(live.rest_world[body.index("leftToes"), 2])
+        self.home = self.pos.copy()
+        self.time = 0.0
+        self._begin()
+
+    def _begin(self) -> None:
+        """She stands where she starts with nothing asked of her: how she begins, and where a reset puts her back."""
+        self.pos, self.yaw = self.home.copy(), 0.0
         self.goal: tuple[np.ndarray, float | None] | None = None  # where she was last told to go, and the facing there
         self.halt = False
         self.fresh = False  # a command arrived that the reel in play does not know about
-        self.time = 0.0
         self.reel, self.at, self.kind, self.cut = None, 0.0, "idle", False
         # the last two frames before the legs were solved: [hips, body rotations, balls of the feet, foot rotations]
         self.last, self.prev, self.stood = None, None, np.array([True, True])
@@ -422,6 +428,8 @@ class ClipController:
             self.goal, self.halt = (np.array(spot["pos"], float), math.radians(spot["facing_deg"])), False
         elif kind == "stop":
             self.goal, self.halt = None, True
+        elif kind == "reset":  # a body that got out of its room starts again
+            return self._begin()
         else:
             return
         self.fresh = True

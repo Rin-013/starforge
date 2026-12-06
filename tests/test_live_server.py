@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from aiohttp import WSMsgType
+from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
 
 from starforge_live import contract, server
@@ -128,3 +128,55 @@ def test_live_streams_the_shared_source_at_60_hz(tmp_path):
 def test_factory_is_a_dotted_name():
     assert server.load_factory("starforge_live.posecheck.PoseCheck")().bones[0] == "hips"
     assert server.load_factory() is not None
+
+
+def test_a_mind_is_joined_to_the_room_and_a_body_that_strays_is_put_back(tmp_path):
+    """With a mind named in the settings, the room introduces itself to it, the mind's choice reaches the shared
+    source, and a source that runs out of the room is reset and the mind told."""
+    seen = []
+
+    class Runaway(Fake):
+        def step(self, dt):
+            frame = super().step(dt)
+            frame.root_position[0] *= 20.0  # out of the room within a quarter of a second
+            return frame
+
+        def command(self, cmd):
+            super().command(cmd)
+            if cmd == {"type": "reset"}:
+                self.time = 0.0
+
+    async def mind(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        async for msg in ws:
+            seen.append(json.loads(msg.data))
+            if len(seen) == 3:
+                await ws.send_str(json.dumps({"command": "action", "data": {"id": "1", "name": "stand_still"}}))
+        return ws
+
+    async def main():
+        stand_in = web.Application()
+        stand_in.router.add_get("/", mind)
+        runner = web.AppRunner(stand_in)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        avatar = tmp_path / "a.vrm"
+        avatar.write_bytes(b"glTF-fake")
+        url = f"ws://127.0.0.1:{site._server.sockets[0].getsockname()[1]}/"
+        app = server.make_app(avatar, Runaway, mind={"url": url, "name": "Mira"})
+        async with TestClient(TestServer(app)):
+            for _ in range(100):
+                if any("back in her room" in m.get("data", {}).get("message", "") for m in seen):
+                    break
+                await asyncio.sleep(0.05)
+        await runner.cleanup()
+        return app[server.SOURCE].commands
+
+    commands = asyncio.run(main())
+    assert [m["command"] for m in seen[:3]] == ["startup", "actions/register", "context"]
+    assert seen[0]["game"] == "Mira's room"
+    assert {"id": "1", "success": True, "message": "Mira stands still."} in [m.get("data") for m in seen]
+    assert any(m.get("data", {}).get("message", "").startswith("Mira is back in her room") for m in seen)
+    assert {"type": "stop"} in commands and {"type": "reset"} in commands
