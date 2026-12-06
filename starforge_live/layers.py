@@ -9,7 +9,8 @@ act on a busy channel cuts the old one there. The root, the hips and the legs co
 
 Every change of what a bone follows (base to act, act to act, act back to base) is inertialized: the offset from the
 pose she was in, and its rate, die away as a critically damped spring, so nothing jumps. The head can also be turned
-toward a point or a named spot of the room, on top of whatever the head channel shows.
+toward a point or a named spot of the room (the spot's "look" point: the thing she stands at there); while it is, the
+look sets where her head points and only a head act's tilt still shows.
 
 Commands: {"type": "act", "name": NAME, "id": ID}, {"type": "stop_act", "name": NAME}, {"type": "look", "spot": NAME},
 {"type": "look", "at": [x, y, z]}, {"type": "look"} (look where the body looks). Any other command goes to the base;
@@ -46,7 +47,8 @@ SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times 
 LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
 MAX_YAW, MAX_PITCH = math.radians(70.0), math.radians(35.0)  # how far the head turns against the chest
 NECK_SHARE = 0.4  # of a look, the neck takes this much and the head the rest
-BEHIND = math.radians(160.0)  # a target this far round or more is behind her: she turns her head on the side it is on
+BEHIND = math.radians(160.0)  # a new target this far round or more is behind her: she turns her head on the side it is on
+SWAY = math.radians(8.0)  # the clamp is against where her chest heads; the sway of her stride inside this is the neck's
 
 
 def _mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -140,8 +142,9 @@ class Layered:
         self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
         self.target = None  # ("spot", name) or ("at", point) or None
         self.w, self.w_v = 0.0, 0.0  # how much of the look is shown
-        self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # the look's yaw and pitch against the chest
-        self.chest = None  # the chest front's yaw and pitch in the room at the last look step
+        self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # the look's yaw and pitch against where the chest heads
+        self.chest = None  # where the chest heads (yaw and pitch in the room) at the last look step
+        self.want = None  # the yaw the look last wanted for the target it holds: her head keeps that side
 
     # --- commands and reports --------------------------------------------------------------------------------
 
@@ -183,21 +186,21 @@ class Layered:
         elif kind == "look":
             if "spot" in cmd:
                 if cmd["spot"] in self.spots:
-                    self.target = ("spot", cmd["spot"])
+                    self.target, self.want = ("spot", cmd["spot"]), None
             elif "at" in cmd:
                 try:
                     point = np.array(cmd["at"], dtype=float)
                 except (TypeError, ValueError):
                     return
                 if point.shape == (3,) and np.isfinite(point).all():  # anything else changes nothing
-                    self.target = ("at", point)
+                    self.target, self.want = ("at", point), None
             else:
-                self.target = None
+                self.target, self.want = None, None
         else:
             if kind == "reset":  # the acts and the look let go; what they leave dies away as after any act
                 for p in self._running():
                     self._release(p, "cut")
-                self.target, self.base_prev, self.chest = None, None, None
+                self.target, self.base_prev, self.chest, self.want = None, None, None, None
             self.base.command(cmd)
 
     def take_events(self) -> list[dict]:
@@ -260,15 +263,16 @@ class Layered:
         out = base.copy()
         out[self.rows] = target
         self.prev, self.last, self.base_prev = self.last, out.copy(), base
-        self._look(out, base, frame.root_position.astype(float), dt)
+        self._look(out, frame.root_position.astype(float), dt)
         rotations = frame.rotations.copy()
         rotations[self.rows] = out[self.rows]  # the root, the hips and the legs stay exactly the base's
         return LiveFrame(frame.time, frame.root_position, rotations)
 
-    def _look(self, rot: np.ndarray, base: np.ndarray, root: np.ndarray, dt: float) -> None:
-        """Turn neck and head (in `rot`) by the turn that would aim the base's own head (in `base`) at the target,
-        clamped, eased in and out, so what a head act adds to the base's head rides on top. The look keeps its place
-        in the room while her chest turns under it."""
+    def _look(self, rot: np.ndarray, root: np.ndarray, dt: float) -> None:
+        """Turn neck and head (in `rot`) toward the target, clamped, eased in and out: while it holds, the look sets
+        where the head she shows points, and only a head act's tilt still shows. The clamp is against where her chest
+        heads, which follows her chest but leaves it SWAY each way, so her stride does not swing her head. The look keeps
+        its place in the room while her chest turns under it, and her head keeps one side of a target it cannot reach."""
         if self.target is None and self.w == 0.0:
             self.chest = None
             return
@@ -278,21 +282,27 @@ class Layered:
             pos = pos + world[-1] @ self.chain_off[k]
             world.append(world[-1] @ m[k])
         chest = world[-3]  # the frame the look is measured against
-        rel = matrices(base[self.chain[-2:]])
-        front = (rel[0] @ rel[1])[:, 1]  # the base's head front, against the chest
+        front = (m[-2] @ m[-1])[:, 1]  # the front of the head she shows, against the chest
         yaw, pitch = math.atan2(-front[0], front[1]), math.asin(min(max(front[2], -1.0), 1.0))
         now = np.array([math.atan2(-chest[0, 1], chest[1, 1]), math.asin(min(max(chest[2, 1], -1.0), 1.0))])
-        if self.chest is not None:  # the chest turned since the last step: the look turns back by as much
-            self.ang = np.clip(self.ang - [wrap(now[0] - self.chest[0]), now[1] - self.chest[1]], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
-        self.chest = now
+        heads = now if self.chest is None else now - [float(np.clip(wrap(now[0] - self.chest[0]), -SWAY, SWAY)), 0.0]
+        if self.chest is not None:  # where the chest heads turned since the last step: the look turns back by as much
+            self.ang = np.clip(self.ang - [wrap(heads[0] - self.chest[0]), heads[1] - self.chest[1]], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
+        self.chest = heads
+        off = wrap(heads[0] - now[0])  # where the chest heads, against the chest
         if self.target is not None:
-            point = np.array([*self.spots[self.target[1]]["pos"], pos[2]]) if self.target[0] == "spot" else self.target[1]
+            point = self.target[1]
+            if self.target[0] == "spot":  # what is looked at there, or the place itself at her eye height
+                point = np.array(self.spots[point].get("look") or [*self.spots[point]["pos"], pos[2]], float)
             d = chest.T @ (point - pos)
-            raw = math.atan2(-d[0], d[1])
-            if abs(raw) > BEHIND:  # near straight behind her she stays on the side her head is turned to
-                shown = yaw + self.w * wrap(self.ang[0] - yaw)
+            raw = wrap(math.atan2(-d[0], d[1]) - off)
+            if self.want is not None:  # a target held: her head keeps its side until the target is round behind it
+                raw = self.want + wrap(raw - self.want)
+            elif abs(raw) > BEHIND:  # a new target near straight behind her: she stays on the side her head is turned to
+                shown = wrap(yaw - off) + self.w * wrap(self.ang[0] + off - yaw)
                 raw = shown + wrap(raw - shown)
             want = np.clip([raw, math.atan2(d[2], math.hypot(d[0], d[1]))], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
+            self.want = float(want[0])
             if self.w < 1e-3:
                 self.ang, self.ang_v = want, np.zeros(2)
             else:
@@ -301,7 +311,7 @@ class Layered:
         if self.target is None and self.w < 1e-4:
             self.w, self.w_v = 0.0, 0.0
             return
-        to_yaw, to_pitch = yaw + self.w * wrap(self.ang[0] - yaw), pitch + self.w * (self.ang[1] - pitch)
+        to_yaw, to_pitch = yaw + self.w * wrap(self.ang[0] + off - yaw), pitch + self.w * (self.ang[1] - pitch)
         turn = rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw)  # in the chest's frame
         n2 = rot_pow(turn, NECK_SHARE) @ m[-2]
         rot[self.chain[-2:]] = quats_from_matrices(np.stack([n2, n2.T @ turn @ m[-2] @ m[-1]]))

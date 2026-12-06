@@ -13,10 +13,10 @@
   ],
   "spots": {
     "centre": {"pos": [0.0, 0.4], "facing_deg": 0},
-    "desk": {"pos": [-2.25, -0.95], "facing_deg": 180},
-    "window": {"pos": [-0.2, -1.8], "facing_deg": 180},
-    "bed": {"pos": [0.85, -1.2], "facing_deg": -90},
-    "tank": {"pos": [-2.0, 0.1], "facing_deg": 90},
-    "shelf": {"pos": [2.0, 0.8], "facing_deg": -90}
+    "desk": {"pos": [-2.25, -0.95], "facing_deg": 180, "look": [-2.25, -1.85, 0.85]},
+    "window": {"pos": [-0.2, -1.8], "facing_deg": 180, "look": [-0.2, -2.5, 1.6]},
+    "bed": {"pos": [0.85, -1.2], "facing_deg": -90, "look": [2.1, -1.3, 0.55]},
+    "tank": {"pos": [-2.0, 0.1], "facing_deg": 90, "look": [-2.7, 0.1, 1.2]},
+    "shelf": {"pos": [2.0, 0.8], "facing_deg": -90, "look": [2.8, 0.8, 1.2]}
   }
 }
