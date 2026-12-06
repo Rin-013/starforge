@@ -29,7 +29,8 @@ JOINT = {  # live bone -> source joint
     "rightShoulder": 14, "rightUpperArm": 17, "rightLowerArm": 19, "rightHand": 21,
 }
 # bones whose rest direction (toward the named child) is matched to the source's; a hand follows its forearm. Feet
-# and toes are not matched: they keep the rig's own build (a heeled boot stays heeled on a barefoot source's motion)
+# and toes are not matched: they keep the rig's own build (a heeled boot stays heeled on a barefoot source's motion),
+# and where the tip of the shoe is known the toes take nothing from the source: they bend as the floor asks
 AIMED = {f"{s}{a}": f"{s}{b}" for s in ("left", "right") for a, b in (
     ("UpperLeg", "LowerLeg"), ("LowerLeg", "Foot"),
     ("Shoulder", "UpperArm"), ("UpperArm", "LowerArm"), ("LowerArm", "Hand"))}
@@ -38,7 +39,6 @@ CONTACT_HEIGHT = 0.035  # the source's ball joint is this close to its standing 
 CONTACT_SPEED = 0.35  # ... and slower than this (m/s): the foot is planted
 EASE = 5  # frames over which a pin's correction fades in before a contact and out after it
 DIP = 0.02  # the hips give this much (m) to keep a foot that is pushing off on the floor; past it the foot has left
-ROLL = 17  # steps in which the turn of the toes is searched as a foot rolls onto the tip of its shoe
 
 
 @dataclass
@@ -130,38 +130,19 @@ def pin(ball: np.ndarray, planted: np.ndarray, floor_z: float, lift: np.ndarray 
     return weight[:, None] * (target[lean] - ball[lean])
 
 
-def about(axis: np.ndarray, angle: np.ndarray) -> np.ndarray:
-    """Rotations (T, 3, 3) by `angle` (T,) about unit `axis` (T, 3)."""
-    k = np.zeros((len(angle), 3, 3))
-    k[:, 0, 1], k[:, 0, 2], k[:, 1, 0] = -axis[:, 2], axis[:, 1], axis[:, 2]
-    k[:, 1, 2], k[:, 2, 0], k[:, 2, 1] = -axis[:, 0], -axis[:, 1], axis[:, 0]
-    return np.eye(3) + np.sin(angle)[:, None, None] * k + (1.0 - np.cos(angle))[:, None, None] * (k @ k)
+def toe_bend(foot: np.ndarray, tip: np.ndarray, height: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How far the toes bend up from straight with the foot (radians about the foot's own +X) to keep the tip of the
+    shoe out of the floor, and how high the ball can stand over that tip with the shoe straight (m).
 
-
-def toe_roll(foot: np.ndarray, toes: np.ndarray, tip: np.ndarray, want: np.ndarray) -> tuple[np.ndarray, ...]:
-    """How far a foot rolls onto the tip of its shoe. foot, toes (T, 3, 3): world rotations of the foot and of its
-    toes; tip (3,): toes joint to the shoe's tip at rest; want (T,): how far the ball should rise above the floor.
-
-    The toes turn from where they are toward straight with the foot, never past it, as far as it takes for the tip
-    to stay down under the risen ball. Returns the rise granted (T,), then the turn: its axis (T, 3), its angle
-    (T,) and the angle at which the toes are straight (T,).
+    foot (T, 3, 3): world rotation of the foot; tip (3,): toes joint to the shoe's tip at rest; height (T,): the
+    ball above its standing height. A flat foot bends nothing; a heel that rises over a ball on the floor bends the
+    toes flat; a ball that rises as well rolls the shoe onto its tip, straight at the last.
     """
-    q = foot @ np.swapaxes(toes, 1, 2)
-    axis = np.stack([q[:, 2, 1] - q[:, 1, 2], q[:, 0, 2] - q[:, 2, 0], q[:, 1, 0] - q[:, 0, 1]], axis=1)
-    sine = np.linalg.norm(axis, axis=1)
-    straight = np.arctan2(sine, np.trace(q, axis1=1, axis2=2) - 1.0)
-    axis = axis / np.maximum(sine, 1e-12)[:, None]
-    w = toes @ tip
-    steps = np.linspace(0.0, 1.0, ROLL) * straight[:, None]
-    across, along = axis[:, 0] * w[:, 1] - axis[:, 1] * w[:, 0], axis[:, 2] * np.sum(axis * w, axis=1)
-    rise = tip[2] - (w[:, 2:] * np.cos(steps) + across[:, None] * np.sin(steps) + along[:, None] * (1.0 - np.cos(steps)))
-    rise = np.maximum.accumulate(rise, axis=1)
-    granted = np.clip(want, 0.0, np.maximum(rise[:, -1], 0.0))
-    rows, k = np.arange(len(want)), np.argmax(rise >= granted[:, None], axis=1)
-    lo, hi = rise[rows, np.maximum(k - 1, 0)], rise[rows, k]
-    part = np.where(hi > lo, (granted - lo) / np.where(hi > lo, hi - lo, 1.0), 0.0)
-    angle = steps[rows, np.maximum(k - 1, 0)] + part * (steps[rows, k] - steps[rows, np.maximum(k - 1, 0)])
-    return granted, axis, angle, straight
+    down = foot[:, 2, :]  # the tip's height under its joint is c + a cos(bend) + b sin(bend)
+    c, a, b = down[:, 0] * tip[0], down[:, 1] * tip[1] + down[:, 2] * tip[2], down[:, 2] * tip[1] - down[:, 1] * tip[2]
+    on_floor = tip[2] - height - c
+    bend = np.arctan2(b, a) - np.arccos(np.clip(on_floor / np.maximum(np.hypot(a, b), 1e-9), -1.0, 1.0))
+    return np.where(a >= on_floor, 0.0, np.maximum(bend, 0.0)), np.maximum(tip[2] - c - a, 0.0)
 
 
 def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_parents: np.ndarray, src_floor: float,
@@ -223,11 +204,11 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
         # shorter than the source's cannot raise its ankle as far over the ball, so it rolls onto the tip of its
         # shoe as well, and where the leg still cannot keep the foot down, the foot has left the floor
         j = source[f"{name}Toes"]
-        lift = np.clip(ball[:, 2] - floor_z, 0.0, scale * np.maximum(pos[:, j, 2] - rest[j, 2], 0.0))
+        room = scale * np.maximum(pos[:, j, 2] - rest[j, 2], 0.0)
         if live.toe_tip is not None:
-            roll, axis, angle, straight = toe_roll(rot[f"{name}Foot"], rot[f"{name}Toes"], live.toe_tip[side].astype(float),
-                                                   ball[:, 2] - floor_z)
-            lift = np.maximum(lift, roll)
+            tip = live.toe_tip[side].astype(float)
+            room = np.maximum(room, toe_bend(rot[f"{name}Foot"], tip, np.zeros(n))[1])
+        lift = np.clip(ball[:, 2] - floor_z, 0.0, room)
         target = ankle + pin(ball, planted[:, side], floor_z, lift)
         short = [hips[t, 2] - max_hips_height(hips[t, 2], hip[t], target[t], upper + lower, MAX_REACH) for t in range(n)]
         for a, b in runs(planted[:, side]):
@@ -238,8 +219,12 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
                 planted[(a if last - a < 3 else last + 1):b + 1, side] = False
         target = ankle + pin(ball, planted[:, side], floor_z, lift)
         if live.toe_tip is not None:
-            lean, weight = held(planted[:, side])
-            rot[f"{name}Toes"] = about(axis, np.minimum(weight * angle[lean], straight)) @ rot[f"{name}Toes"]
+            bend = toe_bend(rot[f"{name}Foot"], tip, target[:, 2] + (ball - ankle)[:, 2] - floor_z)[0]
+            bent = np.tile(np.eye(3), (n, 1, 1))
+            bent[:, 1, 1] = bent[:, 2, 2] = np.cos(bend)
+            bent[:, 2, 1] = np.sin(bend)
+            bent[:, 1, 2] = -bent[:, 2, 1]
+            rot[f"{name}Toes"] = rot[f"{name}Foot"] @ bent
         lifts[:, side] = np.where(planted[:, side], lift, 0.0)
         legs.append((name, up, lo, foot, target))
 

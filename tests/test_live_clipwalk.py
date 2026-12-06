@@ -418,3 +418,17 @@ def test_retarget_keeps_her_hips_up_while_the_source_stands_flat(her_rig):
     under = rig.rest_world[rig.index("hips"), 2] + transl[:, 1] - clip.root[:, 2]  # her hips below the source's, on her
     flat = pitch == 0.0
     assert flat.sum() > 15 and under[flat].max() < 0.0005, under[flat].max()
+
+
+def test_retarget_gives_her_toes_nothing_of_a_twisted_source_toe(her_rig):
+    """A source's toe joints may be turned any way (a generated motion's were, 42 degrees about the foot's length). Her
+    toes bend only about her foot's own side-to-side axis, as the floor asks, and never spin."""
+    rig, rot, transl, rest, parents, pitch = push_off(her_rig)
+    c, s = np.cos(np.radians(42.0)), np.sin(np.radians(42.0))
+    rot[:, 10] = rot[:, 10] @ np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])  # about the foot's length
+    clip = retarget(rot, transl, rest, parents, 0.0, rig)
+    toes = matrices(clip.quats[:, clip.bones.index("leftToes")])  # her toes against her foot
+    assert np.abs(toes[:, 0, 0] - 1.0).max() < 1e-6
+    turn = np.swapaxes(toes[:-1], 1, 2) @ toes[1:]
+    step = np.degrees(np.arccos(np.clip((np.trace(turn, axis1=1, axis2=2) - 1.0) / 2.0, -1.0, 1.0)))
+    assert step.max() < 8.0  # between frames at 30 fps
