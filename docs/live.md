@@ -50,6 +50,21 @@ listens there (`starforge_live/world.py`):
 
 The page's clicks and the recorder's scripts still work; they are for testing.
 
+## Recorded motion
+
+Motion capture in BVH files is a source for the same retargeter as everything else (`starforge_live/bvh.py`):
+
+```python
+motion = bvh.read("take.bvh")
+clip = retarget(*bvh.source(motion, bvh.BANDAI_NAMCO), rig, motion.fps)
+```
+
+Capture skeletons differ in which joints they have and in how each joint is turned at rest, so a `bvh.Profile`
+says, for one family of files, which joint stands for each of the retargeter's 22, how its joints are turned when
+the body stands in a T, its unit, and how high the ball joint of a standing foot is. `BANDAI_NAMCO` is the profile
+of the Bandai Namco Research Motion Dataset. The files themselves are private data (the `data` folder), never in
+this repository.
+
 ## OBS
 
 Add a Browser source with the URL `http://127.0.0.1:<port>/?cam=wide`, width 1920, height 1080,

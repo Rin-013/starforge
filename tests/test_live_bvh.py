@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Recorded motion read from BVH text and handed to the retargeter. The files here are written by the tests."""
+import numpy as np
+
+from starforge_live import bvh
+from starforge_live.retarget import retarget
+
+TINY = """HIERARCHY
+ROOT Base
+{
+	OFFSET 0.0 0.0 0.0
+	CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+	JOINT Arm
+	{
+		OFFSET 10.0 0.0 0.0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		JOINT Hand
+		{
+			OFFSET 5.0 0.0 0.0
+			CHANNELS 6 Xposition Yposition Zposition Yrotation Xrotation Zrotation
+			End Site
+			{
+				OFFSET 1.0 0.0 0.0
+			}
+		}
+	}
+	JOINT Leg
+	{
+		OFFSET 0.0 -4.0 0.0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		End Site
+		{
+			OFFSET 0.0 -1.0 0.0
+		}
+	}
+}
+MOTION
+Frames: 2
+Frame Time: 0.0333333
+0 0 0  0 0 0   0 0 0   5 0 0  0 0 0   0 0 0
+1 2 3  90 0 0  0 90 0  6 0 0  0 0 90  30 20 10
+"""
+
+
+def rx(a):
+    c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def ry(a):
+    c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
+def rz(a):
+    c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def test_read_gives_the_skeleton_and_each_frame(tmp_path):
+    path = tmp_path / "tiny.bvh"
+    path.write_text(TINY, encoding="ascii")
+    m = bvh.read(path)
+    assert m.names == ("Base", "Arm", "Hand", "Leg") and list(m.parents) == [-1, 0, 1, 0]  # end sites are no joints
+    assert np.allclose(m.offsets, [[0, 0, 0], [10, 0, 0], [5, 0, 0], [0, -4, 0]]) and abs(m.fps - 30.0) < 1e-3
+    assert m.rot.shape == (2, 4, 3, 3) and np.allclose(m.rot[0], np.eye(3))
+    # channels turn in the order they are listed: Z then X then Y means Rz @ Rx @ Ry
+    assert np.allclose(m.rot[1, 0], rz(90)) and np.allclose(m.rot[1, 1], rx(90))
+    assert np.allclose(m.rot[1, 2], rz(90)) and np.allclose(m.rot[1, 3], rz(30) @ rx(20) @ ry(10))
+    # a joint's place in its parent is its position channels where it has them, else its offset
+    assert np.allclose(m.pos[1], [[1, 2, 3], [10, 0, 0], [6, 0, 0], [0, -4, 0]])
+    world, at = m.world()
+    assert np.allclose(at[0], [[0, 0, 0], [10, 0, 0], [15, 0, 0], [0, -4, 0]])
+    assert np.allclose(at[1], [[1, 2, 3], [1, 12, 3], [1, 18, 3], [5, 2, 3]])  # the base turned a quarter about Z
+    assert np.allclose(world[1, 2], rz(90) @ rx(90) @ rz(90))
+
+
+# A body built the way capture skeletons are: at rest its joints are not turned like the world (the own X of the
+# spine's and the legs' joints is up, the own X of each arm's joints runs out along the arm).
+UP = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])  # a joint's own X is up, its own Z forward
+NAMES = ("pelvis", "l_hip", "r_hip", "spine", "l_knee", "r_knee", "chest", "l_ankle", "r_ankle", "l_toe", "r_toe", "neck",
+         "l_collar", "r_collar", "head", "l_shoulder", "r_shoulder", "l_elbow", "r_elbow", "l_wrist", "r_wrist")
+PARENT = (-1, 0, 0, 0, 1, 2, 3, 4, 5, 7, 8, 6, 6, 6, 11, 12, 13, 15, 16, 17, 18)
+T_POSE = np.array([[0, 90, 0], [9, 86, 0], [-9, 86, 0], [0, 100, 0], [9, 46, 0], [-9, 46, 0], [0, 120, 0], [9, 8, 0], [-9, 8, 0],
+                   [9, 2, 12], [-9, 2, 12], [0, 142, 0], [3, 138, 0], [-3, 138, 0], [0, 152, 0], [17, 138, 0], [-17, 138, 0],
+                   [44, 138, 0], [-44, 138, 0], [68, 138, 0], [-68, 138, 0]], float)  # cm; Y up, facing +Z, left is +X
+TURNED = {n: UP for n in NAMES} | {n: np.eye(3) for n in ("l_shoulder", "l_elbow", "l_wrist")} | {
+    n: np.diag([-1.0, -1.0, 1.0]) for n in ("r_shoulder", "r_elbow", "r_wrist")}  # the arms: own X runs out along the arm
+PROFILE = bvh.Profile(
+    joints=("pelvis", "l_hip", "r_hip", "spine", "l_knee", "r_knee", "chest", "l_ankle", "r_ankle", "chest", "l_toe", "r_toe",
+            "neck", "l_collar", "r_collar", "head", "l_shoulder", "r_shoulder", "l_elbow", "r_elbow", "l_wrist", "r_wrist"),
+    turned=TURNED, unit=0.01, ball_height=0.02)
+
+
+def body_file(path, frames):
+    """Writes the body as BVH; frames: (T, 21, 3, 3) world rotations from the T
+    pose and (T, 3) pelvis positions in cm."""
+    turned, hips = frames
+    built = np.stack([TURNED[n] for n in NAMES])
+    world = turned @ built  # what each joint's own axes are in the world
+    rows, lines = [], ["HIERARCHY"]
+
+    def emit(j, depth):
+        pad = "\t" * depth
+        off = T_POSE[j] if PARENT[j] < 0 else built[PARENT[j]].T @ (T_POSE[j] - T_POSE[PARENT[j]])
+        lines.extend([f"{pad}{'ROOT' if PARENT[j] < 0 else 'JOINT'} {NAMES[j]}", pad + "{",
+                      f"{pad}\tOFFSET {off[0]:.6f} {off[1]:.6f} {off[2]:.6f}",
+                      f"{pad}\tCHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation"])
+        kids = [k for k in range(len(NAMES)) if PARENT[k] == j]
+        for k in kids:
+            emit(k, depth + 1)
+        if not kids:
+            lines.extend([pad + "\tEnd Site", pad + "\t{", pad + "\t\tOFFSET 0.0 0.0 0.0", pad + "\t}"])
+        lines.append(pad + "}")
+
+    emit(0, 0)
+    order = []
+
+    def visit(j):
+        order.append(j)
+        for k in range(len(NAMES)):
+            if PARENT[k] == j:
+                visit(k)
+
+    visit(0)
+    for t in range(len(hips)):
+        row = []
+        for j in order:
+            local = world[t, j] if PARENT[j] < 0 else world[t, PARENT[j]].T @ world[t, j]
+            x = np.arcsin(np.clip(local[2, 1], -1, 1))  # local = Rz @ Rx @ Ry
+            z, y = np.arctan2(-local[0, 1], local[1, 1]), np.arctan2(-local[2, 0], local[2, 2])
+            at = hips[t] if PARENT[j] < 0 else built[PARENT[j]].T @ (T_POSE[j] - T_POSE[PARENT[j]])
+            row += [*at, *np.degrees([z, x, y])]
+        rows.append(" ".join(f"{v:.6f}" for v in row))
+    lines.extend(["MOTION", f"Frames: {len(hips)}", "Frame Time: 0.0333333", *rows])
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
+def test_source_stands_the_body_in_a_t_and_turns_it_from_there(tmp_path):
+    """The file's joints are turned every which way at rest; the source handed to the retargeter is the same motion
+    measured from the body standing in a T: unturned where the performer stands in a T, and a bend that is a bend."""
+    n = 3
+    turned = np.tile(np.eye(3), (n, len(NAMES), 1, 1))
+    hips = np.tile(T_POSE[0], (n, 1))
+    turned[1, :] = ry(60)  # frame 1: the whole body turns to its left
+    hips[1] += [30.0, 0.0, 0.0]
+    for j in (4, 7, 9):  # frame 2: the left knee bent back by 40 degrees (shank, foot and toes follow)
+        turned[2, j] = rx(40)
+    body_file(tmp_path / "body.bvh", (turned, hips))
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "body.bvh"), PROFILE)
+    assert rotmat.shape == (n, 22, 3, 3) and rest.shape == (22, 3) and list(parents[:4]) == [-1, 0, 0, 0]
+    assert np.allclose(rest[[0, 1, 4, 7, 10]], T_POSE[[0, 1, 4, 7, 9]] * 0.01 + [0, floor, 0], atol=1e-6)  # metres
+    assert abs(rest[10, 1] - floor - 0.02) < 1e-9 and np.allclose(rest[9], rest[6])  # no third spine joint: a copy
+    assert np.allclose(rotmat[0], np.eye(3), atol=1e-6) and np.allclose(transl[0], 0, atol=1e-6)
+    assert np.allclose(rotmat[1, 0], ry(60), atol=1e-6) and np.allclose(rotmat[1, 1:], np.eye(3), atol=1e-6)
+    assert np.allclose(transl[1], [0.3, 0, 0], atol=1e-6)
+    assert np.allclose(rotmat[2, 4], rx(40), atol=1e-6) and np.allclose(rotmat[2, [0, 1, 7, 10, 5]], np.eye(3), atol=1e-6)
+
+
+def test_a_recorded_walk_reaches_her_rig(tmp_path, her_rig):
+    """End to end on the retargeter: a file in which the body sways and steps in place comes out as a clip on the
+    live rig, feet under her, upright, nothing turned over."""
+    n = 60
+    turned = np.tile(np.eye(3), (n, len(NAMES), 1, 1))
+    swing = 25 * np.sin(np.linspace(0, 4 * np.pi, n))
+    for t in range(n):
+        turned[t, [1, 4, 7, 9]] = rx(-swing[t])  # left leg forward as the right goes back
+        turned[t, [2, 5, 8, 10]] = rx(swing[t])
+    hips = np.tile(T_POSE[0], (n, 1)) + np.stack([np.zeros(n), -3 * np.abs(np.sin(np.linspace(0, 4 * np.pi, n))), np.linspace(0, 80, n)], 1)
+    body_file(tmp_path / "walk.bvh", (turned, hips))
+    m = bvh.read(tmp_path / "walk.bvh")
+    clip = retarget(*bvh.source(m, PROFILE), her_rig, m.fps)
+    assert len(clip.root) == n and np.all(np.isfinite(clip.quats))
+    assert clip.root[-1, 1] - clip.root[0, 1] > 0.5  # she went forward (engine +Y)
+    rest_z = float(her_rig.rest_world[her_rig.index("hips"), 2])
+    assert np.all(np.abs(clip.root[:, 2] - rest_z) < 0.12)  # hips near their standing height: upright, feet below
+
+
+def test_the_bandai_namco_profile_stands_a_body_built_its_way_in_a_t(tmp_path):
+    """A skeleton laid out as that library's files are (every bone along its joint's own X, the right side's along
+    -X, made-up lengths), all rotations zero: the T handed to the retargeter is a body, upright and even-sided."""
+    offset = {"Hips": (0, 90, 0), "Spine": (15, 0, 0), "Chest": (9, 0, 0), "Neck": (16, 0, 0), "Head": (7, 0, 0),
+              "Shoulder_L": (13, 0, 5), "UpperArm_L": (5, 0, 0), "LowerArm_L": (24, 0, 0), "Hand_L": (22, 0, 0),
+              "Shoulder_R": (13, 0, -5), "UpperArm_R": (-5, 0, 0), "LowerArm_R": (-24, 0, 0), "Hand_R": (-22, 0, 0),
+              "UpperLeg_L": (-2, -6.5, 0), "LowerLeg_L": (39, 0, 0), "Foot_L": (41, 0, 0), "Toes_L": (12, 0, 0),
+              "UpperLeg_R": (-2, 6.5, 0), "LowerLeg_R": (-39, 0, 0), "Foot_R": (-41, 0, 0), "Toes_R": (-12, 0, 0)}
+    kids = {"Hips": ("Spine", "UpperLeg_L", "UpperLeg_R"), "Spine": ("Chest",), "Chest": ("Neck", "Shoulder_L", "Shoulder_R"),
+            "Neck": ("Head",), "Shoulder_L": ("UpperArm_L",), "UpperArm_L": ("LowerArm_L",), "LowerArm_L": ("Hand_L",),
+            "Shoulder_R": ("UpperArm_R",), "UpperArm_R": ("LowerArm_R",), "LowerArm_R": ("Hand_R",),
+            "UpperLeg_L": ("LowerLeg_L",), "LowerLeg_L": ("Foot_L",), "Foot_L": ("Toes_L",),
+            "UpperLeg_R": ("LowerLeg_R",), "LowerLeg_R": ("Foot_R",), "Foot_R": ("Toes_R",)}
+    channels = "CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation"
+    lines, frame = ["HIERARCHY", "ROOT joint_Root", "{", "OFFSET 0 0 0", channels], [0, 0, 0, 0, 0, 0]
+
+    def emit(name):
+        lines.extend([f"JOINT {name}", "{", "OFFSET {} {} {}".format(*offset[name]), channels])
+        frame.extend([*offset[name], 0, 0, 0])
+        for k in kids.get(name, ()):
+            emit(k)
+        if name not in kids:
+            lines.extend(["End Site", "{", "OFFSET 0 0 0", "}"])
+        lines.append("}")
+
+    emit("Hips")
+    lines.extend(["}", "MOTION", "Frames: 1", "Frame Time: 0.0333333", " ".join(str(v) for v in frame)])
+    (tmp_path / "zero.bvh").write_text("\n".join(lines) + "\n", encoding="ascii")
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "zero.bvh"), bvh.BANDAI_NAMCO)
+    left, up, front = rest[:, 0], rest[:, 1], rest[:, 2]
+    assert up[15] > up[12] > up[6] > up[3] > up[0] > up[4] > up[7] > up[10] and np.allclose(left[[0, 3, 6, 12, 15]], 0)  # a spine
+    assert left[20] > left[18] > left[16] > left[13] > 0 > left[14] > left[17] > left[19] > left[21]  # arms out to the sides
+    assert np.allclose(up[[16, 18, 20, 17, 19, 21]], up[13], atol=1e-6)
+    assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-6)  # even-sided
+    assert left[1] > 0 and np.allclose(left[[4, 7]], left[1]) and np.allclose(front[[1, 4, 7]], 0, atol=1e-6)  # legs straight down
+    assert front[10] > 0.08 and abs(up[10] - 0.043) < 1e-9 and floor == 0.0  # feet forward, standing on the floor
