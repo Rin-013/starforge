@@ -86,7 +86,8 @@ listens there (`starforge_live/world.py`):
   itself;
 - her body is told as plain values, never as a sentence: `{"command": "starforge/state", "data": {"pos", "facing",
   "moving", "at", "goal", "goal_id", "lost", "channels", "look"}}`, when something in it changed, at most ten times
-  a second;
+  a second. For a mind that reads more slowly than that only her newest state waits (an older one still waiting to
+  be sent is dropped for it); while a mind is joined, results, events and context lines are never dropped;
 - the silent `context` lines stay (she has arrived, she could not get there), so a mind that speaks only the plain
   Neuro API still follows along;
 - a body that ends up outside the room is put back where it began (`{"type": "reset"}` to the source), every open

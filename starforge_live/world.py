@@ -234,6 +234,20 @@ class World:
                 "goal": self.goal, "goal_id": self.goal_id, "lost": self.lost, "body": self.body}
 
 
+class Outbox(asyncio.Queue):
+    """What the room has to tell a joined mind, oldest first. Of her state only the newest waits: an older one still
+    waiting is dropped for it, so a mind that reads slowly is told her state less often and never from a backlog.
+    Nothing else is dropped or moved: every result, event and context line waits as it came."""
+
+    def _put(self, message: dict) -> None:
+        if message.get("command") == "starforge/state":
+            for waiting in self._queue:
+                if waiting.get("command") == "starforge/state":
+                    self._queue.remove(waiting)
+                    break
+        super()._put(message)
+
+
 async def connect(world: World, url: str, command: Callable[[dict], None], outbox: asyncio.Queue,
                   once: bool = False) -> None:
     """Joins the world to the mind listening at url and keeps it joined (once: a single connection). The mind's

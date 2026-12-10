@@ -24,7 +24,7 @@ from aiohttp import WSMsgType, web
 from starforge_live import contract
 from starforge_live.contract import MotionSource
 from starforge_live.layers import Layered
-from starforge_live.world import World, connect
+from starforge_live.world import Outbox, World, connect
 
 SOURCE_FACTORY = "starforge_live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
 FPS = 60.0
@@ -149,7 +149,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     app[WORLD] = mind and (World(json.loads(room.read_text(encoding="utf-8")), mind["name"], f"{mind['name']}'s room",
-                                 table() if table else [], isinstance(app[SOURCE], Layered)), asyncio.Queue())
+                                 table() if table else [], isinstance(app[SOURCE], Layered)), Outbox())
 
     async def ticking(app: web.Application):
         tasks = [asyncio.create_task(_ticker(app))]

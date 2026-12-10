@@ -15,7 +15,7 @@ from test_live_world import ROOM, action, stand
 from starforge_live import server
 from starforge_live.contract import LiveFrame
 from starforge_live.layers import Act, Layered
-from starforge_live.world import World, connect
+from starforge_live.world import Outbox, World, connect
 
 DT = 1.0 / 60.0
 TABLE = [{"name": "wave", "description": "She waves with her left hand.", "channels": ["arm_left"]},
@@ -245,6 +245,33 @@ def test_her_state_is_plain_values_sent_on_joining_and_when_it_changes_at_most_t
     assert walking[0]["goal"] == "desk" and walking[0]["goal_id"] == "g1"
     for data in [state["data"], *walking]:
         assert all(" " not in s for s in strings(data)), data
+
+
+def test_a_mind_that_reads_slowly_finds_her_newest_state_and_every_event_never_a_backlog(tmp_path):
+    """What waits for the mind holds one state, the newest; nothing else is ever dropped or put out of order."""
+    w, outbox = kernel(), Outbox()
+    w.receive(go("bed", "g1"))
+    w.receive(action("wave", id="w1"))
+    told = []
+    for k in range(600):  # ten seconds of walking and nobody reads
+        body_events = [{"id": "w1", "name": "wave", "status": "started"}] if k == 100 else \
+            [{"id": "w1", "name": "wave", "status": "done"}] if k == 400 else []
+        told += w.observe(np.array([0.003 * k, 0.4, 0.9]), DT, events=body_events)[0]
+    for message in told:
+        outbox.put_nowait(message)
+    assert len(states(told)) > 90
+    waiting = [outbox.get_nowait() for _ in range(outbox.qsize())]
+    assert [m["command"] for m in waiting] == ["starforge/event", "starforge/event", "starforge/state"]
+    assert events(waiting) == [("w1", "wave", "started"), ("w1", "wave", "done")]
+    assert states(waiting) == states(told)[-1:]
+    outbox.put_nowait({"command": "context"})  # anything that is not her state waits as it came
+    outbox.put_nowait({"command": "context"})
+    assert outbox.qsize() == 2
+    avatar, room = tmp_path / "a.vrm", tmp_path / "room.json"
+    avatar.write_bytes(b"glTF-fake")
+    room.write_text(json.dumps(ROOM), encoding="utf-8")
+    app = server.make_app(avatar, Glider, room=room, tick=False, mind={"url": "ws://127.0.0.1:9/", "name": "Mira"})
+    assert isinstance(app[server.WORLD][1], Outbox)  # the stage's own outbox is one
 
 
 def test_reset_and_a_new_mind_close_or_forget_every_open_action():
