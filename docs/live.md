@@ -71,8 +71,9 @@ her weight shifts: her pelvis drifts by millimetres and every 5 to 12 s moves 3 
 hip dropping a little and her shoulders tilting a little the other way. Her feet stay where the take planted them.
 All of it is seeded.
 
-Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
-it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
+Both feet must step in a turn clip. A foot that stands through a change of clip, or lands as it comes, is kept
+exactly as it stood (its rotation held as a turn of the new clip's own, so it does not turn on the floor as it rolls
+onto its toe) until it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
 
 ## A mind chooses
@@ -162,15 +163,24 @@ argument; it writes a new folder):
 python tools/build_turns.py <avatar.vrm> <data folder> <new data folder> accad=<folder> lafan1=<folder> interact=<file> ...
 ```
 
-It finds every turn between two stands in the takes' raw joints, puts each on her rig, measures it over the frames
-the walker plays, refuses the ones that act (trunk bowed, head off her hips or lagging her turn), hop or leave her
-standing splayed or twisted, borrows calm arms from the walk set where only the arms act, and keeps the cleanest
-three of every 30 degrees (the least turning of a standing foot, the least turning on both feet), each with its
-mirror image. `set_turns.json` in the new folder lists every turn found, its numbers and why it was refused.
+It finds every turn between two stands in the takes' raw joints, puts each on her rig and measures it over the frames
+the walker plays. It refuses the ones that act: each part that can act (her head's pitch, tilt and turn away from the
+way she turns, a gaze held down for a stride, her trunk's bend, her hands away from her or above her waist, a foot
+kicked up, a first turn the other way) is measured against the performer's own standing pose in the same take and may
+do no more than the walk set's own takes do against theirs (the most that two of them show; `set_turns.json` keeps
+these limits). It also refuses turns that hop or leave her standing splayed or twisted, borrows calm arms from the
+walk set where only the arms act, and keeps the cleanest three of every 30 degrees (the least turning of a standing
+foot, the least turning on both feet, the least time for every degree), each with its mirror image.
+`set_turns.json` in the new folder lists every turn found, its numbers and why it was refused.
 
-The walker plays the turn clip whose own turn is nearest, preferring one whose first step is the foot her weight is
-off (`ClipController._free`). A recorded foot that pivots on the floor while it stands is played standing in one
-direction and turns in the air (`Reel.bake`).
+The walker plays the turn clip whose own turn is nearest, within 25 % of it (`STRETCH`), preferring one whose first
+step is the foot her weight is off (`ClipController._free`); a turn no one clip fits is made of two whose turns
+together fit, the second following at the first one's last foot plant; every turn played is logged, and one no clip
+fits is logged as a warning. A recorded foot that pivots on the floor while it stands is played standing in one
+direction and turns in the air (`Reel.bake`), over its whole flight as the recorded foot turns there and never faster
+than the clip's feet ever turn in the air: what a short flight cannot make is made on the foot's next one, and where
+its flights in all are too short, at the least speed that makes it, so no foot stands on turned off her. The recorded
+foot's own swing out and back within a flight is kept on top.
 
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved

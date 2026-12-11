@@ -7,20 +7,26 @@
 KIND names a family of BVH files (accad, lafan1 or interact, as starforge_live.bvh reads them) and PATH a BVH file or
 a folder of them. DATA_OUT (a new folder) gets a copy of DATA_IN's matched/, clips/, acts/ and look.json without the
 turn clips of its matched/, and in their place the recorded turns kept here, each with its mirror image (which turns
-her the other way), and set_turns.json: where every one came from and its numbers.
+her the other way), and set_turns.json: where every one came from, its numbers and the limits it was held to.
 
 A turn on the spot is found in the raw joints: between two stands (both balls of the feet on the floor and the hips
 still for 0.3 s or more), her hips come round TURN or more one way while her middle stays within REACH of where it
 stood, and no stand between them lasts STAND or more. Each is then put on her rig with its stands about it and kept
-only if, in every frame the walker plays of it, it is calm (her trunk within TRUNK of upright and her head within
-HEAD of her hips: a stranger's scene must not ride along) and it is a turn she can stand out of: both feet lift, never both at once (a hop); she
-ends with each foot within SPLAY of her hips and the two together within TWIST, as she began; her head does not lag
-her turn by more than LAG on average; she does not sink. Where her arms are not calm (ARMS, as
-tools/build_starts.py tests them), they are taken from the walk set's own takes, as on the starts there.
+only if, in every frame the walker plays of it, it is calm and it is a turn she can stand out of.
+
+Calm: a stranger's scene must not ride along. Every part that can act (CALM: the head's pitch, tilt and turn off her
+hips, a gaze held down, the trunk's bend, the hands away from her and above her waist, a foot kicked up, and a first
+motion away from the turn) is measured against the performer's own standing pose in the same take, and may do no more
+than the walk set's own takes do against theirs (limits: the most that at least two of them show). Where only her
+arms act, they are taken from the walk set's own takes, as on the starts (tools/build_starts.py), and tested again.
+
+A turn she can stand out of: both feet lift, never both at once (a hop); she ends with each foot within SPLAY of her
+hips and the two together within TWIST, as she began; her head does not lag her turn by more than LAG on average; she
+does not sink or drift.
 
 Of what is kept, the cleanest are chosen, at most KEEP in each BIN of turn: the least turning of a standing foot on
-the floor for every degree she turns (each foot should lift before it changes direction) and the least share of
-her turn made while both feet stand.
+the floor for every degree she turns (each foot should lift before it changes direction), the least share of her turn
+made while both feet stand, and the least time for every degree (against the others kept: a turn, not a shuffle).
 """
 
 from __future__ import annotations
@@ -47,14 +53,12 @@ from starforge_live.rig import Rig, load_rig  # noqa: E402
 PROFILES = {"accad": bvh.ACCAD, "lafan1": bvh.LAFAN1, "interact": bvh.INTERACT}
 TURN, REACH, STAND, STILL = math.radians(25.0), 0.45, 0.6, 0.15  # rad, m, s, m/s
 LEAD = 0.8  # s of each stand kept about the turn
-TRUNK, HEAD = 25.0, 40.0  # degrees
-ARM_DOWN, ELBOW, HAND_OUT, HAND_UP = 50.0, 45.0, 0.40, 0.08  # degrees, degrees, m, m: the calm arm of a plain walk
+CALM = {"head_down": "head down", "head_up": "head up", "head_tilt": "head tilted", "head_turn": "head turned",
+        "gaze_down": "gazes down", "lean": "trunk bowed", "side": "trunk leans aside", "hand_out": "arms out",
+        "hand_up": "hands up", "lift": "kicks", "counter": "hesitates"}  # measure: why a turn past its limit is refused
+ARMS = ("hand_out", "hand_up")
 SPLAY, TWIST, SINK, DRIFT, LAG = 30.0, 15.0, 0.10, 0.35, 5.0  # degrees, degrees, m, m, degrees
 BIN, KEEP = 30.0, 3  # degrees, turns
-
-
-def _angle(u: np.ndarray, v: np.ndarray) -> np.ndarray:
-    return np.degrees(np.arccos(np.clip(np.sum(u * v, axis=1) / np.linalg.norm(u, axis=1) / np.linalg.norm(v, axis=1), -1.0, 1.0)))
 
 
 def _heading(v: np.ndarray) -> np.ndarray:
@@ -65,6 +69,10 @@ def _heading(v: np.ndarray) -> np.ndarray:
 def _smooth(x: np.ndarray, width: int) -> np.ndarray:
     k = np.hanning(2 * width + 3)[1:-1]
     return np.convolve(np.pad(x, width, mode="edge"), k / k.sum(), mode="valid")
+
+
+def _wrap(a: np.ndarray) -> np.ndarray:
+    return (a + 180.0) % 360.0 - 180.0
 
 
 def found(motion: bvh.Motion, profile: bvh.Profile) -> list[tuple[int, int, int, int]]:
@@ -102,27 +110,56 @@ def found(motion: bvh.Motion, profile: bvh.Profile) -> list[tuple[int, int, int,
     return sorted(out)
 
 
-def measured(clip: Clip, rig: Rig) -> dict:
-    """A cut turn's numbers on her rig, over the frames the walker plays of it (clipwalk.Track: from just before its
-    first step to just after its last)."""
-    track = Track.of(clip, rig)
-    play = slice(track.first, track.last + 1)
+def poses(clip: Clip, rig: Rig) -> dict[str, np.ndarray]:
+    """Frame by frame, what each part that can act is doing on her rig: her head's pitch and tilt (degrees, up and to
+    her left positive) and its turn off her hips; her trunk's bend forward and to her right (the neck over the hips, in
+    her hips' heading); each hand's distance from the hip joint below it across the floor and its height over it (m);
+    each ankle's height (m); her hips' heading (degrees, unwrapped)."""
     ix = clip.bones.index
-    pos = joint_positions(clip, rig)[play]
-    m = matrices(clip.quats[play])
+    pos = joint_positions(clip, rig)
+    m = matrices(clip.quats.astype(float))
     world = [None] * len(clip.bones)
     for i, p in enumerate(rig.subset(clip.bones).parents):
         world[i] = m[:, i] if p < 0 else world[p] @ m[:, i]
-    hips = _heading(world[0][:, :, 1])
-    head = _heading(world[ix("head")][:, :, 1])
+    hips, head = _heading(world[0][:, :, 1]), world[ix("head")]
+    c, s = np.cos(hips), np.sin(hips)
+    trunk = pos[:, ix("neck")] - pos[:, ix("hips")]
+    across, along = c * trunk[:, 0] + s * trunk[:, 1], c * trunk[:, 1] - s * trunk[:, 0]
+    hands = np.stack([pos[:, ix(side + "Hand")] - pos[:, ix(side + "UpperLeg")] for side in ("left", "right")], axis=1)
+    return {"pitch": np.degrees(np.arcsin(np.clip(head[:, 2, 1], -1.0, 1.0))),
+            "roll": np.degrees(np.arcsin(np.clip(head[:, 2, 0], -1.0, 1.0))),
+            "look": _wrap(np.degrees(_heading(head[:, :, 1]) - hips)),
+            "lean": np.degrees(np.arctan2(along, trunk[:, 2])), "side": np.degrees(np.arctan2(across, trunk[:, 2])),
+            "hand_out": np.linalg.norm(hands[..., :2], axis=2), "hand_up": hands[..., 2],
+            "ankle": pos[:, [ix("leftFoot"), ix("rightFoot")], 2], "hips": np.degrees(hips)}
+
+
+def standing(clip: Clip, rig: Rig) -> dict[str, np.ndarray] | None:
+    """The performer's standing pose in a take: each of poses() over the frames in which both her feet stand and her
+    hips are still, the middle value. None if she never stands so."""
+    still = np.linalg.norm(np.gradient(clip.root[:, :2].astype(float), axis=0), axis=1) * clip.fps < STILL
+    stands = clip.planted.all(axis=1) & still
+    if not stands.any():
+        return None
+    return {k: np.median(v[stands], axis=0) for k, v in poses(clip, rig).items() if k != "hips"}
+
+
+def measured(clip: Clip, rig: Rig, ref: dict | None = None, stride: float = 1.0) -> dict:
+    """A cut turn's numbers on her rig, over the frames the walker plays of it (clipwalk.Track: from just before its
+    first step to just after its last). The CALM measures are taken against `ref`, the performer's standing pose in
+    the take the turn was cut from (standing(); by default the turn's own stands): a gaze held down is how far her
+    head is lowered on average over `stride` seconds (a nod as she steps is not); her head turned is how far it turns
+    off her hips away from the way she turns (it may lead her into the turn); she hesitates as far as she first turns
+    the other way."""
+    track = Track.of(clip, rig)
+    play = slice(track.first, track.last + 1)
+    ref = ref or standing(clip, rig)
+    p = {k: v[play] for k, v in poses(clip, rig).items()}
+    ix = clip.bones.index
+    pos = joint_positions(clip, rig)[play]
     feet = [_heading(pos[:, ix(s + "Toes")] - pos[:, ix(s + "Foot")]) for s in ("left", "right")]
+    hips = np.radians(p["hips"])
     planted, n = clip.planted[play], len(pos)
-    up = np.tile([0.0, 0.0, 1.0], (n, 1))
-    arms = np.ones(n, dtype=bool)
-    for s in ("left", "right"):
-        shoulder, elbow, hand, hip = (pos[:, ix(s + b)] for b in ("UpperArm", "LowerArm", "Hand", "UpperLeg"))
-        arms &= (_angle(shoulder - elbow, up) <= ARM_DOWN) & (_angle(elbow - shoulder, hand - elbow) <= ELBOW)
-        arms &= (np.linalg.norm((hand - hip)[:, :2], axis=1) <= HAND_OUT) & (hand[:, 2] - hip[:, 2] <= HAND_UP)
     turn = float(track.yaw[track.last] - track.yaw[track.first])
     turning = np.flatnonzero(np.abs(np.gradient(hips)) * clip.fps > math.radians(30.0))
     swivel = pre = turned = 0.0
@@ -133,24 +170,45 @@ def measured(clip: Clip, rig: Rig) -> dict:
         swivel += sum(abs(feet[s][k] - feet[s][k - 1]) for s in (0, 1) if planted[k, s] and planted[k - 1, s])
     off = [np.angle(np.exp(1j * (f - hips))) for f in feet]
     rest = float(rig.subset(clip.bones).rest_world[0, 2])
+    down, way = ref["pitch"] - p["pitch"], math.copysign(1.0, turn)
+    ahead = way * (p["hips"] - p["hips"][0])  # how far round she has come, by frame
+    head = np.angle(np.exp(1j * np.radians(p["look"])))
+    held = min(max(int(round(stride * clip.fps)), 1), n)
     return {"turn": round(math.degrees(turn), 1), "steps": sum(len(runs(~planted[:, s])) for s in (0, 1)),
             "both_lift": bool((~planted).any(axis=0).all()), "airborne": int((~planted).all(axis=1).sum()), "first": track.first_up(),
-            "seconds": round(len(turning) / clip.fps, 2), "swivel_per_degree": round(swivel / max(turned, 1e-6), 3),
-            "both_standing_share": round(pre / max(turned, 1e-6), 3),
+            "seconds": round(len(turning) / clip.fps, 2), "played_seconds": round(n / clip.fps, 2),
+            "swivel_per_degree": round(swivel / max(turned, 1e-6), 3), "both_standing_share": round(pre / max(turned, 1e-6), 3),
             "stance": [[round(float(np.degrees(o[k]))) for o in off] for k in (0, n - 1)],
             "twist": [round(float(np.degrees(np.angle(np.exp(1j * off[0][k]) + np.exp(1j * off[1][k])))), 1) for k in (0, n - 1)],
-            "trunk": float(_angle(pos[:, ix("neck")] - pos[:, ix("hips")], up).max()),
-            "head": float(np.degrees(np.abs(np.angle(np.exp(1j * (head - hips))))).max()),
-            "head_leads": round(float(np.degrees(np.angle(np.exp(1j * (head - hips)))[turning].mean()) * math.copysign(1.0, turn)), 1)
-            if len(turning) else 0.0,
-            "arms_calm": bool(arms.all()), "sink": float(rest - clip.root[play, 2].min()),
-            "drift": float(np.linalg.norm(clip.root[track.last, :2] - clip.root[track.first, :2]))}
+            "head_leads": round(float(np.degrees(head[turning].mean()) * math.copysign(1.0, turn)), 1) if len(turning) else 0.0,
+            "sink": float(rest - clip.root[play, 2].min()),
+            "drift": float(np.linalg.norm(clip.root[track.last, :2] - clip.root[track.first, :2])),
+            "head_down": float(down.max()), "head_up": float(-down.min()),
+            "head_tilt": float(np.abs(p["roll"] - ref["roll"]).max()),
+            "head_turn": float(max(0.0, (-way * _wrap(p["look"] - ref["look"])).max())),
+            "gaze_down": float(np.convolve(down, np.ones(held) / held, mode="valid").max()),
+            "lean": float(np.abs(p["lean"] - ref["lean"]).max()), "side": float(np.abs(p["side"] - ref["side"]).max()),
+            "hand_out": float((p["hand_out"] - ref["hand_out"]).max()), "hand_up": float((p["hand_up"] - ref["hand_up"]).max()),
+            "lift": float((p["ankle"] - ref["ankle"]).max()),
+            "counter": float(max(0.0, -ahead[:int(np.argmax(ahead)) + 1].min()))}
 
 
-def refused(v: dict) -> list[str]:
-    """Why a cut turn is not kept (nothing: it is)."""
-    return [why for why, bad in (
-        ("trunk", v["trunk"] > TRUNK), ("head", v["head"] > HEAD), ("one foot", not v["both_lift"]), ("hops", v["airborne"] > 0),
+def limits(walks: list[Clip], rig: Rig) -> dict[str, float]:
+    """How far each CALM measure goes in the walk set's own takes, each against its own standing pose: the most that
+    at least two of them show (one odd take does not set it; with a single take, its own). A take in which she never
+    stands is left out. "stride": how long a stride of hers takes (s; the middle of the takes' walk cycles), over
+    which a gaze held down is measured."""
+    takes = [(w, ref) for w in walks if (ref := standing(w, rig)) is not None]
+    tracks = [Track.of(w, rig) for w, _ in takes]
+    stride = float(np.median([np.diff(t.cycle())[0] / t.clip.fps for t in tracks if len(t.landings()) > 1]))
+    values = [measured(w, rig, ref, stride) for w, ref in takes]
+    return {k: sorted(v[k] for v in values)[-min(2, len(values))] for k in CALM} | {"stride": stride}
+
+
+def refused(v: dict, limit: dict) -> list[str]:
+    """Why a cut turn is not kept (nothing: it is), its CALM measures held to `limit` (limits())."""
+    return [CALM[k] for k in CALM if v[k] > limit[k]] + [why for why, bad in (
+        ("one foot", not v["both_lift"]), ("hops", v["airborne"] > 0),
         ("splayed", max(abs(a) for s in v["stance"] for a in s) > SPLAY), ("twisted", max(map(abs, v["twist"])) > TWIST),
         ("sinks", v["sink"] > SINK), ("drifts", v["drift"] > DRIFT), ("head lags", v["head_leads"] < -LAG),
         ("too small", abs(v["turn"]) < math.degrees(TURN))) if bad]
@@ -177,7 +235,11 @@ def main(avatar: Path, data_in: Path, data_out: Path, sources: list[str]) -> Non
                             ignore=shutil.ignore_patterns("turn_*") if part == "matched" else None)
     if (data_in / "look.json").exists():
         shutil.copyfile(data_in / "look.json", data_out / "look.json")
-    donors = [Clip.load(p) for p in sorted((data_in / "matched").glob("*.npz")) if not p.name.startswith(("idle", "turn_"))]
+    takes = {p.stem: Clip.load(p) for p in sorted((data_in / "matched").glob("*.npz")) if not p.name.startswith(("idle", "turn_"))}
+    donors = list(takes.values())
+    # the walk set's own takes (not their mirror images, nor the starts other sets lent it) say what calm is
+    limit = limits([c for n, c in takes.items() if not n.endswith("_mirrored") and not n.startswith("start_")], rig)
+    print("limits: " + ", ".join(f"{k} {v:.3g}" for k, v in limit.items()))
     kept, listing = [], {}
     for source in sources:
         kind, _, where = source.partition("=")
@@ -187,21 +249,27 @@ def main(avatar: Path, data_in: Path, data_out: Path, sources: list[str]) -> Non
             motion = bvh.read(path)
             if abs(motion.fps - 30.0) > 0.01:
                 continue
-            for a0, a1, b0, b1 in found(motion, profile):
+            turns = found(motion, profile)
+            if not turns:
+                continue
+            ref = standing(despiked(retarget(*bvh.source(motion, profile), rig, motion.fps)), rig)
+            for a0, a1, b0, b1 in turns:
                 clip = cut(motion, profile, a0, a1, b0, b1, rig)
-                numbers = measured(clip, rig)
-                borrowed = not numbers["arms_calm"]
+                numbers = measured(clip, rig, ref, limit["stride"])
+                borrowed = any(numbers[k] > limit[k] for k in ARMS)
                 if borrowed:
                     clip = calm_arms(clip, donors, rig)
-                    numbers = measured(clip, rig)
-                why = refused(numbers) + ([] if numbers["arms_calm"] else ["arms"])
+                    numbers = measured(clip, rig, ref, limit["stride"])
+                why = refused(numbers, limit)
                 row = {"file": path.name, "seconds_in_take": round(a1 / motion.fps, 2), "frames": [a0, a1, b0, b1],
                        "arms_borrowed": borrowed, "refused": why} | numbers
                 listing[f"{path.stem}@{a1}"] = row
                 if not why:
                     kept.append((row, clip))
+    pace = float(np.median([r["played_seconds"] / abs(r["turn"]) for r, _ in kept])) if kept else 1.0
     chosen = {}
-    for row, clip in sorted(kept, key=lambda k: k[0]["swivel_per_degree"] + k[0]["both_standing_share"]):
+    for row, clip in sorted(kept, key=lambda k: k[0]["swivel_per_degree"] + k[0]["both_standing_share"]
+                            + k[0]["played_seconds"] / abs(k[0]["turn"]) / pace):
         b = int(abs(row["turn"]) // BIN)
         if chosen.get(b, 0) >= KEEP:
             continue
@@ -212,9 +280,9 @@ def main(avatar: Path, data_in: Path, data_out: Path, sources: list[str]) -> Non
         mirrored(clip).save(data_out / "matched" / f"turn_{own[1]}_{name}.npz")
         row["kept_as"] = [f"turn_{own[0]}_{name}", f"turn_{own[1]}_{name}"]
         print(f"turn_{own[0]}_{name} (and its mirror): {row['file']} at {row['seconds_in_take']} s, {row['turn']:+.0f} degrees, "
-              f"{row['steps']} steps, {row['seconds']} s turning, swivel {row['swivel_per_degree']:.2f} per degree, "
+              f"{row['steps']} steps, {row['played_seconds']} s played, swivel {row['swivel_per_degree']:.2f} per degree, "
               f"{100 * row['both_standing_share']:.0f} % of it on both feet{', arms borrowed' if row['arms_borrowed'] else ''}")
-    (data_out / "set_turns.json").write_text(json.dumps(listing, indent=1), encoding="utf-8")
+    (data_out / "set_turns.json").write_text(json.dumps({"limits": limit, "turns": listing}, indent=1), encoding="utf-8")
     print(f"{len(listing)} turns found, {len(kept)} calm and clean, {sum(chosen.values())} kept")
 
 

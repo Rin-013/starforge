@@ -757,3 +757,134 @@ def test_a_standing_foot_keeps_one_direction_and_turns_only_in_the_air(her_rig, 
     toes = matrices(reel.feet[:, 0]) @ ctl.legs[0][6]
     heading = np.degrees(np.unwrap(np.arctan2(-toes[:, 0], toes[:, 1])))
     assert reel.planted[:, 0].all() and np.ptp(heading) < 1.0, np.ptp(heading)
+
+
+def _foot_turned(clip, foot_name, angles):
+    """`clip` with one foot turned about the vertical by `angles` (T,) radians in the room, its leg kept."""
+    from starforge_live.footik import quats_from_matrices
+    m = matrices(clip.quats.astype(float))
+    side = foot_name[:-len("Foot")]
+    parent = m[:, 0] @ m[:, clip.bones.index(side + "UpperLeg")] @ m[:, clip.bones.index(side + "LowerLeg")]
+    turn = np.stack([np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]) for a in angles])
+    quats = clip.quats.copy()
+    quats[:, clip.bones.index(foot_name)] = quats_from_matrices(np.swapaxes(parent, 1, 2) @ turn @ parent @ m[:, clip.bones.index(foot_name)])
+    return dataclasses.replace(clip, quats=quats)
+
+
+def test_a_foot_turns_in_the_air_no_faster_than_the_recorded_foot_ever_does(her_rig, clips):
+    """A foot that pivoted on the floor while it stood is played standing in one direction, so that turning has to be
+    made in the air. It is spread over the whole flight as the recorded foot turns there, never faster than the
+    recorded feet turn in the air anywhere in the clip; a flight too short for its change lands short of it, and the
+    rest is made on the next flight (no snap)."""
+    idle, ctl = clips["idle_1"], ClipController(her_rig, OPEN, clips)
+    n = len(idle.root)
+    planted = np.ones((n, 2), dtype=bool)
+    planted[30:33, 0] = False  # a short flight (3 frames) ...
+    planted[50:70, 0] = False  # ... and a long one (20 frames)
+    planted[80:90, 1] = False  # the other foot's one flight
+    deg = np.zeros(n)
+    deg[:30] = np.linspace(0.0, 45.0, 30)  # standing, the foot pivots 45 degrees on its ball
+    deg[30:] = 45.0
+    deg[50:70] = 45.0 + 3.0 * np.arange(1, 21)  # in the long flight it turns 3 degrees a frame by itself
+    deg[70:] = 105.0
+    other = np.zeros(n)
+    other[80:90] = 4.0 * np.arange(1, 11)  # the other foot turns 4 degrees a frame in its flight: the fastest
+    other[90:] = 40.0
+    clip = _foot_turned(_foot_turned(dataclasses.replace(idle, planted=planted), "leftFoot", np.radians(deg)),
+                        "rightFoot", np.radians(other))
+    reel = ctl._standing(Track.of(clip, her_rig))
+    across = matrices(reel.feet[:, 0])[:, :, 0]
+    played = np.degrees(np.unwrap(np.arctan2(across[:, 1], across[:, 0])))
+    rate = np.abs(np.diff(played))
+    assert rate.max() <= 4.0 + 0.05, rate.max()  # never faster than the recorded feet turn in the air
+    assert len(reel.stances[0]) == 3
+    for a, b in reel.stances[0]:
+        assert np.ptp(played[a:b + 1]) < 1e-3, (a, b, np.ptp(played[a:b + 1]))  # one direction in each stance
+    first, second, last = (played[(a + b) // 2] for a, b in reel.stances[0])
+    m = matrices(clip.quats.astype(float))
+    recorded_across = (m[:, 0] @ m[:, clip.bones.index("leftUpperLeg")] @ m[:, clip.bones.index("leftLowerLeg")]
+                       @ m[:, clip.bones.index("leftFoot")])[:, :, 0]
+    heading = np.degrees(np.unwrap(np.arctan2(recorded_across[:, 1], recorded_across[:, 0])))
+    own = [heading[(a + b) // 2] for a, b in reel.stances[0]]
+    assert 0.0 < second - first < own[1] - own[0] - 3.0, (first, second, own)  # landed short of its stance's own ...
+    # ... and finished on the next flight (within the degree or two a standing take is turned back to end as it began)
+    assert abs((last - first) - (own[2] - own[0])) < 2.0, (first, last, own)
+
+
+def test_a_foot_with_no_flight_left_for_its_turn_still_ends_where_it_stands_at_the_least_speed(her_rig, clips):
+    """Where the foot's flights together are too short for its change at the recorded speed (its last stance follows
+    and no step after it), the change is still made, spread over those flights at the least speed that makes it: she
+    does not stand on with a foot turned off her (it stood up to 43 degrees off her hips after a turn)."""
+    idle, ctl = clips["idle_1"], ClipController(her_rig, OPEN, clips)
+    n = len(idle.root)
+    planted = np.ones((n, 2), dtype=bool)
+    planted[30:34, 0] = False  # one flight of 4 frames (5 frame steps from its lift to its landing)
+    planted[80:90, 1] = False
+    deg = np.zeros(n)
+    deg[:30] = np.linspace(0.0, 45.0, 30)  # standing, the foot pivots 45 degrees on its ball; none of it in the air
+    deg[30:] = 45.0
+    other = np.zeros(n)
+    other[80:90] = 2.0 * np.arange(1, 11)  # the other foot's flight turns 2 degrees a frame: the clip's fastest
+    other[90:] = 20.0
+    clip = _foot_turned(_foot_turned(dataclasses.replace(idle, planted=planted), "leftFoot", np.radians(deg)),
+                        "rightFoot", np.radians(other))
+    reel = ctl._standing(Track.of(clip, her_rig))
+    across = matrices(reel.feet[:, 0])[:, :, 0]
+    played = np.degrees(np.unwrap(np.arctan2(across[:, 1], across[:, 0])))
+    (a0, b0), (a1, b1) = reel.stances[0]
+    change = played[(a1 + b1) // 2] - played[(a0 + b0) // 2]
+    assert abs(change - (deg[(a1 + b1) // 2] - deg[(a0 + b0) // 2])) < 2.0, change  # the whole change is made
+    # spread over the flight: at most the 1.5 times its mean that an eased swing peaks at
+    assert np.abs(np.diff(played)).max() <= 1.5 * abs(change) / (a1 - b0) + 0.05, np.abs(np.diff(played)).max()
+
+
+def test_a_turn_wider_than_any_clip_is_two_real_turns_chained_and_each_is_logged(her_rig, clips, caplog):
+    """No turn clip is played stretched past STRETCH of its own turn while two clips together make the turn: the first
+    turns her its share and the second follows at its foot plant. Every turn played is logged (what was asked, what
+    was played, its own turn); a turn no clip of the set fits is logged as a warning."""
+    import logging
+
+    from starforge_live.clipwalk import STRETCH
+
+    def room(deg):
+        return OPEN | {"spots": {"here": {"pos": [0.0, 0.0], "facing_deg": deg}}}
+
+    small = recorded(her_rig, [(0.5, {"type": "go", "spot": "here"})], 6.0, room(40))
+    more = clips | {"turn_left_small": small, "turn_right_small": mirrored(small)}
+    caplog.set_level(logging.INFO, logger="starforge_live.clipwalk")
+    ctl, played = ClipController(her_rig, room(130), more), []
+    standing = ctl._standing
+    ctl._standing = lambda track, *a, **k: (played.append((track, a)), standing(track, *a, **k))[1]
+    ctl.command({"type": "go", "spot": "here"})
+    for _ in range(int(12 * FPS)):
+        ctl.step(1.0 / FPS)
+    turns = [(next(n for n, t in ctl.tracks.items() if t is track), a[0]) for track, a in played if a]
+    assert sorted(n for n, _ in turns) == ["turn_left", "turn_left_small"], turns
+    for name, part in turns:
+        own = abs(ctl.tracks[name].yaw[ctl.tracks[name].last] - ctl.tracks[name].yaw[ctl.tracks[name].first])
+        assert 1.0 / STRETCH <= abs(part) / own <= STRETCH, (name, math.degrees(part), math.degrees(own))
+    assert abs((math.degrees(ctl.yaw) - 130.0 + 180.0) % 360.0 - 180.0) < 3.0, math.degrees(ctl.yaw)
+    said = [r for r in caplog.records if r.name == "starforge_live.clipwalk" and "turn" in r.getMessage()]
+    assert len(said) >= 2 and all(r.levelno == logging.INFO for r in said), [r.getMessage() for r in said]
+    caplog.clear()
+    only = {k: v for k, v in clips.items()}  # one quarter turn each way: a 20 degree turn has no clip that fits
+    ctl = ClipController(her_rig, room(20), only)
+    ctl.command({"type": "go", "spot": "here"})
+    for _ in range(int(2 * FPS)):
+        ctl.step(1.0 / FPS)
+    assert any(r.levelno == logging.WARNING and "turn_left" in r.getMessage() for r in caplog.records), caplog.text
+
+
+def test_a_standing_foot_never_turns_or_slides_on_the_floor_even_at_a_change_of_reel(take):
+    """A foot the new reel already stands on as it takes over (it landed at the change) keeps what the reel before
+    left it, as a foot that stood through the change does, and sheds that in its next flight: it does not settle
+    round on the floor (it turned up to a degree a frame for a third of a second at set-offs)."""
+    m = matrices(take.quat)
+    for s, side in enumerate(("left", "right")):
+        across = (m[:, 0] @ m[:, take.ix[side + "UpperLeg"]] @ m[:, take.ix[side + "LowerLeg"]] @ m[:, take.ix[side + "Foot"]])[:, :, 0]
+        heading = np.degrees(np.unwrap(np.arctan2(across[:, 1], across[:, 0])))  # level however far she rolls onto her toe
+        both = take.standing[1:, s] & take.standing[:-1, s]
+        turning = np.abs(np.diff(heading))[both]
+        after = take.since[:-1] > 0.0  # (on a change of reel's first frame her leg may still be catching up its reach)
+        move = np.linalg.norm(np.diff(take.pos[:, take.ix[side + "Toes"]], axis=0), axis=1)[both & after]
+        assert turning.max() < 0.05 and move.max() < 0.0005, (side, turning.max(), move.max())

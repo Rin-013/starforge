@@ -14,6 +14,7 @@ Commands are the coded controller's: walk_to, go (a named spot, ending on its fa
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,7 @@ from starforge_live.locomotion import LocomotionController, Planner, load_room
 from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs, toe_bend
 from starforge_live.rig import Rig, load_rig
 
+log = logging.getLogger(__name__)
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
 SHED = 0.25  # s: a foot in the air at a change of reel needs this long to shed what the last reel left it
 AIRBORNE = 0.06  # m: a ball this far over its standing height (past 5 mm) is in the air, and its leg may fall short
@@ -37,7 +39,8 @@ SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has lef
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
 SETTLED = math.radians(15.0)  # ... and where she has come to stand, one this close: her hips settle some degrees off her way
-FOOT = math.log(1.25)  # a turn clip whose first step is the foot her weight is on counts as one turning 25 % off the turn asked
+STRETCH = 1.25  # a turn clip is played turning her at most this much further, or less far, than its own turn
+FOOT = math.log(STRETCH)  # one whose first step is the foot her weight is on counts as one turning that much off the turn asked
 MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 APPROACH = (0.5, 0.8, 1.1)  # how far before a spot she may come onto the line of its facing (m), the nearest first
 DETOUR = 1.0  # ... and how much longer than the plain way such a way may be (m)
@@ -75,6 +78,15 @@ def _smooth(x: np.ndarray, width: int) -> np.ndarray:
     k = np.hanning(2 * width + 3)[1:-1]
     pad = np.concatenate([np.repeat(x[:1], width, 0), x, np.repeat(x[-1:], width, 0)])
     return np.stack([np.convolve(pad[:, i], k / k.sum(), mode="valid") for i in range(x.shape[1])], axis=1)
+
+
+def _part(q: np.ndarray, share: float) -> np.ndarray:
+    """The rotation q (xyzw) made `share` of the way from none."""
+    q = q if q[3] >= 0.0 else -q
+    half = math.acos(min(float(q[3]), 1.0))
+    if half < 1e-9:
+        return np.array([0.0, 0.0, 0.0, 1.0])
+    return np.concatenate([q[:3] / math.sin(half) * math.sin(share * half), [math.cos(share * half)]])
 
 
 def _same_side(q: np.ndarray, ref: np.ndarray) -> np.ndarray:
@@ -262,22 +274,22 @@ class Reel:
         self.body[:, 0] = quat_mul(_yaw_quat(turn), self.body[:, 0])
         m = matrices(self.body)
         self.balls, feet, drop = np.empty((n, 2, 3)), np.empty((n, 2, 3, 3)), np.zeros(n)
-        for s, (up, lo, foot, off_up, _, _, off_toes) in enumerate(legs):
+        for s, (up, lo, foot, *_) in enumerate(legs):
             self.balls[:, s], foot_turn = to_room(self.ball[:, s], self.tau[:, s])
             twist = np.zeros((n, 3, 3))
             twist[:, 0, 0] = twist[:, 1, 1] = np.cos(foot_turn - turn)
             twist[:, 1, 0] = np.sin(foot_turn - turn)
             twist[:, 0, 1], twist[:, 2, 2] = -twist[:, 1, 0], 1.0
             feet[:, s] = twist @ m[:, 0] @ m[:, up] @ m[:, lo] @ m[:, foot]
-            # a recorded foot may pivot on the floor while it stands (its ball held, its heel swung round): it stands
-            # in one direction, the one it has halfway through the stance (where it is placed), and turns in the air
-            across = feet[:, s][:, :, 0]  # the foot's own across axis: level however far the foot rolls onto its toe
-            heading = np.unwrap(np.arctan2(across[:, 1], across[:, 0]))
-            back = np.zeros(n)  # how far each frame's foot is turned back to its stance's one direction
-            for a, b in self.stances[s]:
-                back[a:b + 1] = heading[(a + b) // 2] - heading[a:b + 1]
-            feet[:, s] = matrices(_about(2, self._eased(back, self.stances[s]))) @ feet[:, s]
-            leg =self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
+        # a recorded foot may pivot on the floor while it stands (its ball held, its heel swung round): it stands in
+        # one direction and turns in the air (_planned), never faster than the recorded feet turn there
+        across = feet[:, :, :, 0]  # the foot's own across axis: level however far the foot rolls onto its toe
+        heading = np.unwrap(np.arctan2(across[..., 1], across[..., 0]), axis=0)
+        air = ~(self.planted[1:] & self.planted[:-1])  # frame steps in which a foot leaves, swings or lands
+        spin = float(np.abs(np.diff(heading, axis=0))[air].max()) if air.any() else 0.0
+        for s, (_, _, _, off_up, _, _, off_toes) in enumerate(legs):
+            feet[:, s] = matrices(_about(2, self._planned(heading[:, s], self.stances[s], spin) - heading[:, s])) @ feet[:, s]
+            leg = self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
             room = np.sqrt(np.maximum((MAX_REACH * leg_length) ** 2 - leg[:, 0] ** 2 - leg[:, 1] ** 2, 0.0))
             drop = np.maximum(drop, leg[:, 2] - room)
         if drop.max() > 0.0:
@@ -324,19 +336,50 @@ class Reel:
         return tau
 
     @staticmethod
-    def _eased(x: np.ndarray, stances: list[tuple[int, int]]) -> np.ndarray:
-        """`x` as it is inside the stances; between two, easing from the value the one before ends with to the value
-        the next begins with; before the first and after the last, held."""
+    def _planned(heading: np.ndarray, stances: list[tuple[int, int]], spin: float) -> np.ndarray:
+        """A foot's heading (radians, by frame) as played: in each stance the one direction the recorded foot has
+        halfway through it; between two, turning from the one to the next as the recorded foot turns in that flight
+        (its share of its own turning there, frame by frame: the performer's timing), and never faster than `spin` a
+        frame, or than the least speed that makes its whole change where its flights together are too short for it at
+        `spin` (it must not stand on turned off her). A change its flight is too short for is landed short of and
+        finished on the foot's next flight (or, where none follows, begun on an earlier one). Any swing of the recorded
+        foot out and back within a flight rides on top, as recorded. Before the first stance and after the last, as
+        recorded."""
         if not stances:
-            return x
-        out = x.copy()
-        out[:stances[0][0]] = x[stances[0][0]]
-        for (_, b), nxt in zip(stances, stances[1:] + [None]):
-            if nxt is None:
-                out[b + 1:] = x[b]
-            else:
-                gap = nxt[0] - b
-                out[b + 1:nxt[0]] = [x[b] + (x[nxt[0]] - x[b]) * smoothstep(k / gap) for k in range(1, gap)]
+            return heading
+        out = heading.copy()
+        want = np.array([heading[(a + b) // 2] for a, b in stances])
+        shares = []
+        for (_, b), (a, _) in zip(stances, stances[1:]):
+            arc = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(heading[b:a + 1])))])
+            shares.append(arc / arc[-1] if arc[-1] > 1e-9 else np.linspace(0.0, 1.0, a - b + 1))
+        steps = np.array([1.0 / np.diff(share).max() for share in shares])  # how far each flight turns at 1 a frame
+        turns = np.diff(want)
+
+        def plan(speed: float) -> tuple[np.ndarray, float]:  # each flight's turn at that speed, and what is left over
+            room, made, carry = speed * steps, np.zeros(len(steps)), 0.0
+            for k, turn in enumerate(turns):
+                made[k] = np.clip(turn + carry, -room[k], room[k])
+                carry += turn - made[k]
+            for k in reversed(range(len(steps))):
+                more = np.clip(carry, -room[k] - made[k], room[k] - made[k])
+                made[k], carry = made[k] + more, carry - more
+            return made, carry
+
+        made, carry = plan(spin)
+        if abs(carry) > 1e-6:  # the least speed that makes the whole change (at the fastest, each flight its own)
+            slow, fast = spin, float(np.max(np.abs(turns) / steps))
+            for _ in range(40):
+                slow, fast = ((slow + fast) / 2, fast) if abs(plan((slow + fast) / 2)[1]) > 1e-6 else (slow, (slow + fast) / 2)
+            made = plan(fast)[0]
+        held = want[0] + np.concatenate([[0.0], np.cumsum(made)])
+        out[:stances[0][0]] += held[0] - heading[stances[0][0]]
+        for k, (a, b) in enumerate(stances):
+            out[a:b + 1] = held[k]
+            if k < len(steps):  # the recorded foot's own swing out and back in the air (its turn less its net) is kept
+                c = stances[k + 1][0]
+                out[b:c + 1] = held[k] + made[k] * shares[k] + heading[b:c + 1] - heading[b] - (heading[c] - heading[b]) * shares[k]
+        out[stances[-1][1] + 1:] += held[-1] - heading[stances[-1][1]]
         return out
 
     def place(self, at: float):
@@ -593,19 +636,42 @@ class ClipController:
             if running:  # no good curve from this stride: stop, then turn to the goal
                 return self._stop()
             if abs(turn) > FACING_SLACK:
-                # of the clips that turn her that way, the one whose own turn is nearest and whose first step is the
-                # foot her weight is off; a turn wider than a clip can well be stretched to takes two
-                own = {n: abs(t.yaw[t.last] - t.yaw[t.first]) for n, t in self.tracks.items()
-                       if n.startswith("turn_left" if turn > 0 else "turn_right")}
-                part = turn if abs(turn) <= max(0.7 * math.pi, 1.3 * max(own.values())) else 0.5 * turn
-                free = self._free()
-                name = min(own, key=lambda n: abs(math.log(abs(part) / own[n])) + FOOT * (self.tracks[n].first_up() != free))
+                name, part = self._turn_clip(turn)
                 return self._play("turn", self._standing(self.tracks[name], part, walk or part != turn))
             self.goal = None
         if running:
             return self._stop()
         self.halt = False
         self._play("idle", self._alive(self._standing(self.tracks[self._next_idle()])))
+
+    def _turn_clip(self, turn: float) -> tuple[str, float]:
+        """The turn clip to play toward a turn on the spot, and how far it turns her. Of the clips that turn her that
+        way, one played within STRETCH of its own turn, the nearest, preferring one whose first step is the foot her
+        weight is off; where no one clip fits, the first of two whose turns together fit (it turns her its share, and
+        the other follows at its last foot plant), or else the widest as far as it may go, the rest after it. Each
+        turn is logged; one that no clip fits (it is played stretched further) as a warning."""
+        own = {n: abs(t.yaw[t.last] - t.yaw[t.first]) for n, t in self.tracks.items()
+               if n.startswith("turn_left" if turn > 0 else "turn_right")}
+        free = self._free()
+
+        def cost(n: str, part: float) -> float:
+            return abs(math.log(abs(part) / own[n])) + FOOT * (self.tracks[n].first_up() != free)
+
+        fit = [(cost(n, turn), n, turn) for n in own if abs(math.log(abs(turn) / own[n])) <= FOOT]
+        fit = fit or [(cost(a, turn * own[a] / (own[a] + own[b])) + cost(b, turn * own[b] / (own[a] + own[b])), a,
+                       turn * own[a] / (own[a] + own[b])) for a in own for b in own if abs(math.log(abs(turn) / (own[a] + own[b]))) <= FOOT]
+        widest = max(own, key=own.get)
+        if not fit and abs(turn) > own[widest]:
+            fit = [(0.0, widest, math.copysign(own[widest] * STRETCH, turn))]
+        if fit:
+            _, name, part = min(fit)
+            log.info("turn %+.0f deg: %s (its own %.0f) turns her %+.0f%s", math.degrees(turn), name,
+                     math.degrees(own[name]), math.degrees(part), "" if part == turn else ", the rest after it")
+            return name, part
+        name = min(own, key=lambda n: cost(n, turn))
+        log.warning("turn %+.0f deg: no turn clip fits; %s (its own %.0f) is stretched to it", math.degrees(turn), name,
+                    math.degrees(own[name]))
+        return name, turn
 
     def _free(self) -> int:
         """The foot she can step off with: the one her hips stand further from (her weight is on the other)."""
@@ -670,9 +736,12 @@ class ClipController:
             v0 = [((last[k] - prev[k]) - (ahead[k] - state[k])) / dt for k in range(4)]
             hold = [bool(self.stood[s] and reel.planted[0, s]) for s in (0, 1)]
             flight = [reel.flight(s, hold[s]) for s in (0, 1)]
-            # a foot in the air that lands sooner than SHED has no time to shed what was left behind: it lands with
-            # it, stands so, and sheds it in its next flight; only its height goes, over SHED, so it stands on the floor
-            soon = [not reel.planted[0, s] and flight[s] is not None and flight[s][1] < SHED * reel.fps for s in (0, 1)]
+            # a foot in the air that lands sooner than SHED, or that the new reel already stands on (it lands at the
+            # change) and lifts again, has no time to shed what was left behind: it lands with it, stands so, and sheds
+            # it in its next flight; only its height goes, over SHED, so it stands on the floor (one the reel never
+            # lifts again settles where it stands, so she does not stand on with it turned off her)
+            soon = [not hold[s] and (bool(reel.planted[0, s]) and len(reel.stances[s]) > 1
+                                     or flight[s] is not None and flight[s][1] < SHED * reel.fps) for s in (0, 1)]
             height = [0.0, 0.0]
             for s in (0, 1):
                 for k in (2, 3):
@@ -684,6 +753,10 @@ class ClipController:
                     height[s], x0[2][s][2] = float(x0[2][s][2]), 0.0
                     stances = reel.stances[s]
                     hold[s], flight[s] = True, (float(stances[0][1]), float(stances[1][0])) if len(stances) > 1 else None
+                if hold[s]:  # a held foot keeps its rotation as a turn of the new reel's own (which may roll it onto its
+                    # toe): a sum of the two would turn it on the floor as it rolls
+                    keep = x0[3][s] + state[3][s]
+                    x0[3][s] = quat_mul(keep / np.linalg.norm(keep), state[3][s] * [-1.0, -1.0, -1.0, 1.0])
             self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], flight, height], 0.0
         if self.fade is not None:
             x0, v0, hold, clock, flight, height = self.fade
@@ -698,7 +771,11 @@ class ClipController:
                 gone = 0.0 if flight[s] is None else smoothstep((at - flight[s][0]) / (flight[s][1] - flight[s][0]))
                 state[2][s] += (1.0 - gone) * left(2, clock[s], s)
                 state[2][s][2] += height[s] * (1.0 - smoothstep(self.fade_t / SHED))
-                state[3][s] += (1.0 - gone) * left(3, clock[s], s)
+                if hold[s]:
+                    share = (1.0 - gone) * (1.0 + OMEGA * clock[s]) * math.exp(-OMEGA * clock[s])
+                    state[3][s] = quat_mul(_part(x0[3][s], share), state[3][s])
+                else:
+                    state[3][s] += (1.0 - gone) * left(3, clock[s], s)
                 if not hold[s] or (flight[s] is not None and at > flight[s][0]):
                     clock[s] += dt
             state[1] /= np.linalg.norm(state[1], axis=-1, keepdims=True)
@@ -767,6 +844,8 @@ def walker() -> MotionSource:
         if all(any(n.startswith(kind) for n in held) for kind in ("turn_left", "turn_right", "idle")) and walks:
             source = controller(rig, room, held)
             break
+        if held:
+            log.warning("%s: %s holds no full set to walk with; trying the next", cfg["data"], controller.__name__)
     source = source or LocomotionController(rig, room)
     acts = Path(cfg["data"]) / "acts"
     return Layered(source, rig, room, load_acts(acts)) if (acts / "acts.json").exists() else source
