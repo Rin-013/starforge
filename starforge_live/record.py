@@ -92,13 +92,13 @@ def _free_port() -> int:
 class _Server(threading.Thread):
     """The stage server on its own event loop in a daemon thread."""
 
-    def __init__(self, avatar: Path, port: int) -> None:
+    def __init__(self, avatar: Path, port: int, look: Path | None = None) -> None:
         super().__init__(daemon=True)
-        self.avatar, self.port, self.ready = avatar, port, threading.Event()
+        self.avatar, self.port, self.look, self.ready = avatar, port, look, threading.Event()
 
     def run(self) -> None:
         self.loop = asyncio.new_event_loop()
-        self.runner = web.AppRunner(make_app(self.avatar, tick=False))
+        self.runner = web.AppRunner(make_app(self.avatar, tick=False, look=self.look))
         self.loop.run_until_complete(self.runner.setup())
         self.loop.run_until_complete(web.TCPSite(self.runner, "127.0.0.1", self.port).start())
         self.ready.set()
@@ -197,7 +197,7 @@ def record(seconds: float, out: Path, script: dict | None = None) -> None:
     encoder = shutil.which("ffmpeg")
     if encoder is None:
         raise RuntimeError("ffmpeg is not on PATH")
-    server = _Server(Path(cfg["avatar"]), _free_port())
+    server = _Server(Path(cfg["avatar"]), _free_port(), Path(cfg["data"]) / "look.json")
     server.start()
     server.ready.wait(30)
     debug_port = _free_port()
@@ -211,7 +211,9 @@ def record(seconds: float, out: Path, script: dict | None = None) -> None:
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ffmpeg = subprocess.Popen([
         encoder, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-threads", "4", str(out),
+        "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16",
+        "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1",
+        "-color_range", "tv", "-threads", "4", str(out),
     ], stdin=subprocess.PIPE)
     print(f"server :{server.port}, chrome pid {chrome.pid}, ffmpeg pid {ffmpeg.pid}", flush=True)
     try:

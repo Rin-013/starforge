@@ -13,6 +13,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { buildRoom, contactShadow, makeRng } from './room.js';
+import { applyLook } from './look.js';
 
 const params = new URLSearchParams(location.search);
 const LOCKSTEP = params.get('mode') === 'step';
@@ -31,7 +32,8 @@ const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 60);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 // threshold 1.4: only the HDR emissives of the room bloom, never her lit colours
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4);
+composer.addPass(bloom);
 const vignette = new ShaderPass(VignetteShader);  // a gentle darkening of the corners keeps the eye on her
 vignette.uniforms.offset.value = 0.75;  // corners darken by about a quarter
 vignette.uniforms.darkness.value = 1.0;  // toward black: below 1 the shader mixes toward grey and lifts the blacks
@@ -41,6 +43,7 @@ composer.addPass(new OutputPass());
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  bloom.setSize(innerWidth, innerHeight);  // the glow keeps its width on screen whatever the drawing scale
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -54,7 +57,7 @@ const CAMS = {
   close: { fov: 26, dist: 1.7, height: 1.4, lookY: 1.28 },
 };
 let cam = CAMS[params.get('cam')] || CAMS.wide;
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3();
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3(), footPos = new THREE.Vector3(), toesPos = new THREE.Vector3();
 let camSnap = true;
 
 function updateCamera(dt) {
@@ -95,10 +98,24 @@ vrm.scene.traverse((o) => {
     o.castShadow = true;
   }
 });
+const look = await (await fetch('/look.json')).json();
+applyLook(vrm, look);
+if (look.scale) {  // drawn this many times finer than the window and scaled down: smoother lines and hair
+  renderer.setPixelRatio(look.scale);
+  composer.setPixelRatio(look.scale);
+  resize();
+}
 scene.add(vrm.scene);
 const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
 const feetShadow = contactShadow();
 scene.add(feetShadow);
+// a small shadow under each foot that fades as the foot lifts: it shows which foot bears her weight
+const footShadows = ['left', 'right'].map((side) => {
+  const node = vrm.humanoid.getNormalizedBoneNode(`${side}Foot`), mesh = contactShadow(0.2, 0.2);
+  scene.add(mesh);
+  const toes = vrm.humanoid.getNormalizedBoneNode(`${side}Toes`) ?? node;  // the sole lies between ankle and toes
+  return { node, toes, mesh, rest: node.getWorldPosition(new THREE.Vector3()).y };
+});
 
 // Springs (hair, coat tails) are usually tuned for an avatar that stands: carried across the room they would
 // stream out behind her as in a gale. They get a centre that travels with her, so they feel TRAVEL_FELT of her
@@ -208,6 +225,12 @@ function updateFace(dt) {
 function simulate(dt) {
   carry();
   feetShadow.position.set(herPos.x, 0.016, herPos.z);  // just above the rug
+  for (const f of footShadows) {
+    f.toes.getWorldPosition(toesPos);
+    f.node.getWorldPosition(footPos);
+    f.mesh.position.set((footPos.x + toesPos.x) / 2, 0.017, (footPos.z + toesPos.z) / 2);
+    f.mesh.material.opacity = 0.55 * THREE.MathUtils.clamp(1 - (footPos.y - f.rest) / 0.12, 0, 1);
+  }
   updateCamera(dt);
   updateFace(dt);
   vrm.update(dt);
@@ -249,7 +272,7 @@ const info = gl.getExtension('WEBGL_debug_renderer_info');
 window.stage = {
   renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
   send,
-  // mean milliseconds per simulated and rendered 1920x1080 frame, GPU included (readPixels waits for it)
+  // mean milliseconds per simulated and rendered frame at the drawing scale, GPU included (readPixels waits for it)
   bench(n = 120) {
     const px = new Uint8Array(4);
     const t0 = performance.now();

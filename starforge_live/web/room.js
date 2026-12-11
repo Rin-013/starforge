@@ -131,8 +131,8 @@ const blobTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
 });
-export function contactShadow() {  // under her feet, moved by the page
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6),
+export function contactShadow(w = 0.75, d = 0.6) {  // under her feet, moved by the page
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
     new THREE.MeshBasicMaterial({ map: blobTex, color: '#05040f', transparent: true, opacity: 0.55, depthWrite: false }));
   m.rotation.x = -Math.PI / 2;
   m.renderOrder = 2;

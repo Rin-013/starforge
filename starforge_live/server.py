@@ -49,6 +49,13 @@ def _file(path: Path) -> Callable:
     return handler
 
 
+def _look(path: Path | None) -> Callable:
+    async def handler(_: web.Request) -> web.StreamResponse:
+        return web.FileResponse(path) if path and path.is_file() else web.json_response({})
+
+    return handler
+
+
 def _parse(text: str) -> dict | None:
     """A client's text message as a command dict, or None (logged) if it is not one."""
     try:
@@ -141,9 +148,10 @@ async def _step(request: web.Request) -> web.WebSocketResponse:
 
 
 def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, room: Path = HERE / "room.json",
-             tick: bool = True, mind: dict | None = None) -> web.Application:
+             tick: bool = True, mind: dict | None = None, look: Path | None = None) -> web.Application:
     """The stage application. tick=False leaves the /live clock off (tests). mind: {"url": the WebSocket of a mind
-    that speaks the Neuro API, "name": what she is called}; without it nobody chooses for her but the page."""
+    that speaks the Neuro API, "name": what she is called}; without it nobody chooses for her but the page.
+    look: the avatar's look settings (web/look.js reads them); without the file she is drawn as her model says."""
     factory = factory or load_factory()
     app = web.Application()
     app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
@@ -175,6 +183,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     app.router.add_get("/", _file(web_dir / "index.html"))
     app.router.add_get("/avatar.vrm", _file(avatar))
     app.router.add_get("/room.json", _file(room))
+    app.router.add_get("/look.json", _look(look))
     app.router.add_get("/live", _live)
     app.router.add_get("/step", _step)
     app.router.add_static("/", web_dir)
@@ -189,4 +198,5 @@ def load_config(path: Path = HERE.parent / "live.local.json") -> dict:
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     cfg = load_config()
-    web.run_app(make_app(Path(cfg["avatar"]), mind=cfg.get("mind")), host="127.0.0.1", port=int(cfg["port"]))
+    web.run_app(make_app(Path(cfg["avatar"]), mind=cfg.get("mind"), look=Path(cfg["data"]) / "look.json"),
+                host="127.0.0.1", port=int(cfg["port"]))
