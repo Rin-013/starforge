@@ -12,7 +12,7 @@ import pytest
 from starforge_core.schema import quat_mul
 from starforge_live.clipwalk import MIN_WALK, ClipController, Reel, Track, path_curve, spliced
 from starforge_live.locomotion import MARGIN, LocomotionController
-from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
+from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, pin, planted_frames, retarget
 from starforge_live.world import World
 
 FPS = 60.0
@@ -526,6 +526,45 @@ def push_off(her_rig):
         chain = rx(lean[t]) @ (rest[4] - rest[1]) + rx(lean[t] + knee) @ (rest[7] - rest[4]) + rx(pitch[t]) @ (rest[10] - rest[7])
         transl[t] = rest[10] - rest[1] - chain  # the root goes wherever keeps the standing ball on its floor point
     return rig, rot, transl, rest, parents, pitch
+
+
+def test_a_ball_that_jumps_up_as_its_run_ends_is_not_carried_below_the_floor():
+    """The pin's correction is measured at the run's last frame; a ball that stands 23 mm up there (a leg that could
+    not quite reach) and 10 mm up the frame after was carried 10 mm below the floor by it, and her toes dived."""
+    floor = 0.024
+    ball = np.zeros((20, 3))
+    ball[:, 2] = floor
+    ball[9:, 2] = floor + np.array([0.023, 0.010, 0.023, 0.045, 0.07, 0.09, 0.11, 0.13, 0.15, 0.17, 0.19])
+    planted = np.arange(20) < 10
+    z = ball[:, 2] + pin(ball, planted, floor)[:, 2]
+    assert z.min() > floor - 1e-9 and np.abs(z[:10] - floor).max() < 1e-9, z
+
+
+def test_her_toes_keep_the_tip_of_her_shoe_out_of_the_floor(her_rig, clips):
+    """A standing foot pitched toe-down 20 degrees (a foot kept as the last reel left it while the new one's toes lie
+    flat) bends its toes up so the tip of the shoe stays on the floor; it went 14 mm into it (to 9 mm under the floor)."""
+    rig = dataclasses.replace(her_rig, toe_tip=np.array([TIP, TIP]))
+    ctl = ClipController(rig, OPEN, clips)
+    for _ in range(30):
+        ctl.step(1.0 / FPS)
+    pose, down = ctl.reel.pose, np.array([math.sin(math.radians(-10.0)), 0.0, 0.0, math.cos(math.radians(-10.0))])
+
+    def pitched(at):
+        state = pose(at)
+        state[3][0] = quat_mul(down, state[3][0])
+        return state
+
+    ctl.reel.pose = pitched
+    for _ in range(30):
+        frame = ctl.step(1.0 / FPS)
+    body = Clip(ctl.bones, FPS, frame.root_position[None].astype(float), frame.rotations[None].astype(float), np.zeros((1, 2), bool))
+    pos = joint_positions(body, rig)[0]
+    world = np.eye(3)
+    for bone in ("hips", "leftUpperLeg", "leftLowerLeg", "leftFoot", "leftToes"):
+        world = world @ matrices(frame.rotations[ctl.bones.index(bone)].astype(float))
+    tip = pos[ctl.bones.index("leftToes")] + world @ TIP
+    rest = rig.rest_world[rig.index("leftToes"), 2] + TIP[2]
+    assert tip[2] > rest - 0.001, (tip[2], rest)
 
 
 def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):

@@ -25,12 +25,13 @@ from starforge_live.contract import LiveFrame, MotionSource
 from starforge_live.footik import MAX_REACH, max_hips_height, quats_from_matrices, rot_z, two_bone_ik
 from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import LocomotionController, Planner, load_room
-from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs
+from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs, toe_bend
 from starforge_live.rig import Rig, load_rig
 
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
 SHED = 0.25  # s: a foot in the air at a change of reel needs this long to shed what the last reel left it
 AIRBORNE = 0.06  # m: a ball this far over its standing height (past 5 mm) is in the air, and its leg may fall short
+RELAX = math.radians(360.0)  # 1/s: how fast bent toes may straighten (a recorded foot's own toes do so at up to this)
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
@@ -353,6 +354,7 @@ class ClipController:
                               live.offsets[foot].astype(float), live.offsets[toes].astype(float)))
         self.upper, self.lower = float(np.linalg.norm(self.legs[0][4])), float(np.linalg.norm(self.legs[0][5]))
         self.floor = float(live.rest_world[body.index("leftToes"), 2])
+        self.toes, self.tip = [body.index(side + "Toes") for side in ("left", "right")], rig.toe_tip
         self.home = self.pos.copy()
         self.time = 0.0
         self._begin()
@@ -369,6 +371,7 @@ class ClipController:
         self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
         self.sink, self.sink_v = 0.0, 0.0  # how far the hips are lowered for a leg out of reach (m), and how fast
         self.air = [0.0, 0.0]  # how long each foot has been off the floor (s)
+        self.bend = [0.0, 0.0]  # how far each foot's toes are bent up (radians)
         self._play("idle", self._standing(self.tracks[self._next_idle()]))
 
     # --- reels ------------------------------------------------------------------------------------------------
@@ -637,6 +640,11 @@ class ClipController:
             r_up = between(r_up @ (off_lo / self.upper), (knee - hip) / self.upper) @ r_up
             r_lo = between(r_lo @ (off_foot / self.lower), (ankle - knee) / self.lower) @ r_lo
             quats[[up, lo, foot]] = quats_from_matrices(np.stack([hips_rot.T @ r_up, r_up.T @ r_lo, r_lo.T @ feet[s]]))
+            if self.tip is not None:  # the toes bend as the floor asks of the foot as it is now, as the retarget bent them,
+                # and straighten no faster than RELAX as the foot leaves it
+                need = float(toe_bend(feet[s][None], self.tip[s].astype(float), np.array([state[2][s][2] - self.floor]))[0][0])
+                self.bend[s] = max(need, self.bend[s] - RELAX * dt)
+                quats[self.toes[s]] = [math.sin(0.5 * self.bend[s]), 0.0, 0.0, math.cos(0.5 * self.bend[s])]
         return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, self.finger_q]).astype(np.float32))
 
 

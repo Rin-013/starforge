@@ -121,13 +121,16 @@ def held(planted: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def pin(ball: np.ndarray, planted: np.ndarray, floor_z: float, lift: np.ndarray | None = None) -> np.ndarray:
     """(T, 3) offset that holds the ball on one floor point through each planted run, `lift` (T,) above the floor
-    where the foot has rolled onto its toe, and fades in and out around the run."""
+    where the foot has rolled onto its toe, and fades in and out around the run. A fading ball is never carried
+    lower than both its own height and the run's (a ball that jumps up as its run ends was carried below the floor)."""
     target = ball.astype(float)
     for a, b in runs(planted):
         target[a:b + 1, :2] = ball[a:b + 1, :2].mean(axis=0)
     target[:, 2] = floor_z if lift is None else floor_z + lift
     lean, weight = held(planted)
-    return weight[:, None] * (target[lean] - ball[lean])
+    out = weight[:, None] * (target[lean] - ball[lean])
+    out[:, 2] = np.maximum(out[:, 2], np.minimum(target[lean, 2] - ball[:, 2], 0.0))
+    return out
 
 
 def toe_bend(foot: np.ndarray, tip: np.ndarray, height: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
