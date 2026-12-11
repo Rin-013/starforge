@@ -12,7 +12,7 @@ import pytest
 from starforge_core.schema import quat_mul
 from starforge_live.clipwalk import MIN_WALK, ClipController, Reel, Track, path_curve, spliced
 from starforge_live.locomotion import MARGIN, LocomotionController
-from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, planted_frames, retarget
+from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, pin, planted_frames, retarget
 from starforge_live.world import World
 
 FPS = 60.0
@@ -215,6 +215,32 @@ def test_feet_on_the_floor_and_knees_never_lock(take, her_rig):
         assert (np.linalg.norm(ankle - hip, axis=1) / (take.ctl.upper + take.ctl.lower)).max() < 0.9995, side
 
 
+def test_a_foot_in_the_air_is_not_reached_for_with_a_straight_leg(her_rig, clips):
+    """A foot well off the floor whose ankle lies at 98.5 % of her leg's length is drawn in softly, so her knee does
+    not snap straight as a foot swings out to land (it was solved to its target, up to the 99.9 % clamp)."""
+    ctl = ClipController(her_rig, OPEN, clips)
+    for _ in range(30):
+        ctl.step(1.0 / FPS)
+    reel, leg = ctl.reel, ctl.upper + ctl.lower
+    reel.planted = reel.planted.copy()
+    reel.planted[:, 0] = False
+    pose, out = reel.pose, np.array([0.0, 0.55, -1.0]) / np.linalg.norm([0.0, 0.55, -1.0])
+
+    def reaching(at):  # her left foot forward and up, its ankle 98.5 % of her leg from her hip joint
+        state = pose(at)
+        ankle = state[0] + matrices(state[1][0]) @ ctl.legs[0][3] + 0.985 * leg * out
+        state[2][0] = ankle + matrices(state[3][0]) @ ctl.legs[0][6]
+        return state
+
+    reel.pose = reaching
+    for _ in range(30):
+        frame = ctl.step(1.0 / FPS)
+    body = Clip(ctl.bones, FPS, frame.root_position[None].astype(float), frame.rotations[None].astype(float), np.zeros((1, 2), bool))
+    pos = joint_positions(body, her_rig)[0]
+    reach = np.linalg.norm(pos[ctl.bones.index("leftFoot")] - pos[ctl.bones.index("leftUpperLeg")]) / leg
+    assert 0.95 < reach < 0.98, reach
+
+
 def test_stays_in_the_room_and_off_the_furniture(take):
     xy = take.root[:, :2]
     lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])
@@ -352,6 +378,25 @@ def test_reel_loops_the_walk_cycle_without_a_seam(her_rig, clips):
     assert np.linalg.norm(np.diff(reel.centre, axis=0), axis=1).max() < 0.05
 
 
+def test_a_swinging_foot_has_no_kink_at_every_clip_frame(her_rig, clips):
+    """Sampled at 60 Hz from 30 fps frames, a foot in the air goes on a smooth curve: its acceleration does not jump
+    at every clip frame (going straight from frame to frame, its jerk was 1080 to 1430 m/s^3 at the median, now about
+    220)."""
+    ctl = ClipController(her_rig, OPEN, clips)
+    reel = ctl._walking([ctl.pos.copy(), ctl.pos + np.array([0.0, 2.5])], False)
+    t = np.arange(0.0, len(reel.yaw) - 1.001, 0.5)
+    balls = np.array([reel.pose(x)[2] for x in t])
+    for s in (0, 1):
+        ok = ~(reel.planted[t.astype(int), s] | reel.planted[t.astype(int) + 1, s])
+        ok = ok[1:-1] & ok[:-2] & ok[2:]
+        accel = np.diff(balls[:, s], 2, axis=0) * 3600.0
+        jerk = np.linalg.norm(np.diff(accel, axis=0), axis=1)[ok[1:] & ok[:-1]] * 60.0
+        assert len(jerk) > 30 and np.median(jerk) < 500.0, (s, np.median(jerk))
+    stands = reel.planted[:-1, 0] & reel.planted[1:, 0]  # and a foot that stands stays put between frames
+    k = int(np.flatnonzero(stands)[len(np.flatnonzero(stands)) // 2])
+    assert np.abs(reel.pose(k + 0.5)[2][0] - reel.balls[k, 0]).max() < 1e-9
+
+
 def test_takes_are_spliced_into_one_clip(her_rig, clips):
     """A walk recorded as three takes somewhere else in the capture room (its start, its middle, its stop) comes out
     as the one walk it was; and a walk cut short at two landings has no jump where its ends meet."""
@@ -447,6 +492,59 @@ def test_retarget_keeps_her_heels(her_rig):
     assert her_rig.rest_world[her_rig.index("hips"), 2] - clip.root[:, 2].min() < 0.015  # legs straight but for REACH
 
 
+def test_retarget_swings_her_forearm_out_of_her_outline(her_rig):
+    """A source standing in its rest pose, her outline 2 cm under her left forearm: that arm swings out at the shoulder
+    by the least whole degree that keeps the forearm's skin out of it; the other arm is left as it was."""
+    elbow, wrist = (her_rig.rest_world[her_rig.index(b)].astype(float) for b in ("leftLowerArm", "leftHand"))
+    skin = np.linspace(elbow, wrist, 20) - [0.0, 0.0, 0.02]
+    rig = dataclasses.replace(her_rig, hip_skin=skin, arm_radius=0.03)
+    rest = np.zeros((22, 3))
+    for b in JOINT:
+        if b in rig.names:
+            rest[JOINT[b]] = rig.rest_world[rig.index(b)] @ TO_ENGINE
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    n = 10
+    clip = retarget(np.tile(np.eye(3), (n, 22, 1, 1)), np.zeros((n, 3)), rest, parents, 0.0, rig)
+    pos = joint_positions(clip, rig)
+    body = skin[None] + (clip.root - rig.rest_world[0])[:, None]
+    for side in ("left", "right"):
+        e, w = (pos[:, clip.bones.index(f"{side}{b}")] for b in ("LowerArm", "Hand"))
+        if side == "right":
+            assert np.allclose(w - e, rig.rest_world[rig.index("rightHand")] - rig.rest_world[rig.index("rightLowerArm")], atol=1e-4)
+            continue
+        arm = np.linspace(e, w, 8, axis=1)
+        gap = np.linalg.norm(arm[:, :, None] - body[:, None], axis=3).min(axis=(1, 2))
+        assert (gap >= 0.03 - 1e-4).all() and (gap < 0.04).all(), gap
+
+
+def test_retarget_stands_her_back_as_the_source_stands(her_rig):
+    """A source standing in its rest pose with its neck and head 3 cm further forward than hers: her hips-to-head line
+    leans as the source's does, her head still faces as the source's does."""
+    rest = np.zeros((22, 3))
+    for b in JOINT:
+        if b in her_rig.names:
+            rest[JOINT[b]] = her_rig.rest_world[her_rig.index(b)] @ TO_ENGINE
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    rest[[12, 15]] += [0.0, 0.0, 0.03]  # source +z = her front
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    clip = retarget(np.tile(np.eye(3), (4, 22, 1, 1)), np.zeros((4, 3)), rest, parents, 0.0, her_rig)
+    pos = joint_positions(clip, her_rig)
+    line = pos[:, clip.bones.index("head")] - pos[:, clip.bones.index("hips")]
+    want = (rest[15] - rest[0]) @ TO_ENGINE.T
+    cos = line @ want / np.linalg.norm(line, axis=1) / np.linalg.norm(want)
+    assert np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).max() < 0.1
+    local, sub, b, world = matrices(clip.quats[0].astype(float)), her_rig.subset(clip.bones), clip.bones.index("head"), np.eye(3)
+    while b >= 0:
+        world = local[b] @ world
+        b = int(sub.parents[b])
+    assert np.allclose(world, np.eye(3), atol=1e-6)
+
+
 TIP = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
 
 
@@ -481,6 +579,45 @@ def push_off(her_rig):
         chain = rx(lean[t]) @ (rest[4] - rest[1]) + rx(lean[t] + knee) @ (rest[7] - rest[4]) + rx(pitch[t]) @ (rest[10] - rest[7])
         transl[t] = rest[10] - rest[1] - chain  # the root goes wherever keeps the standing ball on its floor point
     return rig, rot, transl, rest, parents, pitch
+
+
+def test_a_ball_that_jumps_up_as_its_run_ends_is_not_carried_below_the_floor():
+    """The pin's correction is measured at the run's last frame; a ball that stands 23 mm up there (a leg that could
+    not quite reach) and 10 mm up the frame after was carried 10 mm below the floor by it, and her toes dived."""
+    floor = 0.024
+    ball = np.zeros((20, 3))
+    ball[:, 2] = floor
+    ball[9:, 2] = floor + np.array([0.023, 0.010, 0.023, 0.045, 0.07, 0.09, 0.11, 0.13, 0.15, 0.17, 0.19])
+    planted = np.arange(20) < 10
+    z = ball[:, 2] + pin(ball, planted, floor)[:, 2]
+    assert z.min() > floor - 1e-9 and np.abs(z[:10] - floor).max() < 1e-9, z
+
+
+def test_her_toes_keep_the_tip_of_her_shoe_out_of_the_floor(her_rig, clips):
+    """A standing foot pitched toe-down 20 degrees (a foot kept as the last reel left it while the new one's toes lie
+    flat) bends its toes up so the tip of the shoe stays on the floor; it went 14 mm into it (to 9 mm under the floor)."""
+    rig = dataclasses.replace(her_rig, toe_tip=np.array([TIP, TIP]))
+    ctl = ClipController(rig, OPEN, clips)
+    for _ in range(30):
+        ctl.step(1.0 / FPS)
+    pose, down = ctl.reel.pose, np.array([math.sin(math.radians(-10.0)), 0.0, 0.0, math.cos(math.radians(-10.0))])
+
+    def pitched(at):
+        state = pose(at)
+        state[3][0] = quat_mul(down, state[3][0])
+        return state
+
+    ctl.reel.pose = pitched
+    for _ in range(30):
+        frame = ctl.step(1.0 / FPS)
+    body = Clip(ctl.bones, FPS, frame.root_position[None].astype(float), frame.rotations[None].astype(float), np.zeros((1, 2), bool))
+    pos = joint_positions(body, rig)[0]
+    world = np.eye(3)
+    for bone in ("hips", "leftUpperLeg", "leftLowerLeg", "leftFoot", "leftToes"):
+        world = world @ matrices(frame.rotations[ctl.bones.index(bone)].astype(float))
+    tip = pos[ctl.bones.index("leftToes")] + world @ TIP
+    rest = rig.rest_world[rig.index("leftToes"), 2] + TIP[2]
+    assert tip[2] > rest - 0.001, (tip[2], rest)
 
 
 def test_retarget_rolls_onto_her_toe_instead_of_diving(her_rig):

@@ -38,6 +38,7 @@ FOLLOW = {f"{s}Hand": f"{s}LowerArm" for s in ("left", "right")}
 CONTACT_HEIGHT = 0.035  # the source's ball joint is this close to its standing height (m) ...
 CONTACT_SPEED = 0.35  # ... and slower than this (m/s): the foot is planted
 EASE = 5  # frames over which a pin's correction fades in before a contact and out after it
+OUT = 30  # degrees: the most her arm is swung out at the shoulder to keep her forearm out of her outline
 DIP = 0.02  # the hips give this much (m) to keep a foot that is pushing off on the floor; past it the foot has left
 
 
@@ -121,13 +122,16 @@ def held(planted: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def pin(ball: np.ndarray, planted: np.ndarray, floor_z: float, lift: np.ndarray | None = None) -> np.ndarray:
     """(T, 3) offset that holds the ball on one floor point through each planted run, `lift` (T,) above the floor
-    where the foot has rolled onto its toe, and fades in and out around the run."""
+    where the foot has rolled onto its toe, and fades in and out around the run. A fading ball is never carried
+    lower than both its own height and the run's (a ball that jumps up as its run ends was carried below the floor)."""
     target = ball.astype(float)
     for a, b in runs(planted):
         target[a:b + 1, :2] = ball[a:b + 1, :2].mean(axis=0)
     target[:, 2] = floor_z if lift is None else floor_z + lift
     lean, weight = held(planted)
-    return weight[:, None] * (target[lean] - ball[lean])
+    out = weight[:, None] * (target[lean] - ball[lean])
+    out[:, 2] = np.maximum(out[:, 2], np.minimum(target[lean, 2] - ball[:, 2], 0.0))
+    return out
 
 
 def toe_bend(foot: np.ndarray, tip: np.ndarray, height: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -172,9 +176,16 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
     source = dict(JOINT)
     if "upperChest" not in bones:
         source["chest"] = JOINT["upperChest"]  # the chest then carries the whole upper back
+    # her back, as one line from the hips to the head, stands as the source's does, not as her own was built (each
+    # back joint alone would not do: the source's spine joint sits 7 cm behind its hips, hers over them)
+    low, base, top = (live.rest_world[live.index(b)].astype(float) for b in ("hips", "spine", "head"))
+    lean = low + np.linalg.norm(top - low) * _unit(rest[source["head"]] - rest[0])
+    upright = between(_unit(top - base), _unit(lean - base))
     rot = {}
     for b in bones:
         r = world[:, source[b]]
+        if b in ("spine", "chest", "upperChest", "neck"):
+            r = r @ upright
         aimed = b if b in AIMED else FOLLOW.get(b)
         if aimed:
             j, c = source[aimed], source[AIMED[aimed]]
@@ -252,9 +263,56 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
                 was = rot[bone][t] @ _unit(live.offsets[child].astype(float))
                 rot[bone][t] = between(was, _unit(b - a)) @ rot[bone][t]
 
+    if live.hip_skin is not None:
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            swing_out(rot, hips, live, side, sign)
+
     local = np.stack([rot[b] if live.parents[i] < 0 else np.swapaxes(rot[bones[live.parents[i]]], 1, 2) @ rot[b]
                       for i, b in enumerate(bones)], axis=1)
     return Clip(bones, fps, hips.astype(np.float32), quats_from_matrices(local).astype(np.float32), planted, lifts)
+
+
+def swing_out(rot: dict[str, np.ndarray], hips: np.ndarray, rig: Rig, side: str, sign: float) -> None:
+    """Swing the `side` arm (world rotations in `rot`) out at the shoulder, about her hips' front, by the least angle
+    in whole degrees up to OUT that keeps her forearm out of her outline about the hips (rig.hip_skin), eased over
+    the frames next to it. `sign` turns the arm away from her (+1 her left)."""
+    chain, b = [], rig.index(f"{side}UpperArm")
+    while rig.parents[b] >= 0:
+        chain.append(b)
+        b = int(rig.parents[b])
+    shoulder = hips.copy()
+    for b in reversed(chain):
+        shoulder += np.einsum("tij,j->ti", rot[rig.names[rig.parents[b]]], rig.offsets[b])
+    elbow = shoulder + np.einsum("tij,j->ti", rot[f"{side}UpperArm"], rig.offsets[rig.index(f"{side}LowerArm")])
+    wrist = elbow + np.einsum("tij,j->ti", rot[f"{side}LowerArm"], rig.offsets[rig.index(f"{side}Hand")])
+    skin = rig.hip_skin - rig.rest_world[0]
+    angles = np.radians(np.arange(OUT + 1.0))
+    need = np.zeros(len(hips))
+    for t in range(len(hips)):
+        front = rot["hips"][t, :, 1]
+        arm = np.linspace(elbow[t], wrist[t], 8) - shoulder[t]
+        # Rodrigues about `front` for each angle: (A, 8, 3)
+        c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
+        out = c * arm + s * np.cross(front, arm) + (1.0 - c) * (arm @ front)[None, :, None] * front
+        body = hips[t] - shoulder[t] + skin @ rot["hips"][t].T
+        gap = np.linalg.norm(out[:, :, None] - body[None, None], axis=3).min(axis=(1, 2))
+        clear = np.flatnonzero(gap >= rig.arm_radius)
+        need[t] = angles[clear[0]] if len(clear) else angles[-1]
+    if need.max() == 0.0:
+        return
+    width = 3
+    padded = np.pad(need, width, mode="edge")
+    need = np.array([padded[t:t + 2 * width + 1].max() for t in range(len(need))])
+    kernel = np.hanning(2 * width + 3)[1:-1]
+    need = np.convolve(np.pad(need, width, mode="edge"), kernel / kernel.sum(), mode="valid")
+    front = rot["hips"][:, :, 1]
+    k = np.zeros((len(need), 3, 3))  # cross-product matrices of `front`
+    k[:, 0, 1], k[:, 0, 2], k[:, 1, 2] = -front[:, 2], front[:, 1], -front[:, 0]
+    k -= np.swapaxes(k, 1, 2)
+    a = sign * need[:, None, None]
+    turn = np.eye(3) + np.sin(a) * k + (1.0 - np.cos(a)) * (k @ k)
+    for bone in ("UpperArm", "LowerArm", "Hand"):
+        rot[f"{side}{bone}"] = turn @ rot[f"{side}{bone}"]
 
 
 def mirrored(clip: Clip) -> Clip:

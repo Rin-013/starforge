@@ -25,7 +25,8 @@ from starforge_live.contract import LiveFrame
 from starforge_live.retarget import Clip
 from starforge_live.rig import Rig
 
-HORIZON = (10, 20, 30)  # clip frames ahead at which a frame's own path is described (to one second at 30 fps)
+RATE = 30.0  # frames per second of the takes every count of clip frames here is written for; other takes are refused
+HORIZON = (10, 20, 30)  # clip frames ahead at which a frame's own path is described (to one second)
 EVERY = 6  # clip frames between two comparisons
 SPAN = 90  # clip frames of a take laid out at once
 APART = ((6, 0.5), (6, 1.0), (6, 0.15), (6, 1.0), (3, 0.4), (2, 0.35))  # the columns of a row, and the difference in
@@ -52,6 +53,8 @@ class Library:
         raw, take, frame, speed, can, left, slows, gains, brakes, ends = [], [], [], [], [], [], [], [], [], []
         for k, (name, t) in enumerate(tracks.items()):
             n, fps = len(t.yaw), t.clip.fps
+            if abs(fps - RATE) > 0.01:
+                raise ValueError(f"take {name} runs at {fps:g} frames per second; the matcher is written for {RATE:g}")
             c, s = np.cos(t.yaw), np.sin(t.yaw)
 
             def own(v: np.ndarray) -> np.ndarray:  # room vectors (n, 2) in each frame's own axes: across, along

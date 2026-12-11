@@ -58,9 +58,10 @@ def test_a_walk_longer_than_any_take_goes_back_to_earlier_frames(her_rig, takes)
 
 
 # Smoothness bounds from the measured maxima of the `take` above, as test_live_clipwalk has them for its own: legs and
-# feet peaked at 895 deg/s (two frames after she was told to stop, 0.4 s into a walk: she goes from her first step
-# onto the last steps of another take), the upper body at 147 deg/s, the hips at 20.4 m/s^2.
-MAX_LEG_SPEED_DEG = 1200.0
+# feet peaked at 651 deg/s, the upper body at 149 deg/s, the hips at 20.0 m/s^2. (Legs peaked at 919 deg/s while a
+# foot that the new reel lands a frame after a change shed what the old reel left it in that frame: two frames after
+# she was told to stop, she went from her first step onto the last steps of another take, and her knee snapped.)
+MAX_LEG_SPEED_DEG = 800.0
 
 
 def test_her_feet_and_her_room_hold_as_the_clip_controllers_do(take, her_rig):
@@ -114,6 +115,14 @@ def test_the_library_knows_which_frames_she_may_go_on_from_and_the_pace_of_its_t
     row = lib.start["walk"] + 100  # in mid-walk: going on from the frame in play fits best
     assert lib.best(lib.rows[row].copy(), row, False, 10.0, 0.5) is None
     assert abs(int(lib.frame[lib.best(lib.rows[row].copy(), row, True, 10.0, 0.5)]) - 100) <= 1
+
+
+def test_the_library_refuses_takes_at_another_frame_rate(her_rig, takes):
+    """Its frame counts (the path ahead, the comparisons, a take's last second) are written for 30 frames a second; a
+    take at 60 would see half as far ahead, so it is refused rather than matched wrongly."""
+    fast = dataclasses.replace(takes["walk"], fps=60.0)
+    with pytest.raises(ValueError, match="60 frames per second"):
+        Library({"walk": Track.of(fast, her_rig)}, {"walk"})
 
 
 def test_her_last_step_lands_where_the_way_ends(her_rig, takes):

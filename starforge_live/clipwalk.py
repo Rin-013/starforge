@@ -25,10 +25,13 @@ from starforge_live.contract import LiveFrame, MotionSource
 from starforge_live.footik import MAX_REACH, max_hips_height, quats_from_matrices, rot_z, two_bone_ik
 from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import LocomotionController, Planner, load_room
-from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs
+from starforge_live.retarget import Clip, between, joint_positions, matrices, pin, runs, toe_bend
 from starforge_live.rig import Rig, load_rig
 
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
+SHED = 0.25  # s: a foot in the air at a change of reel needs this long to shed what the last reel left it
+AIRBORNE = 0.06  # m: a ball this far over its standing height (past 5 mm) is in the air, and its leg may fall short
+RELAX = math.radians(360.0)  # 1/s: how fast bent toes may straighten (a recorded foot's own toes do so at up to this)
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
@@ -256,15 +259,17 @@ class Reel:
 
     def pose(self, at: float) -> list[np.ndarray]:
         """Reel time `at` in the room: [hips position, body rotations (the hips row is world), the ball of each foot,
-        each foot's world rotation]. The body goes through its frames on a smooth curve (Catmull-Rom), so its speed
-        has no kink at every clip frame; the feet go straight from frame to frame, so a standing foot stays put."""
+        each foot's world rotation]. The body, and a foot that is in the air, go through their frames on a smooth curve
+        (Catmull-Rom), so their speed has no kink at every clip frame; a foot that stands goes straight from frame to
+        frame, so it stays put."""
         n = len(self.yaw)
         i = min(int(at), n - 2)
         a = at - i
         four = [max(i - 1, 0), i, i + 1, min(i + 2, n - 1)]
         w = 0.5 * np.array([-a + 2 * a * a - a ** 3, 2 - 5 * a * a + 3 * a ** 3, a + 4 * a * a - 3 * a ** 3, -a * a + a ** 3])
         out = [np.tensordot(w, v[four], 1) for v in (self.hips, self.body)]
-        out += [v[i] + a * (v[i + 1] - v[i]) for v in (self.balls, self.feet)]
+        stands = self.planted[i] & self.planted[i + 1]
+        out += [np.where(stands[:, None], v[i] + a * (v[i + 1] - v[i]), np.tensordot(w, v[four], 1)) for v in (self.balls, self.feet)]
         out[1] /= np.linalg.norm(out[1], axis=-1, keepdims=True)
         out[3] /= np.linalg.norm(out[3], axis=-1, keepdims=True)
         return out
@@ -349,6 +354,7 @@ class ClipController:
                               live.offsets[foot].astype(float), live.offsets[toes].astype(float)))
         self.upper, self.lower = float(np.linalg.norm(self.legs[0][4])), float(np.linalg.norm(self.legs[0][5]))
         self.floor = float(live.rest_world[body.index("leftToes"), 2])
+        self.toes, self.tip = [body.index(side + "Toes") for side in ("left", "right")], rig.toe_tip
         self.home = self.pos.copy()
         self.time = 0.0
         self._begin()
@@ -364,6 +370,8 @@ class ClipController:
         self.last, self.prev, self.stood = None, None, np.array([True, True])
         self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
         self.sink, self.sink_v = 0.0, 0.0  # how far the hips are lowered for a leg out of reach (m), and how fast
+        self.air = [0.0, 0.0]  # how long each foot has been off the floor (s)
+        self.bend = [0.0, 0.0]  # how far each foot's toes are bent up (radians)
         self._play("idle", self._standing(self.tracks[self._next_idle()]))
 
     # --- reels ------------------------------------------------------------------------------------------------
@@ -563,15 +571,24 @@ class ClipController:
             x0 = [last[k] + (last[k] - prev[k]) - state[k] for k in range(4)]
             v0 = [((last[k] - prev[k]) - (ahead[k] - state[k])) / dt for k in range(4)]
             hold = [bool(self.stood[s] and reel.planted[0, s]) for s in (0, 1)]
+            flight = [reel.flight(s, hold[s]) for s in (0, 1)]
+            # a foot in the air that lands sooner than SHED has no time to shed what was left behind: it lands with
+            # it, stands so, and sheds it in its next flight; only its height goes, over SHED, so it stands on the floor
+            soon = [not reel.planted[0, s] and flight[s] is not None and flight[s][1] < SHED * reel.fps for s in (0, 1)]
+            height = [0.0, 0.0]
             for s in (0, 1):
                 for k in (2, 3):
                     if hold[s]:  # a foot that stands through the change stays exactly as it was until it lifts
                         x0[k][s], v0[k][s] = last[k][s] - state[k][s], 0.0
-                    elif reel.planted[0, s]:  # a foot the new reel has already landed settles without swinging past
+                    elif reel.planted[0, s] or soon[s]:  # a foot the new reel lands settles without swinging past
                         v0[k][s] = 0.0
-            self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], [reel.flight(s, hold[s]) for s in (0, 1)]], 0.0
+                if soon[s]:
+                    height[s], x0[2][s][2] = float(x0[2][s][2]), 0.0
+                    stances = reel.stances[s]
+                    hold[s], flight[s] = True, (float(stances[0][1]), float(stances[1][0])) if len(stances) > 1 else None
+            self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], flight, height], 0.0
         if self.fade is not None:
-            x0, v0, hold, clock, flight = self.fade
+            x0, v0, hold, clock, flight, height = self.fade
 
             def left(k: int, t: float, s=slice(None)) -> np.ndarray:
                 return (x0[k][s] + (v0[k][s] + OMEGA * x0[k][s]) * t) * math.exp(-OMEGA * t)
@@ -582,6 +599,7 @@ class ClipController:
                 # a foot in the air has shed what was left behind by the time it lands, so it does not slide after
                 gone = 0.0 if flight[s] is None else smoothstep((at - flight[s][0]) / (flight[s][1] - flight[s][0]))
                 state[2][s] += (1.0 - gone) * left(2, clock[s], s)
+                state[2][s][2] += height[s] * (1.0 - smoothstep(self.fade_t / SHED))
                 state[3][s] += (1.0 - gone) * left(3, clock[s], s)
                 if not hold[s] or (flight[s] is not None and at > flight[s][0]):
                     clock[s] += dt
@@ -592,6 +610,7 @@ class ClipController:
                 self.fade = None
         self.prev, self.last = self.last, state
         self.stood = reel.planted[min(int(at), len(reel.planted) - 1)]
+        self.air = [0.0 if self.stood[s] else self.air[s] + dt for s in (0, 1)]
 
         hips, quats = state[0].copy(), state[1].copy()
         m, feet = matrices(quats), matrices(state[3])
@@ -611,10 +630,21 @@ class ClipController:
             hip = hips + hips_rot @ off_up
             r_up = hips_rot @ m[up]
             r_lo = r_up @ m[lo]
-            knee, ankle = two_bone_ik(hip, self.upper, self.lower, ankles[s], r_up[:, 1])
+            target, v = ankles[s], ankles[s] - hip
+            d, near, far = float(np.linalg.norm(v)), 0.96 * (self.upper + self.lower), 0.998 * (self.upper + self.lower)
+            if d > near:  # a foot off the floor out of reach is drawn in softly, so the knee never snaps straight
+                soft = near + (far - near) * (1.0 - math.exp(-(d - near) / (far - near)))
+                off = smoothstep((state[2][s][2] - self.floor - 0.005) / AIRBORNE) * smoothstep(self.air[s] / 0.15)
+                target = hip + v * (1.0 + (soft / d - 1.0) * off)
+            knee, ankle = two_bone_ik(hip, self.upper, self.lower, target, r_up[:, 1])
             r_up = between(r_up @ (off_lo / self.upper), (knee - hip) / self.upper) @ r_up
             r_lo = between(r_lo @ (off_foot / self.lower), (ankle - knee) / self.lower) @ r_lo
             quats[[up, lo, foot]] = quats_from_matrices(np.stack([hips_rot.T @ r_up, r_up.T @ r_lo, r_lo.T @ feet[s]]))
+            if self.tip is not None:  # the toes bend as the floor asks of the foot as it is now, as the retarget bent them,
+                # and straighten no faster than RELAX as the foot leaves it
+                need = float(toe_bend(feet[s][None], self.tip[s].astype(float), np.array([state[2][s][2] - self.floor]))[0][0])
+                self.bend[s] = max(need, self.bend[s] - RELAX * dt)
+                quats[self.toes[s]] = [math.sin(0.5 * self.bend[s]), 0.0, 0.0, math.cos(0.5 * self.bend[s])]
         return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, self.finger_q]).astype(np.float32))
 
 
