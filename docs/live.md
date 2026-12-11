@@ -136,6 +136,23 @@ Recorded takes hold capture glitches: single frames in which a joint jumps away 
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
 and the frame after, and further from there than either of those is from its own).
 
+### Turning starts
+
+The ACCAD walk set holds no start from a stand that turns her by more than about 20 degrees, so she would turn on
+the spot first. `tools/build_starts.py` adds real ones to a data folder (every path is an argument; it writes a new
+folder and never changes the one it reads):
+
+```
+python tools/build_starts.py <ACCAD Female 1 BVH folder> <LAFAN1 BVH folder> <avatar.vrm> <data folder> <new data folder>
+```
+
+The new folder is a copy of the old one's `matched/`, `clips/`, `acts/` and `look.json` (without any `start_*` takes
+it held), and its `matched/` gains four stretches, each with its mirror image: ACCAD's B16 (a start turning her about
+70 degrees) and three LAFAN1 ones (about 90, 135 and 167 degrees, the last an about-turn from a stand). The LAFAN1
+performers walk with their elbows bent and their arms held out; on those starts her arms are taken from the data
+folder's own walk takes, at every frame from the one whose legs move most alike, while her legs, hips and back stay
+the start's own. Run it again after the walk set is rebuilt.
+
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
 so that it continues the one before.
