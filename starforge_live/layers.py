@@ -391,10 +391,14 @@ class Layered:
             trunk[self.chain[k]] = m[k] @ after @ part @ after.T
             after = m[k] @ after
         rot[list(trunk)] = quats_from_matrices(np.stack(list(trunk.values())))
-        # the head's turn against the chest as it now is
-        aim = bent.T @ chest.T @ level @ rot_z(self.ang[0] + off) @ rot_x(self.ang[1]) @ np.array([0.0, 1.0, 0.0])
+        # the head's turn in the room, from where the base holds it, about the room's upright and then its own level
+        # side axis: so a look far round over a chest bent forward (and her trunk's twist about that bent chest) does
+        # not tilt her head to one side; taken into the frame of the chest as it now is
+        aim = level @ rot_z(self.ang[0] + off) @ rot_x(self.ang[1]) @ np.array([0.0, 1.0, 0.0])
+        shows = chest @ front
+        yaw, pitch = math.atan2(-shows[0], shows[1]), math.asin(min(max(shows[2], -1.0), 1.0))
         to_yaw = yaw + self.w * wrap(math.atan2(-aim[0], aim[1]) - yaw)
         to_pitch = pitch + self.w * (math.asin(min(max(aim[2], -1.0), 1.0)) - pitch)
-        turn = rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw)  # in the chest's frame
+        turn = bent.T @ chest.T @ rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw) @ chest  # in the chest's frame
         n2 = rot_pow(turn, NECK_SHARE) @ m[-2]
         rot[self.chain[-2:]] = quats_from_matrices(np.stack([n2, n2.T @ turn @ m[-2] @ m[-1]]))

@@ -504,6 +504,26 @@ def test_a_chest_bent_forward_does_not_bow_her_head_under_a_look(her_rig):
         assert max(abs(p) for p in pitch) < 2.0, (degrees, min(pitch), max(pitch))
 
 
+def test_a_look_far_round_over_a_chest_bent_forward_keeps_her_head_upright(her_rig):
+    """Her chest is bent 15 degrees forward (as in a start) while she looks at a level point far round on her left:
+    her head turns about the room's upright, not about her bent chest's, so it does not tilt to one side."""
+    src = Layered(Mover({"chest": lambda t: about([1, 0, 0], -15.0 + 0 * t)}), her_rig, ROOM, ACTS)
+    frame = src.step(DT)
+    pos = head_front(her_rig, src.bones, frame.rotations.astype(float))[1] + frame.root_position
+    a = math.radians(100.0)
+    src.command({"type": "look", "at": (pos + 2.0 * np.array([-math.sin(a), math.cos(a), 0.0])).tolist()})
+    sub = her_rig.subset(tuple(src.bones))
+    tilt = []
+    for _ in range(int(3.0 * FPS)):
+        m = matrices(src.step(DT).rotations.astype(float)[[src.bones.index(n) for n in sub.names]])
+        world = [None] * len(sub.names)
+        for i, p in enumerate(sub.parents):
+            world[i] = m[i] if p < 0 else world[p] @ m[i]
+        tilt.append(math.degrees(math.asin(world[sub.index("head")][2, 0])))  # her head's side axis against the level
+    tilt = tilt[int(2.0 * FPS):]
+    assert max(abs(r) for r in tilt) < 2.0, (min(tilt), max(tilt))
+
+
 def test_her_head_turns_no_further_round_than_a_person_s(her_rig):
     """She looks at a point far round on her right while her body turns 30 degrees to her left and then stands, so
     where her chest heads is left SWAY behind her chest: her head turns no further than a person's does against her
