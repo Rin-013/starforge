@@ -58,9 +58,10 @@ def test_a_walk_longer_than_any_take_goes_back_to_earlier_frames(her_rig, takes)
 
 
 # Smoothness bounds from the measured maxima of the `take` above, as test_live_clipwalk has them for its own: legs and
-# feet peaked at 895 deg/s (two frames after she was told to stop, 0.4 s into a walk: she goes from her first step
-# onto the last steps of another take), the upper body at 147 deg/s, the hips at 20.4 m/s^2.
-MAX_LEG_SPEED_DEG = 1200.0
+# feet peaked at 651 deg/s, the upper body at 149 deg/s, the hips at 20.0 m/s^2. (Legs peaked at 919 deg/s while a
+# foot that the new reel lands a frame after a change shed what the old reel left it in that frame: two frames after
+# she was told to stop, she went from her first step onto the last steps of another take, and her knee snapped.)
+MAX_LEG_SPEED_DEG = 800.0
 
 
 def test_her_feet_and_her_room_hold_as_the_clip_controllers_do(take, her_rig):

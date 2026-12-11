@@ -29,6 +29,7 @@ from starforge_live.retarget import Clip, between, joint_positions, matrices, pi
 from starforge_live.rig import Rig, load_rig
 
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
+SHED = 0.25  # s: a foot in the air at a change of reel needs this long to shed what the last reel left it
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
@@ -563,15 +564,24 @@ class ClipController:
             x0 = [last[k] + (last[k] - prev[k]) - state[k] for k in range(4)]
             v0 = [((last[k] - prev[k]) - (ahead[k] - state[k])) / dt for k in range(4)]
             hold = [bool(self.stood[s] and reel.planted[0, s]) for s in (0, 1)]
+            flight = [reel.flight(s, hold[s]) for s in (0, 1)]
+            # a foot in the air that lands sooner than SHED has no time to shed what was left behind: it lands with
+            # it, stands so, and sheds it in its next flight; only its height goes, over SHED, so it stands on the floor
+            soon = [not reel.planted[0, s] and flight[s] is not None and flight[s][1] < SHED * reel.fps for s in (0, 1)]
+            height = [0.0, 0.0]
             for s in (0, 1):
                 for k in (2, 3):
                     if hold[s]:  # a foot that stands through the change stays exactly as it was until it lifts
                         x0[k][s], v0[k][s] = last[k][s] - state[k][s], 0.0
-                    elif reel.planted[0, s]:  # a foot the new reel has already landed settles without swinging past
+                    elif reel.planted[0, s] or soon[s]:  # a foot the new reel lands settles without swinging past
                         v0[k][s] = 0.0
-            self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], [reel.flight(s, hold[s]) for s in (0, 1)]], 0.0
+                if soon[s]:
+                    height[s], x0[2][s][2] = float(x0[2][s][2]), 0.0
+                    stances = reel.stances[s]
+                    hold[s], flight[s] = True, (float(stances[0][1]), float(stances[1][0])) if len(stances) > 1 else None
+            self.fade, self.fade_t = [x0, v0, hold, [0.0, 0.0], flight, height], 0.0
         if self.fade is not None:
-            x0, v0, hold, clock, flight = self.fade
+            x0, v0, hold, clock, flight, height = self.fade
 
             def left(k: int, t: float, s=slice(None)) -> np.ndarray:
                 return (x0[k][s] + (v0[k][s] + OMEGA * x0[k][s]) * t) * math.exp(-OMEGA * t)
@@ -582,6 +592,7 @@ class ClipController:
                 # a foot in the air has shed what was left behind by the time it lands, so it does not slide after
                 gone = 0.0 if flight[s] is None else smoothstep((at - flight[s][0]) / (flight[s][1] - flight[s][0]))
                 state[2][s] += (1.0 - gone) * left(2, clock[s], s)
+                state[2][s][2] += height[s] * (1.0 - smoothstep(self.fade_t / SHED))
                 state[3][s] += (1.0 - gone) * left(3, clock[s], s)
                 if not hold[s] or (flight[s] is not None and at > flight[s][0]):
                     clock[s] += dt
