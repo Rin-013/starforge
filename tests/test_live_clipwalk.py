@@ -215,6 +215,32 @@ def test_feet_on_the_floor_and_knees_never_lock(take, her_rig):
         assert (np.linalg.norm(ankle - hip, axis=1) / (take.ctl.upper + take.ctl.lower)).max() < 0.9995, side
 
 
+def test_a_foot_in_the_air_is_not_reached_for_with_a_straight_leg(her_rig, clips):
+    """A foot well off the floor whose ankle lies at 98.5 % of her leg's length is drawn in softly, so her knee does
+    not snap straight as a foot swings out to land (it was solved to its target, up to the 99.9 % clamp)."""
+    ctl = ClipController(her_rig, OPEN, clips)
+    for _ in range(30):
+        ctl.step(1.0 / FPS)
+    reel, leg = ctl.reel, ctl.upper + ctl.lower
+    reel.planted = reel.planted.copy()
+    reel.planted[:, 0] = False
+    pose, out = reel.pose, np.array([0.0, 0.55, -1.0]) / np.linalg.norm([0.0, 0.55, -1.0])
+
+    def reaching(at):  # her left foot forward and up, its ankle 98.5 % of her leg from her hip joint
+        state = pose(at)
+        ankle = state[0] + matrices(state[1][0]) @ ctl.legs[0][3] + 0.985 * leg * out
+        state[2][0] = ankle + matrices(state[3][0]) @ ctl.legs[0][6]
+        return state
+
+    reel.pose = reaching
+    for _ in range(30):
+        frame = ctl.step(1.0 / FPS)
+    body = Clip(ctl.bones, FPS, frame.root_position[None].astype(float), frame.rotations[None].astype(float), np.zeros((1, 2), bool))
+    pos = joint_positions(body, her_rig)[0]
+    reach = np.linalg.norm(pos[ctl.bones.index("leftFoot")] - pos[ctl.bones.index("leftUpperLeg")]) / leg
+    assert 0.95 < reach < 0.98, reach
+
+
 def test_stays_in_the_room_and_off_the_furniture(take):
     xy = take.root[:, :2]
     lo, hi = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"])

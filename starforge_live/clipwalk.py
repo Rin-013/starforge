@@ -30,6 +30,7 @@ from starforge_live.rig import Rig, load_rig
 
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
 SHED = 0.25  # s: a foot in the air at a change of reel needs this long to shed what the last reel left it
+AIRBORNE = 0.06  # m: a ball this far over its standing height (past 5 mm) is in the air, and its leg may fall short
 SEAM = 8  # clip frames over which a jump inside a reel (the walk cycle's loop) is smoothed
 SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has left short (a critically damped spring)
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
@@ -365,6 +366,7 @@ class ClipController:
         self.last, self.prev, self.stood = None, None, np.array([True, True])
         self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
         self.sink, self.sink_v = 0.0, 0.0  # how far the hips are lowered for a leg out of reach (m), and how fast
+        self.air = [0.0, 0.0]  # how long each foot has been off the floor (s)
         self._play("idle", self._standing(self.tracks[self._next_idle()]))
 
     # --- reels ------------------------------------------------------------------------------------------------
@@ -603,6 +605,7 @@ class ClipController:
                 self.fade = None
         self.prev, self.last = self.last, state
         self.stood = reel.planted[min(int(at), len(reel.planted) - 1)]
+        self.air = [0.0 if self.stood[s] else self.air[s] + dt for s in (0, 1)]
 
         hips, quats = state[0].copy(), state[1].copy()
         m, feet = matrices(quats), matrices(state[3])
@@ -622,7 +625,13 @@ class ClipController:
             hip = hips + hips_rot @ off_up
             r_up = hips_rot @ m[up]
             r_lo = r_up @ m[lo]
-            knee, ankle = two_bone_ik(hip, self.upper, self.lower, ankles[s], r_up[:, 1])
+            target, v = ankles[s], ankles[s] - hip
+            d, near, far = float(np.linalg.norm(v)), 0.96 * (self.upper + self.lower), 0.998 * (self.upper + self.lower)
+            if d > near:  # a foot off the floor out of reach is drawn in softly, so the knee never snaps straight
+                soft = near + (far - near) * (1.0 - math.exp(-(d - near) / (far - near)))
+                off = smoothstep((state[2][s][2] - self.floor - 0.005) / AIRBORNE) * smoothstep(self.air[s] / 0.15)
+                target = hip + v * (1.0 + (soft / d - 1.0) * off)
+            knee, ankle = two_bone_ik(hip, self.upper, self.lower, target, r_up[:, 1])
             r_up = between(r_up @ (off_lo / self.upper), (knee - hip) / self.upper) @ r_up
             r_lo = between(r_lo @ (off_foot / self.lower), (ankle - knee) / self.lower) @ r_lo
             quats[[up, lo, foot]] = quats_from_matrices(np.stack([hips_rot.T @ r_up, r_up.T @ r_lo, r_lo.T @ feet[s]]))
