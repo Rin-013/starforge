@@ -44,7 +44,8 @@ nothing, while she walks her eyes go 3 m ahead along her way, a little low, movi
 message); standing, they go to the camera while it is within about 30 degrees of her face's front, else straight
 ahead. A gaze shift wider than 35 degrees blinks (the page does it). A look is shared out by its size (`layers.split`): a small one is mostly her
 eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
-(35 % of a look round past 70 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
+(35 % of a look round past 70 degrees, 25 % of one down past 45). How far she looks up or down is measured against
+the level, not against her chest, so a chest bent forward in a start or a stop does not bow her head. Her eyes go first, her head follows, her chest last;
 the look is aimed from between her eyes.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
@@ -138,6 +139,26 @@ and the frame after, and further from there than either of those is from its own
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
 so that it continues the one before.
+
+## Building the data folder
+
+Two tools under `tools/` turn a data folder's takes into the calmer set the stage plays. Each takes every path as an
+argument, writes only into an output folder that must not exist yet, and leaves its input as it was; run them one
+after another and copy the rest of the folder (`clips`, `look.json`) unchanged:
+
+```
+python -B tools/level_heads.py <data>/matched <new>/matched <avatar.vrm>
+python -B tools/soften_acts.py <data>/acts <new>/acts <new>/matched/idle_3.npz <avatar.vrm>
+```
+
+- `level_heads.py`: a recorded walker looks at the floor ahead of her (her head pitched 7 to 14 degrees down on
+  average). Per take, the slow part of her head's pitch (a one-second mean) is lifted to 3 degrees below level where
+  it is lower, by her neck alone; the quicker nod of her stride stays, and nothing else of the take changes.
+- `soften_acts.py`: acted capture gestures are big and quick. The wave and the held-out hand keep their take but
+  reach less far, bend the elbow at least 70 to 75 degrees, drift a little while held and are slowed where the hand
+  would move faster than about 0.9 m/s. The raised hand is posed instead: elbow bent and pointing out and down, the
+  hand beside her head and a little behind her face, palm forward; up in 1 s (the forearm swings up in front of her),
+  held 0.9 s with a little drift, down in 1.2 s. The idle named is the standing body the acts are posed on.
 
 ## OBS
 
