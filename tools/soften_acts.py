@@ -21,9 +21,9 @@ SOFTEN, per act, on the arm it claims:
 5. hand: the act's "hand" (how far her own curl stays, 0 to 1).
 
 RAISE_HAND: her hand raised beside her head, palm forward, elbow bent and pointing out and down. The pose is solved
-on her standing body (two-bone reach to a wrist point beside her head). On the way her upper arm turns straight to
-its pose while her forearm swings up in front of her (by way of RAISE["fore"]); she holds with a little life and
-goes back the same way.
+on her standing body (two-bone reach to a wrist point beside her head). On the way her hand follows a curve up
+in front of her chest (by way of RAISE["by"]) with the elbow kept low and a little out, so her forearm folds up close
+to her; she holds with a little life and goes back the same way.
 """
 
 from __future__ import annotations
@@ -53,11 +53,11 @@ RAISE_HAND = "raise_hand"
 RAISE = dict(
     wrist=(0.28, -0.10, 0.06),  # m from her head joint, in her chest's frame (out to her side, forward, up): beside
     # her head and a little behind her face, so the hand covers her face neither from the front nor from the side
-    pole=(1.0, -0.3, -0.6),  # where the raised elbow points (out, forward, down), in her chest's frame
-    fore=(0.6, 0.8, 0.4),  # halfway up her forearm points this way (out, forward, up): it bends up in front of her
-    up=1.0,  # s
+    pole=(0.8, -0.2, -0.8),  # where the elbow points all the way (out, forward, up), in her chest's frame
+    by=(0.22, 0.18, -0.26),  # halfway her wrist passes here (from her head joint, as `wrist`): in front of her chest
+    up=1.7,  # s
     hold=0.9,  # s
-    down=1.2,  # s
+    down=1.8,  # s
     life=(2.0, 2.5, 5.0),  # deg: upper arm, forearm, hand drift while held
     hand=0.5,
     description="raise a hand for a moment",
@@ -164,7 +164,8 @@ def raise_hand(c: Clip, side: str, idle: Clip, rig: Rig) -> Clip:
     palm_rest = np.array([0.0, 0.0, -1.0])  # a VRM stands in a T with its palms down
     pole = frame @ np.array(RAISE["pole"])
     w0, w1 = pos[ix(side + "Hand")], pos[ix("head")] + frame @ np.array(RAISE["wrist"])
-    palm0, palm1 = world[ix(side + "Hand")] @ palm_rest, frame[:, 1]  # her palm turns from her thigh to the front
+    palm0, palm1 = world[ix(side + "Hand")] @ palm_rest, frame[:, 1]  # her palm turns from her thigh to the front,
+    palmm = -frame[:, 0]  # facing in toward her (thumb up) halfway, as her forearm folds up
     parent = world[ix(side + "Shoulder")]
     t = np.arange(int(round((RAISE["up"] + RAISE["hold"] + RAISE["down"]) * c.fps)) + 1) / c.fps
     e = smooth(t / RAISE["up"]) * (1.0 - smooth((t - RAISE["up"] - RAISE["hold"]) / RAISE["down"]))
@@ -174,17 +175,26 @@ def raise_hand(c: Clip, side: str, idle: Clip, rig: Rig) -> Clip:
             q[:, c.bones.index(b)] = idle.quats[0, k]
     rng = np.random.default_rng(7)
     axes = [rng.normal(size=3) for _ in range(3)]
-    elbow1, wrist1 = two_bone_ik(s, up_len, lo_len, w1, pole)
     unit = lambda v: v / np.linalg.norm(v)  # noqa: E731
-    d0, d1 = unit(pos[ix(side + "LowerArm")] - s), unit(elbow1 - s)
-    f0, f1 = unit(w0 - pos[ix(side + "LowerArm")]), unit(wrist1 - elbow1)
-    fm = unit(frame @ np.array(RAISE["fore"]))
-    for f, u in enumerate(e):  # her upper arm turns straight to its pose; her forearm swings up by way of RAISE["fore"]
-        upper = unit(d0 + u * (d1 - d0))
-        fore = unit((1 - u) ** 2 * f0 + 2 * u * (1 - u) * fm + u * u * f1)
-        palm = palm0 + u * (palm1 - palm0)
-        w_up = aim(basis(rest_dir["UpperArm"], np.array([0.0, 1.0, 0.0])), upper, fore + 0.5 * (1 - u) * frame[:, 1])  # the
-        # elbow bends toward the forearm (and, while the arm is nearly straight, toward her front)
+    # the hand's way: a curve from where it hangs, up in front of her chest (RAISE["by"], halfway), to beside her
+    # head: her forearm folds up close in front of her and the hand draws back as it passes her chin. The elbow bends toward
+    # RAISE["pole"] all the way (down and out to her side), so it stays low while the forearm folds up; never a
+    # straight arm held out. Walked at an even ease along the hand's way, so its speed rises and falls once.
+    by = 2.0 * (pos[ix("head")] + frame @ np.array(RAISE["by"])) - 0.5 * (w0 + w1)
+
+    def arm(g):
+        hand = (1 - g) ** 2 * w0 + 2 * g * (1 - g) * by + g * g * w1
+        elbow, wrist = two_bone_ik(s, up_len, lo_len, hand, pole)
+        return unit(elbow - s), unit(wrist - elbow)
+
+    grid = np.linspace(0.0, 1.0, 401)
+    way = np.array([up_len * a + lo_len * b for a, b in map(arm, grid)])
+    run = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]
+    for f, u in enumerate(e):
+        g = float(np.interp(u * run[-1], run, grid))  # how far along the hand's way
+        upper, fore = arm(g)
+        palm = (1 - g) ** 2 * palm0 + 2 * g * (1 - g) * (2 * palmm - 0.5 * (palm0 + palm1)) + g * g * palm1
+        w_up = aim(basis(rest_dir["UpperArm"], np.array([0.0, 1.0, 0.0])), upper, fore)  # the elbow bends toward the forearm
         w_lo = aim(basis(rest_dir["LowerArm"], palm_rest), fore, palm)
         w_ha = aim(basis(rest_dir["Hand"], palm_rest), fore, palm)
         reached = smooth(u / 0.2)  # from where her arm hangs in the idle, so it starts and ends exactly there

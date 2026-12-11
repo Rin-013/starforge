@@ -174,8 +174,10 @@ python -B tools/soften_acts.py <data>/acts <new>/acts <new>/matched/idle_3.npz <
 - `soften_acts.py`: acted capture gestures are big and quick. The wave and the held-out hand keep their take but
   reach less far, bend the elbow at least 70 to 75 degrees, drift a little while held and are slowed where the hand
   would move faster than about 0.9 m/s. The raised hand is posed instead: elbow bent and pointing out and down, the
-  hand beside her head and a little behind her face, palm forward; up in 1 s (the forearm swings up in front of her),
-  held 0.9 s with a little drift, down in 1.2 s. The idle named is the standing body the acts are posed on. Give it
+  hand beside her head and a little behind her face, palm forward. On the way up her forearm folds up close in front
+  of her chest (elbow low and a little out, palm turned in) and the hand draws back beside her head as it passes her
+  chin, never a straight arm held out; up in 1.7 s (the hand under 0.9 m/s), held 0.9 s with a little drift, down the
+  same way in 1.8 s. The idle named is the standing body the acts are posed on. Give it
   the acts as captured: run on acts it already softened, it softens them twice.
 
 ## OBS
