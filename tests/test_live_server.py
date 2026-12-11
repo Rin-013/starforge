@@ -26,7 +26,7 @@ class Fake:
         self.commands.append(cmd)
 
 
-def _run(tmp_path, body, tick=False):
+def _run(tmp_path, body, tick=False, look=None):
     avatar = tmp_path / "a.vrm"
     avatar.write_bytes(b"glTF-fake")
     made = []
@@ -36,7 +36,7 @@ def _run(tmp_path, body, tick=False):
         return made[-1]
 
     async def main():
-        app = server.make_app(avatar, factory, tick=tick)
+        app = server.make_app(avatar, factory, tick=tick, look=look)
         async with TestClient(TestServer(app)) as client:
             await body(client, made)
 
@@ -52,6 +52,28 @@ def test_files_are_served(tmp_path):
         assert "three" in await (await client.get("/vendor/VERSIONS.txt")).text()
 
     _run(tmp_path, body)
+
+
+def test_her_look_is_served_and_is_empty_without_its_file(tmp_path):
+    async def body(client, made):
+        assert await (await client.get("/look.json")).json(content_type=None) == wanted[0]
+
+    wanted = [{}]
+    _run(tmp_path, body)
+    _run(tmp_path, body, look=tmp_path / "look.json")  # named, not there
+    wanted[0] = {"scale": 2, "materials": {"Hair": {"shade": [0.8, 0.8, 0.9]}}}
+    (tmp_path / "look.json").write_text(json.dumps(wanted[0]), encoding="utf-8")
+    _run(tmp_path, body, look=tmp_path / "look.json")
+
+
+def test_the_look_still_fits_the_toon_shader_in_the_tree():
+    """look.js lights her as one light by adding lines to three-vrm's MToon shader: the lines it holds on to must
+    be there as often as it expects, or a new three-vrm would leave her drawn wrongly (the page throws)."""
+    web = Path(server.__file__).parent / "web"
+    look = (web / "look.js").read_text(encoding="utf-8")
+    shader = (web / "vendor" / "three-vrm" / "three-vrm.module.min.js").read_text(encoding="utf-8")
+    anchors = dict(re.findall(r"^const (SUM|UNIFORM|EACH) = '([^']+)';", look, re.M))
+    assert {name: shader.count(anchor) for name, anchor in anchors.items()} == {"SUM": 1, "UNIFORM": 1, "EACH": 2}
 
 
 def page_modules(web: Path) -> tuple[set[Path], set[Path]]:

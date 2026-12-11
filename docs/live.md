@@ -12,7 +12,9 @@ One git-ignored file at the repo root, `live.local.json`:
 ```
 
 - `avatar`: the VRM to load (served at `/avatar.vrm`, never copied).
-- `data`: a private folder for local data (never committed).
+- `data`: a private folder for local data (never committed). A `look.json` in it sets how she is drawn (her shade
+  colours, ink lines, rim light, the limit on the room's light, the drawing scale; the keys are listed at the top of
+  `starforge_live/web/look.js`). Without it she is drawn as her model file says.
 - `port`: the HTTP port; the server binds to 127.0.0.1 only.
 - `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
 - `mind` (optional): who chooses what she does, see "A mind chooses".
