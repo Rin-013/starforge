@@ -163,7 +163,7 @@ python tools/build_turns.py <avatar.vrm> <data folder> <new data folder> accad=<
 ```
 
 It finds every turn between two stands in the takes' raw joints, puts each on her rig, measures it over the frames
-the walker plays, refuses the ones that act (trunk bowed, head off her hips or lagging her turn) or leave her
+the walker plays, refuses the ones that act (trunk bowed, head off her hips or lagging her turn), hop or leave her
 standing splayed or twisted, borrows calm arms from the walk set where only the arms act, and keeps the cleanest
 three of every 30 degrees (the least turning of a standing foot, the least turning on both feet), each with its
 mirror image. `set_turns.json` in the new folder lists every turn found, its numbers and why it was refused.

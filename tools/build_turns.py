@@ -13,7 +13,7 @@ A turn on the spot is found in the raw joints: between two stands (both balls of
 still for 0.3 s or more), her hips come round TURN or more one way while her middle stays within REACH of where it
 stood, and no stand between them lasts STAND or more. Each is then put on her rig with its stands about it and kept
 only if, in every frame the walker plays of it, it is calm (her trunk within TRUNK of upright and her head within
-HEAD of her hips: a stranger's scene must not ride along) and it is a turn she can stand out of: both feet lift; she
+HEAD of her hips: a stranger's scene must not ride along) and it is a turn she can stand out of: both feet lift, never both at once (a hop); she
 ends with each foot within SPLAY of her hips and the two together within TWIST, as she began; her head does not lag
 her turn by more than LAG on average; she does not sink. Where her arms are not calm (ARMS, as
 tools/build_starts.py tests them), they are taken from the walk set's own takes, as on the starts there.
@@ -134,7 +134,7 @@ def measured(clip: Clip, rig: Rig) -> dict:
     off = [np.angle(np.exp(1j * (f - hips))) for f in feet]
     rest = float(rig.subset(clip.bones).rest_world[0, 2])
     return {"turn": round(math.degrees(turn), 1), "steps": sum(len(runs(~planted[:, s])) for s in (0, 1)),
-            "both_lift": bool((~planted).any(axis=0).all()), "first": track.first_up(),
+            "both_lift": bool((~planted).any(axis=0).all()), "airborne": int((~planted).all(axis=1).sum()), "first": track.first_up(),
             "seconds": round(len(turning) / clip.fps, 2), "swivel_per_degree": round(swivel / max(turned, 1e-6), 3),
             "both_standing_share": round(pre / max(turned, 1e-6), 3),
             "stance": [[round(float(np.degrees(o[k]))) for o in off] for k in (0, n - 1)],
@@ -150,7 +150,7 @@ def measured(clip: Clip, rig: Rig) -> dict:
 def refused(v: dict) -> list[str]:
     """Why a cut turn is not kept (nothing: it is)."""
     return [why for why, bad in (
-        ("trunk", v["trunk"] > TRUNK), ("head", v["head"] > HEAD), ("one foot", not v["both_lift"]),
+        ("trunk", v["trunk"] > TRUNK), ("head", v["head"] > HEAD), ("one foot", not v["both_lift"]), ("hops", v["airborne"] > 0),
         ("splayed", max(abs(a) for s in v["stance"] for a in s) > SPLAY), ("twisted", max(map(abs, v["twist"])) > TWIST),
         ("sinks", v["sink"] > SINK), ("drifts", v["drift"] > DRIFT), ("head lags", v["head_leads"] < -LAG),
         ("too small", abs(v["turn"]) < math.degrees(TURN))) if bad]

@@ -25,3 +25,12 @@ def test_a_turn_is_measured_as_played_and_refused_where_her_trunk_bows(her_rig, 
     quats = turn.quats.copy()
     quats[:, spine] = quat_mul(bow, quats[:, spine])  # her trunk bowed 40 degrees forward all through
     assert "trunk" in build_turns.refused(build_turns.measured(replace(turn, quats=quats), her_rig))
+
+
+def test_a_turn_with_both_feet_off_the_floor_is_refused_as_a_hop(her_rig, clips):
+    turn = clips["turn_left"]
+    assert "hops" not in build_turns.refused(build_turns.measured(turn, her_rig))
+    planted = turn.planted.copy()
+    lifts = np.flatnonzero(~planted[:, 0])
+    planted[lifts[len(lifts) // 2]] = False  # one frame halfway through her first swing with the other foot up too
+    assert "hops" in build_turns.refused(build_turns.measured(replace(turn, planted=planted), her_rig))
