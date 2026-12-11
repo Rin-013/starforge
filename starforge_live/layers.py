@@ -347,10 +347,12 @@ class Layered:
         front = (m[-2] @ m[-1])[:, 1]  # the front of the head she shows, against the chest
         yaw, pitch = math.atan2(-front[0], front[1]), math.asin(min(max(front[2], -1.0), 1.0))
         now = np.array([math.atan2(-chest[0, 1], chest[1, 1]), math.asin(min(max(chest[2, 1], -1.0), 1.0))])
+        level = rot_z(now[0])  # the room turned as her chest heads: a look's pitch is against the level, so a chest bent
+        # forward (a start, a stop) does not bow her head with it while her eyes look up from under her brow
         heads = now if self.chest is None else now - [float(np.clip(wrap(now[0] - self.chest[0]), -SWAY, SWAY)), 0.0]
         limit = np.array([MAX_YAW, MAX_PITCH])
         if self.chest is not None:  # where the chest heads turned since the last step: the look turns back by as much
-            self.ang = np.clip(self.ang - [wrap(heads[0] - self.chest[0]), heads[1] - self.chest[1]], self.trunk - limit, self.trunk + limit)
+            self.ang = np.clip(self.ang - [wrap(heads[0] - self.chest[0]), 0.0], self.trunk - limit, self.trunk + limit)
         self.chest = heads
         off = wrap(heads[0] - now[0])  # where the chest heads, against the chest
         if self.target is not None:
@@ -359,7 +361,7 @@ class Layered:
             if self.target[0] == "spot":  # what is looked at there, or the place itself at her eye height
                 point = np.array(self.spots[point].get("look") or [*self.spots[point]["pos"], eyes[2]], float)
             self.gaze = point
-            d = chest.T @ (point - eyes)
+            d = level.T @ (point - eyes)
             raw = wrap(math.atan2(-d[0], d[1]) - off)
             if self.want is not None:  # a target held: her head keeps its side until the target is round behind it
                 raw = self.want + wrap(raw - self.want)
@@ -389,10 +391,14 @@ class Layered:
             trunk[self.chain[k]] = m[k] @ after @ part @ after.T
             after = m[k] @ after
         rot[list(trunk)] = quats_from_matrices(np.stack(list(trunk.values())))
-        # the head's turn against the chest as it now is
-        aim = bent.T @ rot_z(self.ang[0] + off) @ rot_x(self.ang[1]) @ np.array([0.0, 1.0, 0.0])
+        # the head's turn in the room, from where the base holds it, about the room's upright and then its own level
+        # side axis: so a look far round over a chest bent forward (and her trunk's twist about that bent chest) does
+        # not tilt her head to one side; taken into the frame of the chest as it now is
+        aim = level @ rot_z(self.ang[0] + off) @ rot_x(self.ang[1]) @ np.array([0.0, 1.0, 0.0])
+        shows = chest @ front
+        yaw, pitch = math.atan2(-shows[0], shows[1]), math.asin(min(max(shows[2], -1.0), 1.0))
         to_yaw = yaw + self.w * wrap(math.atan2(-aim[0], aim[1]) - yaw)
         to_pitch = pitch + self.w * (math.asin(min(max(aim[2], -1.0), 1.0)) - pitch)
-        turn = rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw)  # in the chest's frame
+        turn = bent.T @ chest.T @ rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw) @ chest  # in the chest's frame
         n2 = rot_pow(turn, NECK_SHARE) @ m[-2]
         rot[self.chain[-2:]] = quats_from_matrices(np.stack([n2, n2.T @ turn @ m[-2] @ m[-1]]))
