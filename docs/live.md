@@ -44,7 +44,7 @@ nothing, while she walks her eyes go 3 m ahead along her way, a little low, movi
 message); standing, they go to the camera while it is within about 30 degrees of her face's front, else straight
 ahead. A gaze shift wider than 35 degrees blinks (the page does it). A look is shared out by its size (`layers.split`): a small one is mostly her
 eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
-(18 % of a look round past 80 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
+(35 % of a look round past 70 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
 the look is aimed from between her eyes.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
@@ -64,9 +64,11 @@ alike; a stop that leaves her facing as the spot asks is preferred; and she stan
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
 Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
-than one). On top of it she breathes (12 to 16 breaths a minute, a fraction of a degree in her spine, chest and
-shoulders) and her weight shifts: her pelvis drifts by millimetres and every 10 to 30 s moves 2 to 5 cm onto her
-other leg, her free hip dropping a little. Her feet stay where the take planted them. All of it is seeded.
+than one). On top of it she breathes (12 to 16 breaths a minute, a degree or so in her spine and chest, her
+shoulders rising by a few degrees, enough to be seen at the close camera), her head drifts by a degree or two, and
+her weight shifts: her pelvis drifts by millimetres and every 5 to 12 s moves 3 to 5 cm onto her other leg, her free
+hip dropping a little and her shoulders tilting a little the other way. Her feet stay where the take planted them.
+All of it is seeded.
 
 Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
 it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
@@ -132,6 +134,23 @@ never in this repository.
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
 and the frame after, and further from there than either of those is from its own).
+
+### Turning starts
+
+The ACCAD walk set holds no start from a stand that turns her by more than about 20 degrees, so she would turn on
+the spot first. `tools/build_starts.py` adds real ones to a data folder (every path is an argument; it writes a new
+folder and never changes the one it reads):
+
+```
+python tools/build_starts.py <ACCAD Female 1 BVH folder> <LAFAN1 BVH folder> <avatar.vrm> <data folder> <new data folder>
+```
+
+The new folder is a copy of the old one's `matched/`, `clips/`, `acts/` and `look.json` (without any `start_*` takes
+it held), and its `matched/` gains four stretches, each with its mirror image: ACCAD's B16 (a start turning her about
+70 degrees) and three LAFAN1 ones (about 90, 135 and 167 degrees, the last an about-turn from a stand). The LAFAN1
+performers walk with their elbows bent and their arms held out; on those starts her arms are taken from the data
+folder's own walk takes, at every frame from the one whose legs move most alike, while her legs, hips and back stay
+the start's own. Run it again after the walk set is rebuilt.
 
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
