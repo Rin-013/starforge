@@ -316,8 +316,8 @@ def test_she_looks_at_a_point_holds_at_the_clamp_and_eases_back(her_rig, clips):
     point = np.array([-1.2, 2.4, 1.6])  # ahead to her left, a little above her eyes
     behind = np.array([0.05, -3.0, 1.3])
     out, src = look_run(her_rig, clips, [(0.5, {"type": "look", "at": point.tolist()}), (2.5, {"type": "look", "at": behind.tolist()}),
-                                         (5.0, {"type": "look"})], 7.5)
-    plain = run(her_rig, clips, [], 7.5, layered=False)[1]
+                                         (5.0, {"type": "look"})], 9.0)
+    plain = run(her_rig, clips, [], 9.0, layered=False)[1]
     front, pos = out[int(2.4 * FPS)][:2]
     to = (point - pos) / np.linalg.norm(point - pos)
     assert math.degrees(math.acos(min(float(front @ to), 1.0))) < KEPT
@@ -484,7 +484,7 @@ def test_her_head_keeps_still_in_the_room_while_her_chest_sways_under_a_look_pas
     src = Layered(Mover({"spine": lambda t: about([0, 0, 1], 6.0 * math.sin(2 * math.pi * 0.9 * t))}), her_rig, ROOM, ACTS)
     point = yaw_point(src, her_rig, 120.0)
     src.command({"type": "look", "at": point})
-    turns = np.array([head_turn(her_rig, src, src.step(DT)) for _ in range(int(4.0 * FPS))])[int(1.5 * FPS):]
+    turns = np.array([head_turn(her_rig, src, src.step(DT)) for _ in range(int(5.5 * FPS))])[int(3.0 * FPS):]
     room = turns[:, 3]
     assert room.max() - room.min() < 2.0, (room.min(), room.max())
     assert np.abs(turns[:, 0]).max() < math.degrees(MAX_YAW + SWAY) + 0.5, np.abs(turns[:, 0]).max()
@@ -549,7 +549,7 @@ def look_at(rig, yaw, pitch, seconds=2.5):
 
 def test_a_look_is_shared_by_its_size(her_rig):
     """A small look is mostly her eyes; past about 25 degrees her head takes most of it; a wide one turns her chest by
-    10 to 20 % of it, and a low one bends it, so her head never hangs at its limit. Her eyes keep at most what they keep
+    a quarter to two fifths of it, and a low one bends it, so her head never hangs at its limit. Her eyes keep at most what they keep
     of a look her head can reach, and a quarter turn (past her head's limit) leaves them under 15 degrees."""
     shares = {}
     for yaw in (10.0, 30.0, 60.0, 90.0, -90.0):
@@ -557,9 +557,9 @@ def test_a_look_is_shared_by_its_size(her_rig):
         shares[yaw] = (last[0] / yaw, last[2] / yaw, yaw - last[0] - last[2])  # chest, head, left for her eyes
     print({k: np.round(v, 2).tolist() for k, v in shares.items()})
     assert shares[10.0][1] < 0.4 and shares[30.0][1] > 0.5  # a small look is mostly her eyes, a bigger one her head's
-    assert abs(shares[10.0][0]) < 0.01 and abs(shares[30.0][0]) < 0.01  # and her chest stays out of it
+    assert abs(shares[10.0][0]) < 0.01 and abs(shares[30.0][0]) < 0.05  # and her chest stays (nearly) out of it
     for yaw in (90.0, -90.0):
-        assert 0.1 <= shares[yaw][0] <= 0.2 and abs(shares[yaw][2]) < 15.0, shares[yaw]  # (her head at its limit)
+        assert 0.25 <= shares[yaw][0] <= 0.4 and abs(shares[yaw][2]) < 15.0, shares[yaw]  # (her head at its limit)
     for yaw, (_, _, eyes) in list(shares.items())[:3]:
         assert abs(eyes) <= math.degrees(EYES[0]) + 0.5 and eyes * yaw > 0.0, (yaw, eyes)
     low = look_at(her_rig, 0.0, -45.0)[-1]

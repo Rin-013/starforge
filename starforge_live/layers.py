@@ -48,19 +48,22 @@ SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times 
 # An act never moves her fingers by its clip (capture of a stranger's hands, or none): her own living curl stays, and
 # while an act holds an arm, that hand opens toward straight as far as the act's `hand` says, eased in and out on OMEGA.
 HANDS = ("arm_left", "arm_right")
-LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
-MAX_YAW, MAX_PITCH = math.radians(60.0), math.radians(35.0)  # how far the head turns against where the chest heads
-# (with SWAY at most 68 degrees of yaw against the chest: a person's turn; what is further round her head does not reach)
+LOOK_OMEGA = 4.5  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared): a 90 degree
+# look peaks near 150 degrees a second and is 90 % there in 0.9 s, a person's unhurried turn; and her head never turns
+# faster than LOOK_RATE against her chest (a look from one shoulder over to the other is not a whip)
+LOOK_RATE = math.radians(140.0)  # rad/s
+MAX_YAW, MAX_PITCH = math.radians(50.0), math.radians(35.0)  # how far the head turns against where the chest heads
+# (with SWAY at most 58 degrees of yaw against the chest: a person's easy turn; what is further round she does not crane to)
 NECK_SHARE = 0.4  # of the head's turn, the neck takes this much and the head the rest
 # A look is shared out by its size as people share it: her eyes keep up to about EYES of it (yaw, pitch), so a small
 # look is mostly her eyes; past that her head takes the rest; and of a wide look her trunk (spine and chest) takes a
-# share TRUNK = (share, from, to, of at most; degrees), coming in between from and to: 18 % of a look round past
-# 80 degrees, 25 % of one down (or up) past 45. Her eyes go first (the page aims them at once), her head follows on
+# share TRUNK = (share, from, to, of at most; degrees), coming in between from and to: 35 % of a look round past
+# 70 degrees, 25 % of one down (or up) past 45. Her eyes go first (the page aims them at once), her head follows on
 # LOOK_OMEGA and her trunk on the slower TRUNK_OMEGA. (A VRM's look-at range map may turn its eye bones by a small part
 # of what they are asked to turn, so what her eyes keep is held to the low end of a person's comfortable range.)
 EYES = np.radians([10.0, 8.0])
-TRUNK = ((0.18, 40.0, 80.0, 90.0), (0.25, 15.0, 45.0, 60.0))
-TRUNK_OMEGA = 4.0  # 1/s
+TRUNK = ((0.35, 20.0, 70.0, 90.0), (0.25, 15.0, 45.0, 60.0))
+TRUNK_OMEGA = 3.0  # 1/s
 BEHIND = math.radians(160.0)  # a new target this far round or more is behind her: she turns her head on the side it is on
 SWAY = math.radians(8.0)  # the clamp is against where her chest heads; the sway of her stride inside this is the neck's
 # Looking at nothing while she walks, her eyes go AHEAD metres along the way her hips travel (smoothed on PACE_OMEGA,
@@ -370,7 +373,9 @@ class Layered:
             if self.w < 1e-3:
                 self.ang, self.ang_v = want, np.zeros(2)
             else:
-                self.ang, self.ang_v = spring(self.ang, self.ang_v, want, LOOK_OMEGA, dt)
+                ang, v = spring(self.ang, self.ang_v, want, LOOK_OMEGA, dt)
+                self.ang = self.ang + np.clip(ang - self.ang, -LOOK_RATE * dt, LOOK_RATE * dt)
+                self.ang_v = np.clip(v, -LOOK_RATE, LOOK_RATE)
         self.trunk, self.trunk_v = spring(self.trunk, self.trunk_v, self.trunk_to, TRUNK_OMEGA, dt)
         self.w, self.w_v = spring(self.w, self.w_v, 0.0 if self.target is None else 1.0, LOOK_OMEGA, dt)
         if self.target is None and self.w < 1e-4:
