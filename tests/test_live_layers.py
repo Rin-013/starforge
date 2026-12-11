@@ -490,6 +490,20 @@ def test_her_head_keeps_still_in_the_room_while_her_chest_sways_under_a_look_pas
     assert np.abs(turns[:, 0]).max() < math.degrees(MAX_YAW + SWAY) + 0.5, np.abs(turns[:, 0]).max()
 
 
+def test_a_chest_bent_forward_does_not_bow_her_head_under_a_look(her_rig):
+    """Her chest is bent 15 degrees forward (as in a start or a stop) while she looks at a level point ahead, and at one
+    past the clamp on her left: her head stays level instead of bowing with her chest while her eyes look up."""
+    for degrees in (0.0, 100.0):
+        src = Layered(Mover({"chest": lambda t: about([1, 0, 0], -15.0 + 0 * t)}), her_rig, ROOM, ACTS)
+        frame = src.step(DT)
+        pos = head_front(her_rig, src.bones, frame.rotations.astype(float))[1] + frame.root_position
+        a = math.radians(degrees)
+        src.command({"type": "look", "at": (pos + 2.0 * np.array([-math.sin(a), math.cos(a), 0.0])).tolist()})
+        pitch = [math.degrees(math.asin(head_front(her_rig, src.bones, src.step(DT).rotations.astype(float))[0][2]))
+                 for _ in range(int(3.0 * FPS))][int(2.0 * FPS):]
+        assert max(abs(p) for p in pitch) < 2.0, (degrees, min(pitch), max(pitch))
+
+
 def test_her_head_turns_no_further_round_than_a_person_s(her_rig):
     """She looks at a point far round on her right while her body turns 30 degrees to her left and then stands, so
     where her chest heads is left SWAY behind her chest: her head turns no further than a person's does against her
