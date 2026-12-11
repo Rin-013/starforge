@@ -46,13 +46,15 @@ LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step 
 FOLLOW = 0.1  # ... and after a turn's last step when her next step follows at once
 JOLT_COST = 1.0  # cutting a walk to a path: a jump between frames of different walking speed costs this much per m/s
 # Standing life, put on a recorded idle by the controller's clock (seeded): her breath, and a slow shift of her weight.
-# The legs are re-solved to the planted feet as ever. All at the low end, so she stands calmly.
+# The legs are re-solved to the planted feet as ever. Calm, but large enough to be seen at the close camera.
 BREATHS = (12.0, 16.0)  # breaths a minute, chosen between
-BREATH = (0.2, 0.4, 0.5)  # degrees at the top of a breath: spine and chest lift, shoulders rise (her neck keeps her head)
-SHIFT = (0.01, 0.025, 10.0, 30.0, 1.5)  # her pelvis stands this far off centre on the leg she leans on (m, between),
+BREATH = (0.6, 1.4, 4.0)  # degrees at the top of a breath: spine and chest lift, shoulders rise (her neck keeps her head)
+SHIFT = (0.03, 0.05, 5.0, 12.0, 1.6)  # her pelvis stands this far off centre on the leg she leans on (m, between),
 # moving to the other leg every so many seconds (between), over the last number of seconds
 SWAY = ((0.003, 0.13), (0.002, 0.31), (0.0025, 0.19))  # the pelvis's slow drift (m, Hz): across, across, forward
-ROLL = math.radians(0.6) / 0.01  # pelvis roll per metre off centre (her free hip drops; her spine keeps her chest)
+ROLL = math.radians(0.6) / 0.01  # pelvis roll per metre off centre (her free hip drops; her spine turns her chest
+LEAN = 0.4  # of that roll back the other way, so her shoulders tilt against her hips as a person's do)
+HEAD = ((2.0, 6.1), (1.5, 8.3), (1.2, 10.7))  # her neck's slow drift standing (degrees, period s): turn, nod, tilt
 
 
 def _yaw_quat(a: np.ndarray | float) -> np.ndarray:
@@ -366,6 +368,7 @@ class ClipController:
         life = np.random.default_rng([seed, 1])  # her breath and weight shifts
         self.breath = (60.0 / life.uniform(*BREATHS), life.uniform(0.0, 2.0 * math.pi))
         self.sway = life.uniform(0.0, 2.0 * math.pi, len(SWAY))
+        self.head = np.random.default_rng([seed, 3]).uniform(0.0, 2.0 * math.pi, len(HEAD))  # (its own draws)
         self.shifts, self.life = [(0.0, 0.0)], life  # (when, how far off centre to her right, m)
         self.body_ix = {n: body.index(n) for n in body}
         live = rig.subset(body)
@@ -405,8 +408,8 @@ class ClipController:
         return self.idle
 
     def _alive(self, reel: Reel) -> Reel:
-        """An idle reel with her breath and weight shift put on it, by the controller's clock, so that one idle reel
-        goes on where the last left off. The hips move, the feet stay: _frame re-solves the legs to them."""
+        """An idle reel with her breath, weight shift and a slow drift of her head put on it, by the controller's clock,
+        so that one idle reel goes on where the last left off. The hips move, the feet stay: _frame re-solves the legs to them."""
         t = self.time + np.arange(len(reel.yaw)) / reel.fps
         while self.shifts[-1][0] < t[-1]:  # her weight goes to the other leg every so often
             when, was = self.shifts[-1]
@@ -428,8 +431,10 @@ class ClipController:
         roll = -ROLL * across
         q, ix = reel.body, self.body_ix
         q[:, 0] = quat_mul(q[:, 0], _about(1, roll))
-        for name, add in (("spine", quat_mul(_about(1, -roll), _about(0, spine))), ("chest", _about(0, chest)),
-                          ("neck", _about(0, -spine - chest))):
+        turn, nod, tilt = (math.radians(a) * np.sin(2.0 * math.pi * t / p + ph) for (a, p), ph in zip(HEAD, self.head))
+        neck = quat_mul(quat_mul(_about(2, turn), _about(0, nod - spine - chest)), _about(1, tilt))
+        for name, add in (("spine", quat_mul(_about(1, -(1.0 + LEAN) * roll), _about(0, spine))), ("chest", _about(0, chest)),
+                          ("neck", neck)):
             q[:, ix[name]] = quat_mul(q[:, ix[name]], add)
         for side, sgn in (("left", -1.0), ("right", 1.0)):  # the shoulder rises, the arm hangs as it hung
             q[:, ix[side + "Shoulder"]] = quat_mul(q[:, ix[side + "Shoulder"]], _about(1, -sgn * shoulder))

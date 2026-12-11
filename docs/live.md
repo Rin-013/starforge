@@ -44,7 +44,7 @@ nothing, while she walks her eyes go 3 m ahead along her way, a little low, movi
 message); standing, they go to the camera while it is within about 30 degrees of her face's front, else straight
 ahead. A gaze shift wider than 35 degrees blinks (the page does it). A look is shared out by its size (`layers.split`): a small one is mostly her
 eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
-(18 % of a look round past 80 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
+(35 % of a look round past 70 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
 the look is aimed from between her eyes.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
@@ -64,9 +64,11 @@ alike; a stop that leaves her facing as the spot asks is preferred; and she stan
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
 Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
-than one). On top of it she breathes (12 to 16 breaths a minute, a fraction of a degree in her spine, chest and
-shoulders) and her weight shifts: her pelvis drifts by millimetres and every 10 to 30 s moves 2 to 5 cm onto her
-other leg, her free hip dropping a little. Her feet stay where the take planted them. All of it is seeded.
+than one). On top of it she breathes (12 to 16 breaths a minute, a degree or so in her spine and chest, her
+shoulders rising by a few degrees, enough to be seen at the close camera), her head drifts by a degree or two, and
+her weight shifts: her pelvis drifts by millimetres and every 5 to 12 s moves 3 to 5 cm onto her other leg, her free
+hip dropping a little and her shoulders tilting a little the other way. Her feet stay where the take planted them.
+All of it is seeded.
 
 Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
 it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing

@@ -33,8 +33,8 @@ def stand(rig, clips, seconds, seed=0):
 
 def test_she_breathes_and_shifts_her_weight_with_her_feet_where_they_stood(her_rig, clips, monkeypatch):
     """Against the same idle without the life on it: her feet are exactly where they were; her pelvis shifts across
-    by one to two and a half centimetres (and drifts by millimetres), never more; her chest lifts with a breath 12 to
-    20 times a minute, by under a degree. The same seed gives the same body, another seed another."""
+    by three to five centimetres (and drifts by millimetres), never more; her chest lifts with a breath 12 to 20 times
+    a minute, by one to five degrees top to bottom (enough to be seen at the close camera). The same seed gives the same body, another seed another."""
     hips, feet, chest = stand(her_rig, clips, 40.0)
     again = stand(her_rig, clips, 40.0)
     other = stand(her_rig, clips, 40.0, seed=3)
@@ -49,7 +49,7 @@ def test_she_breathes_and_shifts_her_weight_with_her_feet_where_they_stood(her_r
     spec = np.abs(np.fft.rfft(breath - breath.mean()))
     hz = np.fft.rfftfreq(len(breath), DT)[1 + int(np.argmax(spec[1:]))]
     print(f"breath: {60 * hz:.1f} a minute, chest {np.ptp(breath):.2f} degrees top to bottom")
-    assert BREATHS[0] - 1.0 <= 60 * hz <= BREATHS[1] + 1.0 and 0.3 < np.ptp(breath) < 2.0
+    assert BREATHS[0] - 1.0 <= 60 * hz <= BREATHS[1] + 1.0 and 1.0 < np.ptp(breath) < 5.0
 
 
 def test_she_never_plays_the_same_idle_twice_running_when_she_has_another(her_rig, clips):
