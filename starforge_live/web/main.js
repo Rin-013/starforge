@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The stage: draws the avatar in her room from pose frames streamed by the Python side (see contract.py).
-//   /            live: frames from /live at 60 Hz, buffered one tick and interpolated to the display rate
+//   /            live: frames from /live at 60 Hz, buffered a tick and their measured lateness, interpolated to the display rate
 //   /?mode=step  lockstep for the recorder: window.stage.step(dt) asks /step for one frame and renders it
 //   ?cam=wide|follow|close
 import * as THREE from 'three';
@@ -124,6 +124,8 @@ function decode(buffer) {
   return { t: a[0], p: a.subarray(1, 4), q: a.subarray(4) };
 }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+const JUMP = 0.5;  // m: her hips moved further than this in one frame (a reset puts her elsewhere): springs start again
+const lastHips = new THREE.Vector3();
 let posed = false;
 function applyFrame(f0, f1, u) {
   // the wire is VRM 1.0 style; VRM 0.x normalized bones see the world turned half a turn: negate x and z
@@ -135,25 +137,50 @@ function applyFrame(f0, f1, u) {
   }
   const lerp = (k) => f0.p[k] + (f1.p[k] - f0.p[k]) * u;
   if (hipsIndex >= 0) hipsNode.position.set(s * lerp(0), lerp(1), s * lerp(2));
-  if (!posed) {  // springs start from the first pose, not from the T-pose
-    vrm.humanoid.update();
+  if (!posed || hipsNode.position.distanceTo(lastHips) > JUMP) {  // springs start from the first pose, not from the
+    vrm.humanoid.update();                                          // T-pose, and from where a jump put her
     vrm.scene.updateMatrixWorld(true);
     carry();
     vrm.springBoneManager?.reset();
     posed = true;
   }
+  lastHips.copy(hipsNode.position);
 }
 
-// ---- alive without commands: blinks, and eyes on what she looks at (the camera when at nothing) with small saccades ----
+// ---- alive without commands: blinks, and eyes on what she looks at with small saccades. The server's gaze message
+// names the point (what she looks at, or her way ahead as she walks); with none she stands at nothing: her eyes go
+// to the camera while it is within her eyes' easy reach of her face's front (in at CAM_IN, out past CAM_OUT), else
+// straight ahead. A shift of her gaze wider than BLINK_SHIFT blinks, as people blink with a big eye-and-head turn ----
 const rand = makeRng(11);
 const lookTarget = new THREE.Object3D();
 scene.add(lookTarget);
 vrm.lookAt.target = lookTarget;
-let gaze = null;  // the point she looks at (the server's gaze message), or null
+let gaze = null;  // the point her eyes go to (the server's gaze message), or null
 let nextBlink = 1.5, blinkAge = -1, nextSaccade = 0.5;
 const saccade = new THREE.Vector2();
 const right = new THREE.Vector3(), up = new THREE.Vector3();
+const CAM_IN = Math.cos(THREE.MathUtils.degToRad(25)), CAM_OUT = Math.cos(THREE.MathUtils.degToRad(35));
+const BLINK_SHIFT = Math.cos(THREE.MathUtils.degToRad(35));
+const eyesAt = new THREE.Vector3(), face = new THREE.Vector3(), toCam = new THREE.Vector3(), aim = new THREE.Vector3();
+const aimDir = new THREE.Vector3(), lastDir = new THREE.Vector3(), qHead = new THREE.Quaternion(), qFace = new THREE.Quaternion();
+let onCamera = true, aimed = false;
 function updateFace(dt) {
+  vrm.lookAt.getLookAtWorldPosition(eyesAt);
+  // her face's front: where the look-at turns her eyes by nothing (three-vrm's VRMLookAt.lookAt solved for zero)
+  qFace.copy(vrm.lookAt._restHeadWorldQuaternion).invert().premultiply(vrm.lookAt.getLookAtWorldQuaternion(qHead));
+  face.copy(vrm.lookAt.faceFront).applyQuaternion(qFace);
+  const cam = toCam.subVectors(camera.position, eyesAt).normalize().dot(face);
+  onCamera = cam > (onCamera ? CAM_OUT : CAM_IN);
+  if (gaze) aim.copy(gaze);
+  else if (onCamera) aim.copy(camera.position);
+  else aim.copy(eyesAt).addScaledVector(face, 3);
+  aimDir.subVectors(aim, eyesAt).normalize();
+  if (aimed && aimDir.dot(lastDir) < BLINK_SHIFT && blinkAge < 0) {
+    blinkAge = 0;
+    nextBlink = Math.max(nextBlink, 1);
+  }
+  lastDir.copy(aimDir);
+  aimed = true;
   nextBlink -= dt;
   if (nextBlink <= 0) {
     blinkAge = 0;
@@ -172,7 +199,6 @@ function updateFace(dt) {
     nextSaccade = 0.4 + rand() * 2.2;
     saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05);
   }
-  const aim = gaze ?? camera.position;
   const d = aim.distanceTo(herPos);
   right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(saccade.x * d);
   up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(saccade.y * d);
@@ -249,19 +275,24 @@ if (LOCKSTEP) {
     send({ type: 'step', dt });
   });
 } else {
-  const frames = [];
+  // Played behind the newest frame by a tick and by how late frames came in the last two seconds (each frame's
+  // arrival less its time, against the soonest of them; at most three ticks more): the server's clock sends some
+  // frames up to a tick late, and a frame not yet here would hold her pose.
+  const frames = [], late = [];
   let playT = null;
   const live = () => connect('/live', (f) => {
-    if (frames.length && f.t < frames.at(-1).t) frames.length = 0;  // the source restarted
+    if (frames.length && f.t < frames.at(-1).t) frames.length = late.length = 0;  // the source restarted
     frames.push(f);
     if (frames.length > 30) frames.shift();
+    late.push(performance.now() / 1000 - f.t);
+    if (late.length > 120) late.shift();
   }).then((ws) => ws.addEventListener('close', () => setTimeout(live, 1000)));
   live();
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     if (frames.length) {
-      const goal = frames.at(-1).t - TICK;  // one tick behind the newest frame
+      const goal = frames.at(-1).t - TICK - Math.min(Math.max(...late) - Math.min(...late), 3 * TICK);
       playT = playT === null || Math.abs(goal - playT) > 0.25 ? goal : playT + dt + (goal - playT - dt) * Math.min(1, 3 * dt);
       let i = frames.length - 1;
       while (i > 0 && frames[i - 1].t > playT) i--;

@@ -37,8 +37,13 @@ way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stan
 (the spot faces back at her, furniture is in the way, the way round is over a metre longer) she walks straight
 there and turns on the spot. A spot may also say what is looked at there (`look`: a point `[x, y, height]`, the desk
 top at the desk); a look at a spot without one aims at the place itself at her eye height. While she looks at
-something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes); looking at
-nothing, her eyes are on the camera.
+something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes). Looking at
+nothing, while she walks her eyes go 3 m ahead along her way, a little low, moving on in small jumps (also a `gaze`
+message); standing, they go to the camera while it is within about 30 degrees of her face's front, else straight
+ahead. A gaze shift wider than 35 degrees blinks (the page does it). A look is shared out by its size (`layers.split`): a small one is mostly her
+eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
+(18 % of a look round past 80 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
+the look is aimed from between her eyes.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
 holds `turn_left*.npz`, `turn_right*.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
@@ -56,6 +61,11 @@ the set covers, past 25 degrees, she still turns on the spot first); frames foll
 alike; a stop that leaves her facing as the spot asks is preferred; and she stands as her last step left her, her
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
+Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
+than one). On top of it she breathes (12 to 16 breaths a minute, a fraction of a degree in her spine, chest and
+shoulders) and her weight shifts: her pelvis drifts by millimetres and every 10 to 30 s moves 2 to 5 cm onto her
+other leg, her free hip dropping a little. Her feet stay where the take planted them. All of it is seeded.
+
 Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
 it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
@@ -71,7 +81,10 @@ listens there (`starforge_live/world.py`):
   and which places the room has, and one `starforge/state`;
 - the list of actions is built from data: `go_to {"place": ...}` (the `enum` is the room's named spots) and
   `stand_still`; one action per act her body can play (the private `acts/acts.json`, each under its own name with
-  its description, no parameters); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
+  its description, no parameters; an entry may also say `"hand"`, a number from 0 to 1: how curled the hand of an
+  arm the act holds stays, 0 open with the fingers straight, 1 her own relaxed curl, the default. An act never moves
+  her fingers by its clip: her own curl, which breathes slowly and closes a little as her arm swings forward, stays,
+  opened as far as `hand` says while the act holds the arm and eased in and out with it); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
   has layers (`starforge_live/layers.py`). A description says what she can do as a plain verb phrase that can
   follow "I", with the action's parameter in braces (`walk over to the {place}`), so a mind can read each action
   and each of its values as one sentence of hers; an act's description in `acts.json` is best written the same way;

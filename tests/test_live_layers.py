@@ -13,11 +13,12 @@ from starforge_live import clipwalk
 from starforge_live.clipwalk import ClipController
 from starforge_live.contract import LiveFrame
 from starforge_live.footik import quats_from_matrices, rot_x, rot_y, rot_z
-from starforge_live.layers import CHANNELS, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
+from starforge_live.layers import AHEAD, CHANNELS, DROP, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
 from starforge_live.locomotion import LocomotionController
 from starforge_live.retarget import Clip, matrices
 
 DT = 1.0 / FPS
+KEPT = math.degrees(float(np.linalg.norm(EYES))) + 1.0  # degrees: her head turns toward a point, leaving her eyes no more than they keep
 ARM_L = ("leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand")
 ARM_R = tuple(n.replace("left", "right") for n in ARM_L)
 
@@ -278,7 +279,8 @@ def test_the_look_holds_its_point_over_a_head_act(her_rig, clips):
     out, _ = look_run(her_rig, clips, [(0.0, {"type": "look", "at": point.tolist()}), (1.5, {"type": "act", "name": "nod"}),
                                        (2.6, {"type": "look"}), (3.0, {"type": "act", "name": "nod"})], 4.0)
     off = [math.degrees(math.acos(min(float(f @ ((point - p) / np.linalg.norm(point - p))), 1.0))) for f, p, _, _ in out]
-    assert off[int(1.4 * FPS)] < 3.0 and max(off[int(1.5 * FPS):int(2.5 * FPS)]) < 3.0
+    nod = off[int(1.5 * FPS):int(2.5 * FPS)]
+    assert off[int(1.4 * FPS)] < KEPT and max(nod) < KEPT and max(nod) - min(nod) < 3.0, (off[int(1.4 * FPS)], min(nod), max(nod))
     pitch = [math.degrees(math.asin(f[2])) for f, _, _, _ in out[int(3.0 * FPS):]]
     assert max(pitch) - min(pitch) > 15.0  # after the look is cleared the nod shows
 
@@ -308,7 +310,7 @@ def look_run(rig, clips, script, seconds, room=ROOM):
 
 
 def test_she_looks_at_a_point_holds_at_the_clamp_and_eases_back(her_rig, clips):
-    """(e) A reachable point: her head's front ends within a few degrees of it. A point behind her: she turns her head
+    """(e) A reachable point: her head turns toward it, leaving her eyes no more than they keep. A point behind her: she turns her head
     as far as it goes (MAX_YAW against where her chest heads, which leaves her chest SWAY each way) and holds there.
     Never a jump between frames, and when the look is cleared her head is the base's again."""
     point = np.array([-1.2, 2.4, 1.6])  # ahead to her left, a little above her eyes
@@ -318,7 +320,7 @@ def test_she_looks_at_a_point_holds_at_the_clamp_and_eases_back(her_rig, clips):
     plain = run(her_rig, clips, [], 7.5, layered=False)[1]
     front, pos = out[int(2.4 * FPS)][:2]
     to = (point - pos) / np.linalg.norm(point - pos)
-    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < 3.0
+    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < KEPT
     yaws = []
     for front, _, chest, _ in out[int(3.5 * FPS):int(5.0 * FPS)]:
         f = chest.T @ front
@@ -346,7 +348,7 @@ def test_a_spot_that_says_what_is_looked_at_there_is_looked_at_there(her_rig, cl
     out, _ = look_run(her_rig, clips, [(0.0, {"type": "look", "spot": "centre"})], 2.0, room)
     front, pos = out[-1][:2]
     to = (thing - pos) / np.linalg.norm(thing - pos)
-    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < 3.0
+    assert math.degrees(math.acos(min(float(front @ to), 1.0))) < KEPT
 
 
 class Recorder:
@@ -428,7 +430,7 @@ def test_her_head_stays_on_the_target_while_her_body_turns(her_rig):
         front, pos, _ = head_front(her_rig, src.bones, f.rotations.astype(float))
         to = point - (pos + f.root_position)
         off.append(math.degrees(math.acos(min(float(front @ to / np.linalg.norm(to)), 1.0))))
-    assert max(off[int(0.8 * FPS):]) < 4.0, max(off[int(0.8 * FPS):])
+    assert max(off[int(0.8 * FPS):]) < KEPT, max(off[int(0.8 * FPS):])
 
 
 class Mover(Recorder):
@@ -521,3 +523,139 @@ def test_a_held_target_behind_her_keeps_her_head_on_one_side(her_rig):
     src.command({"type": "look", "at": point})
     yaw = np.array([head_turn(her_rig, src, src.step(DT))[0] for _ in range(int(4.0 * FPS))])[int(0.8 * FPS):]
     assert yaw.max() < 10.0 - math.degrees(MAX_YAW), (yaw.min(), yaw.max())
+
+
+def trunk_and_head(rig, src, frame):
+    """Her chest's yaw and pitch in the room, and her head's yaw and pitch against her chest (degrees)."""
+    sub = rig.subset(tuple(src.bones))
+    m = matrices(frame.rotations.astype(float)[[src.bones.index(n) for n in sub.names]])
+    world = [None] * len(sub.names)
+    for i, p in enumerate(sub.parents):
+        world[i] = m[i] if p < 0 else world[p] @ m[i]
+    chest, head = world[sub.index("chest")], world[sub.index("head")]
+    h = (chest.T @ head)[:, 1]
+    return np.degrees([math.atan2(-chest[0, 1], chest[1, 1]), math.asin(chest[2, 1]), math.atan2(-h[0], h[1]), math.asin(h[2])])
+
+
+def look_at(rig, yaw, pitch, seconds=2.5):
+    """A still body looks at a point 2 m away, `yaw` and `pitch` degrees off her front: every frame's trunk_and_head."""
+    src = Layered(Mover({}), rig, ROOM, ACTS)
+    frame = src.step(DT)
+    _, pos, _ = head_front(rig, src.bones, frame.rotations.astype(float))
+    y, p = math.radians(yaw), math.radians(pitch)
+    src.command({"type": "look", "at": (pos + frame.root_position + 2.0 * np.array([-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p)])).tolist()})
+    return np.array([trunk_and_head(rig, src, src.step(DT)) for _ in range(int(seconds * FPS))])
+
+
+def test_a_look_is_shared_by_its_size(her_rig):
+    """A small look is mostly her eyes; past about 25 degrees her head takes most of it; a wide one turns her chest by
+    10 to 20 % of it, and a low one bends it, so her head never hangs at its limit. Her eyes keep at most what they keep
+    of a look her head can reach, and a quarter turn (past her head's limit) leaves them under 15 degrees."""
+    shares = {}
+    for yaw in (10.0, 30.0, 60.0, 90.0, -90.0):
+        last = look_at(her_rig, yaw, 0.0)[-1]
+        shares[yaw] = (last[0] / yaw, last[2] / yaw, yaw - last[0] - last[2])  # chest, head, left for her eyes
+    print({k: np.round(v, 2).tolist() for k, v in shares.items()})
+    assert shares[10.0][1] < 0.4 and shares[30.0][1] > 0.5  # a small look is mostly her eyes, a bigger one her head's
+    assert abs(shares[10.0][0]) < 0.01 and abs(shares[30.0][0]) < 0.01  # and her chest stays out of it
+    for yaw in (90.0, -90.0):
+        assert 0.1 <= shares[yaw][0] <= 0.2 and abs(shares[yaw][2]) < 15.0, shares[yaw]  # (her head at its limit)
+    for yaw, (_, _, eyes) in list(shares.items())[:3]:
+        assert abs(eyes) <= math.degrees(EYES[0]) + 0.5 and eyes * yaw > 0.0, (yaw, eyes)
+    low = look_at(her_rig, 0.0, -45.0)[-1]
+    assert -0.3 * 45.0 <= low[1] <= -0.15 * 45.0, low  # her chest bends to a low look
+    assert low[3] > -35.0 + 5.0 and -45.0 - low[1] - low[3] >= -math.degrees(EYES[1]) - 0.5, low
+
+
+def test_her_eyes_go_first_her_head_follows_and_her_trunk_last(her_rig):
+    """Her eyes are told the point on the step the look starts; 50 ms later her head has made under a tenth of its
+    turn; her chest comes to nine tenths of its turn after her head does."""
+    src = Layered(Mover({}), her_rig, ROOM, ACTS)
+    src.step(DT)
+    point = yaw_point(src, her_rig, 90.0)
+    src.command({"type": "look", "at": point})
+    turns = []
+    for k in range(int(2.5 * FPS)):
+        turns.append(trunk_and_head(her_rig, src, src.step(DT)))
+        if k == 0:
+            assert np.allclose(src.gaze, point)
+    turns = np.array(turns)
+    head = turns[:, 0] + turns[:, 2]  # her head's yaw in the room
+    assert head[int(0.05 * FPS)] < 0.1 * head[-1]
+    first = [int(np.argmax(np.abs(v) >= 0.9 * abs(v[-1]))) for v in (head, turns[:, 0])]
+    print("head and chest at nine tenths (ms):", [round(1000 * k * DT) for k in first])
+    assert first[0] < first[1]
+
+
+def test_a_look_is_aimed_from_her_eyes(her_rig):
+    """Where the rig has eyes, a spot with nothing named to look at is looked at level with her eyes, not her head joint."""
+    eyes = her_rig.rest_world[her_rig.index("head")] + np.array([0.0, 0.03, 0.06], np.float32)
+    rig = type(her_rig)(her_rig.names + ("leftEye", "rightEye"), np.append(her_rig.parents, [her_rig.index("head")] * 2).astype(np.int32),
+                        np.vstack([her_rig.offsets, [[-0.03, 0.03, 0.06], [0.03, 0.03, 0.06]]]).astype(np.float32),
+                        np.vstack([her_rig.rest_world, [eyes - [0.03, 0, 0], eyes + [0.03, 0, 0]]]).astype(np.float32), her_rig.vrm_version)
+    for r, height in ((her_rig, her_rig.rest_world[her_rig.index("head"), 2]), (rig, eyes[2])):
+        src = Layered(Mover({}), r, ROOM, ACTS)
+        src.command({"type": "look", "spot": "centre"})
+        src.step(DT)
+        assert abs(src.gaze[2] - height) < 1e-4, (src.gaze, height)
+
+
+def test_walking_at_nothing_her_eyes_go_ahead_along_her_way(her_rig, clips):
+    """Looking at nothing she stands with no gaze (the page aims her eyes then). Walking, her eyes go AHEAD metres along
+    the way her hips go and DROP below her eye height, moving on in jumps; standing again, no gaze."""
+    src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    roots, gazes = [], []
+    for k in range(int(9.0 * FPS)):
+        if k == int(0.5 * FPS):
+            src.command(WALK[1])
+        roots.append(src.step(DT).root_position.astype(float))
+        gazes.append(None if src.gaze is None else np.array(src.gaze))
+    roots = np.array(roots)
+    assert gazes[int(0.4 * FPS)] is None and gazes[-1] is None
+    half = int(0.25 * FPS)
+    walking = [k for k in range(2 * half, len(roots) - half) if min(np.linalg.norm(roots[k + half, :2] - roots[k - half, :2]),
+                                                                np.linalg.norm(roots[k, :2] - roots[k - 2 * half, :2])) > 0.6 * 2 * half * DT]
+    assert len(walking) > FPS
+    for k in walking:
+        way = roots[k + half, :2] - roots[k - half, :2]
+        to = gazes[k][:2] - roots[k, :2]
+        assert abs(np.linalg.norm(to) - AHEAD) < 0.4 and np.degrees(np.arccos(to @ way / np.linalg.norm(to) / np.linalg.norm(way))) < 20.0, k
+        assert abs(gazes[k][2] - (roots[k, 2] + src.eye_up - DROP)) < 0.1, k
+    jumps = sum(1 for a, b in zip(gazes, gazes[1:]) if a is not None and b is not None and not np.array_equal(a, b))
+    print("eye jumps while walking:", jumps, "over", len(walking), "walking frames")
+    assert jumps < len(walking) / 4
+
+
+def test_an_act_opens_its_hand_as_far_as_the_table_says_and_never_moves_the_fingers_by_its_clip(her_rig, clips, tmp_path):
+    """An act whose `hand` is 0 opens the hand of the arm it holds (eased in and out); the other hand is the base's
+    exactly; once it is over the hand is the base's again. An act without `hand` leaves her curl as it is, even where
+    its clip holds fingers of its own. The table refuses a hand that is not a number from 0 to 1."""
+    fingers = {f"left{f}Proximal": (lambda t: np.tile(about([0, 1, 0], 40.0), (len(t), 1))) for f in ("Index", "Little")}
+    acts = {"open": Act(clip_of(_wave(-1.0), 2.0), ("arm_left",), "She waves.", 0.0),
+            "own": Act(clip_of(_wave(-1.0) | fingers, 2.0), ("arm_left",), "She waves.")}
+    base = run(her_rig, clips, [], 4.0, layered=False)[1]
+    bones = ClipController(her_rig, ROOM, clips).bones
+    left, right = ([k for k, n in enumerate(bones) if n.startswith(side) and any(f in n for f in ("Index", "Middle", "Ring", "Little", "Thumb"))]
+                   for side in ("left", "right"))
+    for name, opened in (("open", True), ("own", False)):
+        src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, acts)
+        quat = []
+        for k in range(int(4.0 * FPS)):
+            if k == int(0.5 * FPS):
+                src.command({"type": "act", "name": name, "id": 1})
+            quat.append(src.step(DT).rotations.astype(float))
+        quat = np.stack(quat)
+        straight = angle(quat[:, left], np.array([0.0, 0.0, 0.0, 1.0]))  # how far each finger is from straight
+        assert np.array_equal(quat[:, right], base[:, right]) and np.array_equal(quat[-30:, left], base[-30:, left])
+        if opened:
+            assert straight[int(1.5 * FPS):int(2.4 * FPS)].max() < 1.0 and angle(quat[1:, left], quat[:-1, left]).max() < 3.0
+        else:
+            assert np.allclose(quat[:, left], base[:, left], atol=1e-6)
+    ACTS["wave"].clip.save(tmp_path / "wave.npz")
+    for hand, ok in ((0.3, True), (1, True), (1.5, False), ("open", False)):
+        (tmp_path / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "channels": ["arm_left"], "description": "x", "hand": hand}}), encoding="utf-8")
+        if ok:
+            assert load_acts(tmp_path)["wave"].hand == hand
+        else:
+            with pytest.raises(ValueError):
+                load_acts(tmp_path)

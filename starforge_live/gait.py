@@ -36,6 +36,10 @@ PITCH_KNOTS = ((0.0, 14.0, 0.0), (0.12, 0.0, 0.0), (0.32, 0.0, 0.0), (0.60, -32.
 # finger curl per segment (degrees): proximal, intermediate, distal
 CURL = {"Index": (10.0, 16.0, 10.0), "Middle": (14.0, 20.0, 12.0), "Ring": (18.0, 24.0, 12.0), "Little": (22.0, 26.0, 12.0)}
 THUMB = {"Metacarpal": -14.0, "Proximal": -8.0, "Distal": -12.0}  # thumb fold about the hand's long axis
+# The resting curl lives: each finger curls in and out by FINGER_BREATH of it, slowly (each on its own period between
+# FINGER_PERIODS seconds, seeded), and a hand curls by FINGER_SWING of it more per unit of how far forward its arm
+# hangs (the arm's direction, forward share): a dangling hand closes a little as it swings forward and opens going back.
+FINGER_BREATH, FINGER_PERIODS, FINGER_SWING = 0.06, (5.0, 9.0), 0.4
 NOT_DRIVEN = ("leftEye", "rightEye", "jaw", "upperChest")  # the stage moves the eyes; upperChest stays at rest
 
 
@@ -129,9 +133,19 @@ class Gait:
             ankle = np.append(pos + _r2(yaw, leg["sgn"] * WIDTH_STAND * leg["width"], 0.0), -leg["heel"][2])
             heel = ankle + rot_z(yaw_f) @ leg["heel"]
             self.feet[side] = Foot(leg["sgn"], heel, heel + rot_z(yaw_f) @ (leg["ball"] - leg["heel"]), yaw_f)
-        fingers = self._finger_matrices()  # constant: converted once
+        fingers = self._finger_matrices()  # her resting curl
         self.body = tuple(n for n in self.bones if n not in fingers)
         self.finger_q = quats_from_matrices(np.stack([fingers[n] for n in self.bones if n in fingers])) if fingers else np.zeros((0, 4))
+        names = [n for n in self.bones if n in fingers]
+        self.finger_rv = np.array([2.0 * math.atan2(np.linalg.norm(q[:3]), q[3]) * q[:3] / max(np.linalg.norm(q[:3]), 1e-12)
+                                   for q in self.finger_q]).reshape(-1, 3)  # the curl as rotation vectors
+        self.finger_side = np.array([n.startswith("right") for n in names], dtype=int)  # 0 left, 1 right
+        digit = [next(k for k, f in enumerate(("Thumb", "Index", "Middle", "Ring", "Little")) if f in n) + 5 * s
+                 for n, s in zip(names, self.finger_side)]
+        own = np.random.default_rng([seed, 2])  # (its own draws: the gait's are left as they were)
+        periods = own.uniform(*FINGER_PERIODS, 10)  # one per finger of both hands
+        phases = own.uniform(0.0, TAU, 10)
+        self.finger_wave = (periods[digit], phases[digit])
         # gait state: frozen in mid double support, both feet flat
         self.phase, self.rate, self.rate_v = 0.05, 0.0, 0.0
         self.frozen, self.freeze_at = True, None
@@ -161,6 +175,15 @@ class Gait:
                         if rest == finger + part:
                             out[n] = rot_y(sgn * DEG * curl[k])
         return out
+
+    def fingers(self, t: float, forward: tuple[float, float]) -> np.ndarray:
+        """The finger rotations (xyzw, in `bones` order) at time `t` (s), each arm hanging `forward` (left, right:
+        the forward share of its direction) ahead of her."""
+        period, phase = self.finger_wave
+        k = 1.0 + FINGER_BREATH * np.sin(TAU * t / period + phase) + FINGER_SWING * np.asarray(forward)[self.finger_side]
+        r = self.finger_rv * k[:, None]
+        angle = np.linalg.norm(r, axis=1, keepdims=True)
+        return np.concatenate([r * np.where(angle > 1e-12, np.sin(0.5 * angle) / np.maximum(angle, 1e-12), 0.5), np.cos(0.5 * angle)], axis=1)
 
     # --- feet -------------------------------------------------------------------------------------------------
 
@@ -383,6 +406,7 @@ class Gait:
         mats["head"] = mats["neck"].T @ rel
 
         # arms down at her sides, swinging opposite the legs with a small lag, the elbow bending more going forward
+        forward = {}
         for side, leg in self.legs.items():
             sgn = leg["sgn"]
             sph = ph - TAU * leg["arm_lag"]
@@ -392,9 +416,10 @@ class Gait:
             shrug = 2.0 * DEG - 0.8 * DEG * breath
             mats[side + "Shoulder"] = rot_y(sgn * shrug)
             mats[side + "UpperArm"] = rot_x(swing) @ rot_y(sgn * (72.0 * DEG - shrug))
+            forward[side] = math.sin(swing)
             mats[side + "LowerArm"] = rot_z(sgn * elbow)
             mats[side + "Hand"] = rot_z(sgn * 6.0 * DEG) @ rot_y(sgn * 4.0 * DEG)
         q = quats_from_matrices(np.stack([mats[n] for n in self.body]))
         half = 0.5 * (c.yaw + p_yaw)
         q[0] = quat_mul(np.array([0.0, 0.0, math.sin(half), math.cos(half)]), q[0])
-        return hips, np.concatenate([q, self.finger_q])
+        return hips, np.concatenate([q, self.fingers(self.t, (forward["left"], forward["right"]))])
