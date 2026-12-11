@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The stage: draws the avatar in her room from pose frames streamed by the Python side (see contract.py).
-//   /            live: frames from /live at 60 Hz, buffered one tick and interpolated to the display rate
+//   /            live: frames from /live at 60 Hz, buffered a tick and their measured lateness, interpolated to the display rate
 //   /?mode=step  lockstep for the recorder: window.stage.step(dt) asks /step for one frame and renders it
 //   ?cam=wide|follow|close
 import * as THREE from 'three';
@@ -272,19 +272,24 @@ if (LOCKSTEP) {
     send({ type: 'step', dt });
   });
 } else {
-  const frames = [];
+  // Played behind the newest frame by a tick and by how late frames came in the last two seconds (each frame's
+  // arrival less its time, against the soonest of them; at most three ticks more): the server's clock sends some
+  // frames up to a tick late, and a frame not yet here would hold her pose.
+  const frames = [], late = [];
   let playT = null;
   const live = () => connect('/live', (f) => {
-    if (frames.length && f.t < frames.at(-1).t) frames.length = 0;  // the source restarted
+    if (frames.length && f.t < frames.at(-1).t) frames.length = late.length = 0;  // the source restarted
     frames.push(f);
     if (frames.length > 30) frames.shift();
+    late.push(performance.now() / 1000 - f.t);
+    if (late.length > 120) late.shift();
   }).then((ws) => ws.addEventListener('close', () => setTimeout(live, 1000)));
   live();
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     if (frames.length) {
-      const goal = frames.at(-1).t - TICK;  // one tick behind the newest frame
+      const goal = frames.at(-1).t - TICK - Math.min(Math.max(...late) - Math.min(...late), 3 * TICK);
       playT = playT === null || Math.abs(goal - playT) > 0.25 ? goal : playT + dt + (goal - playT - dt) * Math.min(1, 3 * dt);
       let i = frames.length - 1;
       while (i > 0 && frames[i - 1].t > playT) i--;
