@@ -17,7 +17,8 @@ Commands: {"type": "act", "name": NAME, "id": ID}, {"type": "stop_act", "name": 
 "reset" goes to both. What happened to each act is told by take_events(), and state() is the picture of her body.
 
 The act table (load_acts): a folder holding acts.json = {NAME: {"clip": "FILE.npz", "channels": [...],
-"description": "one plain sentence"}} and the clips beside it.
+"description": "one plain sentence", "hand": 0 to 1 (optional: how far the hand of an arm it claims stays curled, 0
+open, 1 her own relaxed curl, the default)}} and the clips beside it.
 """
 
 from __future__ import annotations
@@ -44,6 +45,9 @@ CHANNELS: dict[str, tuple[str, ...]] = {
 }
 OMEGA = 16.0  # 1/s: what a change of source leaves behind dies away as a critically damped spring (5 % left at 0.3 s)
 SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times it) is gone
+# An act never moves her fingers by its clip (capture of a stranger's hands, or none): her own living curl stays, and
+# while an act holds an arm, that hand opens toward straight as far as the act's `hand` says, eased in and out on OMEGA.
+HANDS = ("arm_left", "arm_right")
 LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
 MAX_YAW, MAX_PITCH = math.radians(60.0), math.radians(35.0)  # how far the head turns against where the chest heads
 # (with SWAY at most 68 degrees of yaw against the chest: a person's turn; what is further round her head does not reach)
@@ -106,17 +110,21 @@ class Act:
     clip: Clip
     channels: tuple[str, ...]
     description: str
+    hand: float = 1.0  # the hand of each arm it claims: 0 open (fingers straight), 1 her own relaxed curl
 
 
 def load_acts(folder: str | Path) -> dict[str, Act]:
     """The act table of a folder: its acts.json and the clips beside it. Each act claims one or more channels, each
-    once (a ValueError says which act does not)."""
+    once, and may say its "hand", a number from 0 to 1 (a ValueError says which act does not)."""
     folder = Path(folder)
     table = json.loads((folder / "acts.json").read_text(encoding="utf-8"))
     for name, e in table.items():
         if not e["channels"] or len(set(e["channels"])) != len(e["channels"]) or not set(e["channels"]) <= set(CHANNELS):
             raise ValueError(f"act {name!r}: channels {e['channels']!r} are not one or more of {list(CHANNELS)}, each once")
-    return {name: Act(Clip.load(folder / e["clip"]), tuple(e["channels"]), e["description"]) for name, e in table.items()}
+        if not isinstance(e.get("hand", 1.0), (int, float)) or not 0.0 <= e.get("hand", 1.0) <= 1.0:
+            raise ValueError(f"act {name!r}: hand {e['hand']!r} is not a number from 0 to 1")
+    return {name: Act(Clip.load(folder / e["clip"]), tuple(e["channels"]), e["description"], float(e.get("hand", 1.0)))
+            for name, e in table.items()}
 
 
 class _Playing:
@@ -146,6 +154,7 @@ class Layered:
         self.ix = {n: i for i, n in enumerate(self.bones)}
         self.layered = [(self.ix[n], ch) for ch, names in CHANNELS.items() for n in names if n in self.ix]
         self.rows = np.array([j for j, _ in self.layered], dtype=int)
+        self.finger_rows = [[self.ix[n] for n in CHANNELS[ch] if n in _FINGERS and n in self.ix] for ch in HANDS]
         sub = rig.subset(tuple(self.bones))
         chain = [sub.index("head")]
         while sub.parents[chain[-1]] >= 0:
@@ -163,6 +172,7 @@ class Layered:
         self.playing: dict[str, _Playing | None] = {ch: None for ch in CHANNELS}
         self.follow: list[_Playing | None] = [None] * len(self.rows)  # what each layered bone followed last step
         self.x, self.v = np.zeros((len(self.rows), 3)), np.zeros((len(self.rows), 3))  # offset (rotation vector), rate
+        self.open, self.open_v = np.zeros(2), np.zeros(2)  # how far each hand is opened from her curl (HANDS), and how fast
         self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
         self.target = None  # ("spot", name) or ("at", point) or None
         self.gaze = None  # the point her eyes go to, in the room (for whoever aims them); None: she stands at nothing
@@ -198,7 +208,7 @@ class Layered:
                 self.events.append({"id": cmd.get("id"), "name": name, "status": "refused"})
                 return
             col = {self.ix[n]: act.clip.bones.index(n) for ch in act.channels for n in CHANNELS[ch]
-                   if n in self.ix and n in act.clip.bones}
+                   if n in self.ix and n in act.clip.bones and n not in _FINGERS}  # her fingers keep hers: see HAND
             p = _Playing(name, cmd.get("id"), act, col)
             for ch in act.channels:  # a busy channel: the old act is cut there and plays on in its others
                 old, self.playing[ch] = self.playing[ch], p
@@ -289,6 +299,13 @@ class Layered:
 
         out = base.copy()
         out[self.rows] = target
+        for k, ch in enumerate(HANDS):  # a hand opens as far as the act holding its arm says
+            p = self.playing[ch]
+            self.open[k], self.open_v[k] = spring(self.open[k], self.open_v[k], 0.0 if p is None else 1.0 - self.acts[p.name].hand, OMEGA, dt)
+            if abs(self.open[k]) < SETTLED and abs(self.open_v[k]) < OMEGA * SETTLED:
+                self.open[k], self.open_v[k] = 0.0, 0.0
+            elif self.finger_rows[k]:
+                out[self.finger_rows[k]] = _exp((1.0 - self.open[k]) * _log(out[self.finger_rows[k]]))
         self.prev, self.last, self.base_prev = self.last, out.copy(), base
         root = frame.root_position.astype(float)
         self._look(out, root, dt)

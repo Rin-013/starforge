@@ -81,7 +81,10 @@ listens there (`starforge_live/world.py`):
   and which places the room has, and one `starforge/state`;
 - the list of actions is built from data: `go_to {"place": ...}` (the `enum` is the room's named spots) and
   `stand_still`; one action per act her body can play (the private `acts/acts.json`, each under its own name with
-  its description, no parameters); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
+  its description, no parameters; an entry may also say `"hand"`, a number from 0 to 1: how curled the hand of an
+  arm the act holds stays, 0 open with the fingers straight, 1 her own relaxed curl, the default. An act never moves
+  her fingers by its clip: her own curl, which breathes slowly and closes a little as her arm swings forward, stays,
+  opened as far as `hand` says while the act holds the arm and eased in and out with it); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
   has layers (`starforge_live/layers.py`). A description says what she can do as a plain verb phrase that can
   follow "I", with the action's parameter in braces (`walk over to the {place}`), so a mind can read each action
   and each of its values as one sentence of hers; an act's description in `acts.json` is best written the same way;

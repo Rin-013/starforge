@@ -624,3 +624,38 @@ def test_walking_at_nothing_her_eyes_go_ahead_along_her_way(her_rig, clips):
     jumps = sum(1 for a, b in zip(gazes, gazes[1:]) if a is not None and b is not None and not np.array_equal(a, b))
     print("eye jumps while walking:", jumps, "over", len(walking), "walking frames")
     assert jumps < len(walking) / 4
+
+
+def test_an_act_opens_its_hand_as_far_as_the_table_says_and_never_moves_the_fingers_by_its_clip(her_rig, clips, tmp_path):
+    """An act whose `hand` is 0 opens the hand of the arm it holds (eased in and out); the other hand is the base's
+    exactly; once it is over the hand is the base's again. An act without `hand` leaves her curl as it is, even where
+    its clip holds fingers of its own. The table refuses a hand that is not a number from 0 to 1."""
+    fingers = {f"left{f}Proximal": (lambda t: np.tile(about([0, 1, 0], 40.0), (len(t), 1))) for f in ("Index", "Little")}
+    acts = {"open": Act(clip_of(_wave(-1.0), 2.0), ("arm_left",), "She waves.", 0.0),
+            "own": Act(clip_of(_wave(-1.0) | fingers, 2.0), ("arm_left",), "She waves.")}
+    base = run(her_rig, clips, [], 4.0, layered=False)[1]
+    bones = ClipController(her_rig, ROOM, clips).bones
+    left, right = ([k for k, n in enumerate(bones) if n.startswith(side) and any(f in n for f in ("Index", "Middle", "Ring", "Little", "Thumb"))]
+                   for side in ("left", "right"))
+    for name, opened in (("open", True), ("own", False)):
+        src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, acts)
+        quat = []
+        for k in range(int(4.0 * FPS)):
+            if k == int(0.5 * FPS):
+                src.command({"type": "act", "name": name, "id": 1})
+            quat.append(src.step(DT).rotations.astype(float))
+        quat = np.stack(quat)
+        straight = angle(quat[:, left], np.array([0.0, 0.0, 0.0, 1.0]))  # how far each finger is from straight
+        assert np.array_equal(quat[:, right], base[:, right]) and np.array_equal(quat[-30:, left], base[-30:, left])
+        if opened:
+            assert straight[int(1.5 * FPS):int(2.4 * FPS)].max() < 1.0 and angle(quat[1:, left], quat[:-1, left]).max() < 3.0
+        else:
+            assert np.allclose(quat[:, left], base[:, left], atol=1e-6)
+    ACTS["wave"].clip.save(tmp_path / "wave.npz")
+    for hand, ok in ((0.3, True), (1, True), (1.5, False), ("open", False)):
+        (tmp_path / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "channels": ["arm_left"], "description": "x", "hand": hand}}), encoding="utf-8")
+        if ok:
+            assert load_acts(tmp_path)["wave"].hand == hand
+        else:
+            with pytest.raises(ValueError):
+                load_acts(tmp_path)

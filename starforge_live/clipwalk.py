@@ -349,10 +349,11 @@ class ClipController:
         mid = 0.5 * (self.planner.lo + self.planner.hi)
         self.pos = mid if self.planner.free_point(mid) else self.planner.center(*self.planner._cell(mid))
         self.yaw = 0.0
-        gait = Gait(rig, seed, self.pos, self.yaw)  # for its resting fingers
+        gait = Gait(rig, seed, self.pos, self.yaw)  # for its fingers
         body = next(iter(clips.values())).bones
         self.bones = body + tuple(b for b in gait.bones if b not in gait.body)
-        self.finger_q = gait.finger_q
+        self.gait = gait
+        self.arm_rows = [body.index(n) for n in ("leftShoulder", "leftUpperArm", "rightShoulder", "rightUpperArm")]
         self.tracks = {name: Track.of(c, rig) for name, c in clips.items()}
         self.idles = sorted(n for n in clips if n.startswith("idle"))
         self.rng = np.random.default_rng(seed)
@@ -671,7 +672,9 @@ class ClipController:
             r_up = between(r_up @ (off_lo / self.upper), (knee - hip) / self.upper) @ r_up
             r_lo = between(r_lo @ (off_foot / self.lower), (ankle - knee) / self.lower) @ r_lo
             quats[[up, lo, foot]] = quats_from_matrices(np.stack([hips_rot.T @ r_up, r_up.T @ r_lo, r_lo.T @ feet[s]]))
-        return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, self.finger_q]).astype(np.float32))
+        arms = matrices(quats[self.arm_rows])  # her fingers curl a little more as each arm hangs further forward
+        fingers = self.gait.fingers(self.time, [float(sgn * (arms[k] @ arms[k + 1])[1, 0]) for k, sgn in ((0, -1.0), (2, 1.0))])
+        return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, fingers]).astype(np.float32))
 
 
 def walker() -> MotionSource:
