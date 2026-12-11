@@ -61,6 +61,11 @@ the set covers, past 25 degrees, she still turns on the spot first); frames foll
 alike; a stop that leaves her facing as the spot asks is preferred; and she stands as her last step left her, her
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
+Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
+than one). On top of it she breathes (12 to 16 breaths a minute, a fraction of a degree in her spine, chest and
+shoulders) and her weight shifts: her pelvis drifts by millimetres and every 10 to 30 s moves 2 to 5 cm onto her
+other leg, her free hip dropping a little. Her feet stay where the take planted them. All of it is seeded.
+
 Both feet must step in a turn clip. A foot that stands through a change of clip is kept exactly as it stood until
 it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
