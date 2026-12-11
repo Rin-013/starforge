@@ -492,6 +492,34 @@ def test_retarget_keeps_her_heels(her_rig):
     assert her_rig.rest_world[her_rig.index("hips"), 2] - clip.root[:, 2].min() < 0.015  # legs straight but for REACH
 
 
+def test_retarget_swings_her_forearm_out_of_her_outline(her_rig):
+    """A source standing in its rest pose, her outline 2 cm under her left forearm: that arm swings out at the shoulder
+    by the least whole degree that keeps the forearm's skin out of it; the other arm is left as it was."""
+    elbow, wrist = (her_rig.rest_world[her_rig.index(b)].astype(float) for b in ("leftLowerArm", "leftHand"))
+    skin = np.linspace(elbow, wrist, 20) - [0.0, 0.0, 0.02]
+    rig = dataclasses.replace(her_rig, hip_skin=skin, arm_radius=0.03)
+    rest = np.zeros((22, 3))
+    for b in JOINT:
+        if b in rig.names:
+            rest[JOINT[b]] = rig.rest_world[rig.index(b)] @ TO_ENGINE
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    n = 10
+    clip = retarget(np.tile(np.eye(3), (n, 22, 1, 1)), np.zeros((n, 3)), rest, parents, 0.0, rig)
+    pos = joint_positions(clip, rig)
+    body = skin[None] + (clip.root - rig.rest_world[0])[:, None]
+    for side in ("left", "right"):
+        e, w = (pos[:, clip.bones.index(f"{side}{b}")] for b in ("LowerArm", "Hand"))
+        if side == "right":
+            assert np.allclose(w - e, rig.rest_world[rig.index("rightHand")] - rig.rest_world[rig.index("rightLowerArm")], atol=1e-4)
+            continue
+        arm = np.linspace(e, w, 8, axis=1)
+        gap = np.linalg.norm(arm[:, :, None] - body[:, None], axis=3).min(axis=(1, 2))
+        assert (gap >= 0.03 - 1e-4).all() and (gap < 0.04).all(), gap
+
+
 TIP = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
 
 

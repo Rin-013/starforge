@@ -2,7 +2,8 @@
 
 """The live rig: a VRM's humanoid skeleton in engine convention (+Z up, +Y front, +X her right), T-pose.
 
-Reads the GLB's JSON chunk, and from its mesh only the tip of each shoe (numpy and the standard library). VRM 0.x
+Reads the GLB's JSON chunk, and from its mesh only the tip of each shoe and her outline about the hips (numpy and the
+standard library). VRM 0.x
 models face -Z in glTF space, VRM 1.0 models face +Z; both are turned so she faces +Y.
 """
 
@@ -50,6 +51,8 @@ class Rig:
     rest_world: np.ndarray  # (J, 3) rest world positions
     vrm_version: int  # 0 or 1
     toe_tip: np.ndarray | None = None  # (2, 3) left, right: from the toes joint to the tip of the shoe; None = unknown
+    hip_skin: np.ndarray | None = None  # (N, 3) rest points of her outline about the hips, what she wears included
+    arm_radius: float = 0.0  # how far her forearm's skin stands from its bone
 
     def index(self, name: str) -> int:
         return self.names.index(name)
@@ -67,7 +70,8 @@ class Rig:
         world = self.rest_world[idx]
         parents_arr = np.array(parents, dtype=np.int32)
         offsets = world - np.where(parents_arr[:, None] >= 0, world[np.maximum(parents_arr, 0)], 0.0)
-        return Rig(tuple(keep), parents_arr, offsets.astype(np.float32), world, self.vrm_version, self.toe_tip)
+        return Rig(tuple(keep), parents_arr, offsets.astype(np.float32), world, self.vrm_version, self.toe_tip,
+                   self.hip_skin, self.arm_radius)
 
 
 def _node_matrix(node: dict) -> np.ndarray:
@@ -137,8 +141,45 @@ def _toe_tips(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
     return np.array(tips)
 
 
+def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarray, rig: Rig) -> tuple[np.ndarray | None, float]:
+    """Rest points of the mesh whose strongest joint is the hips or a joint under them that no other humanoid bone is
+    over (what she wears there), up to 10 cm over the hips joint, at most 2000 of them; and the median distance of the
+    forearm's own vertices from its bone."""
+    start = 28 + struct.unpack_from("<I", raw, 12)[0]
+    parent = {c: i for i, n in enumerate(doc["nodes"]) for c in n.get("children", ())}
+    named = {node: name for name, node in bones.items()}
+
+    def owner(node: int | None) -> str | None:
+        while node is not None and node not in named:
+            node = parent.get(node)
+        return named.get(node)
+
+    hips, arm = [], []
+    for node in doc["nodes"]:
+        if "mesh" not in node or "skin" not in node:
+            continue
+        own = np.array([owner(j) or "" for j in doc["skins"][node["skin"]]["joints"]])
+        for prim in doc["meshes"][node["mesh"]]["primitives"]:
+            at = prim["attributes"]
+            if "JOINTS_0" not in at:
+                continue
+            joints, weights = _accessor(doc, raw, start, at["JOINTS_0"]).astype(int), _accessor(doc, raw, start, at["WEIGHTS_0"])
+            strongest = own[joints[np.arange(len(joints)), np.argmax(weights, axis=1)]]
+            p = _accessor(doc, raw, start, at["POSITION"]) @ to_engine.T
+            hips.append(p[strongest == "hips"])
+            arm.append(p[strongest == "leftLowerArm"])
+    hips, arm = np.concatenate(hips) if hips else np.zeros((0, 3)), np.concatenate(arm) if arm else np.zeros((0, 3))
+    hips = hips[hips[:, 2] < rig.rest_world[0, 2] + 0.1]
+    if not len(hips) or not len(arm) or "leftHand" not in bones:
+        return None, 0.0
+    a, b = (rig.rest_world[rig.index(n)].astype(float) for n in ("leftLowerArm", "leftHand"))
+    along = np.clip((arm - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
+    return hips[::-(-len(hips) // 2000)], float(np.median(np.linalg.norm(arm - a - along[:, None] * (b - a), axis=1)))
+
+
 def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
-    """The live rig from a VRM's glTF JSON; with the file's bytes `raw`, also the tip of each shoe from its mesh."""
+    """The live rig from a VRM's glTF JSON; with the file's bytes `raw`, also the tip of each shoe and her outline
+    about the hips from its mesh."""
     ext = doc.get("extensions", {})
     if "VRMC_vrm" in ext:
         version = 1
@@ -172,6 +213,7 @@ def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
     rig = Rig(names, parents_arr, offsets.astype(np.float32), pos.astype(np.float32), version)
     if raw is not None:
         rig.toe_tip = _toe_tips(doc, raw, bones, to_engine, rig)
+        rig.hip_skin, rig.arm_radius = _hip_skin(doc, raw, bones, to_engine, rig)
     return rig
 
 
