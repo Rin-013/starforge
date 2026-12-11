@@ -31,7 +31,7 @@ import numpy as np
 
 from starforge_live.contract import LiveFrame, MotionSource
 from starforge_live.footik import quats_from_matrices, rot_pow, rot_x, rot_z
-from starforge_live.gait import spring, wrap
+from starforge_live.gait import smoothstep, spring, wrap
 from starforge_live.retarget import Clip, matrices
 from starforge_live.rig import HUMANOID_ORDER, Rig
 
@@ -47,7 +47,16 @@ SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times 
 LOOK_OMEGA = 8.0  # 1/s: the head leads in toward a look and settles (and eases back when it is cleared)
 MAX_YAW, MAX_PITCH = math.radians(60.0), math.radians(35.0)  # how far the head turns against where the chest heads
 # (with SWAY at most 68 degrees of yaw against the chest: a person's turn; what is further round her head does not reach)
-NECK_SHARE = 0.4  # of a look, the neck takes this much and the head the rest
+NECK_SHARE = 0.4  # of the head's turn, the neck takes this much and the head the rest
+# A look is shared out by its size as people share it: her eyes keep up to about EYES of it (yaw, pitch), so a small
+# look is mostly her eyes; past that her head takes the rest; and of a wide look her trunk (spine and chest) takes a
+# share TRUNK = (share, from, to, of at most; degrees), coming in between from and to: 18 % of a look round past
+# 80 degrees, 25 % of one down (or up) past 45. Her eyes go first (the page aims them at once), her head follows on
+# LOOK_OMEGA and her trunk on the slower TRUNK_OMEGA. (A VRM's look-at range map may turn its eye bones by a small part
+# of what they are asked to turn, so what her eyes keep is held to the low end of a person's comfortable range.)
+EYES = np.radians([10.0, 8.0])
+TRUNK = ((0.18, 40.0, 80.0, 90.0), (0.25, 15.0, 45.0, 60.0))
+TRUNK_OMEGA = 4.0  # 1/s
 BEHIND = math.radians(160.0)  # a new target this far round or more is behind her: she turns her head on the side it is on
 SWAY = math.radians(8.0)  # the clamp is against where her chest heads; the sway of her stride inside this is the neck's
 
@@ -77,6 +86,13 @@ def _exp(r: np.ndarray) -> np.ndarray:
     angle = np.linalg.norm(r, axis=-1, keepdims=True)
     k = np.where(angle > 1e-12, np.sin(0.5 * angle) / np.maximum(angle, 1e-12), 0.5)
     return np.concatenate([r * k, np.cos(0.5 * angle)], axis=-1)
+
+
+def split(look: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Of a look (yaw, pitch against where her chest heads, radians): what her eyes keep and what her trunk takes."""
+    trunk = [share * smoothstep((math.degrees(abs(a)) - lo) / (hi - lo)) * min(max(a, -math.radians(cap)), math.radians(cap))
+             for a, (share, lo, hi, cap) in zip(look, TRUNK)]
+    return EYES * np.tanh(look / EYES), np.array(trunk)
 
 
 @dataclass
@@ -133,6 +149,8 @@ class Layered:
         chain.reverse()  # hips ... neck, head
         self.chain = [self.ix[sub.names[k]] for k in chain]
         self.chain_off = [sub.offsets[k].astype(float) for k in chain]
+        eyes = [rig.index(n) for n in ("leftEye", "rightEye") if n in rig.names]  # a look is aimed from between them
+        self.eyes = rig.rest_world[eyes].mean(axis=0) - rig.rest_world[rig.index("head")] if eyes else np.zeros(3)
         self.events: list[dict] = []
         self._clear()
 
@@ -144,7 +162,8 @@ class Layered:
         self.target = None  # ("spot", name) or ("at", point) or None
         self.gaze = None  # the point she looks at, in the room (for whoever aims her eyes); None: at nothing
         self.w, self.w_v = 0.0, 0.0  # how much of the look is shown
-        self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # the look's yaw and pitch against where the chest heads
+        self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # where the head aims (yaw, pitch) against where the chest heads
+        self.trunk, self.trunk_v, self.trunk_to = np.zeros(2), np.zeros(2), np.zeros(2)  # her trunk's share of it
         self.chest = None  # where the chest heads (yaw and pitch in the room) at the last look step
         self.want = None  # the yaw the look last wanted for the target it holds: her head keeps that side
 
@@ -271,8 +290,8 @@ class Layered:
         return LiveFrame(frame.time, frame.root_position, rotations)
 
     def _look(self, rot: np.ndarray, root: np.ndarray, dt: float) -> None:
-        """Turn neck and head (in `rot`) toward the target, clamped, eased in and out: while it holds, the look sets
-        where the head she shows points, and only a head act's tilt still shows. The clamp is against where her chest
+        """Turn trunk, neck and head (in `rot`) toward the target, shared out by split(), clamped, eased in and out:
+        while it holds, the look sets where the head she shows points, and only a head act's tilt still shows. The clamp is against where her chest
         heads, which follows her chest but leaves it SWAY each way, so her stride does not swing her head. The look keeps
         its place in the room while her chest turns under it, and her head keeps one side of a target it cannot reach."""
         if self.target is None:
@@ -290,33 +309,49 @@ class Layered:
         yaw, pitch = math.atan2(-front[0], front[1]), math.asin(min(max(front[2], -1.0), 1.0))
         now = np.array([math.atan2(-chest[0, 1], chest[1, 1]), math.asin(min(max(chest[2, 1], -1.0), 1.0))])
         heads = now if self.chest is None else now - [float(np.clip(wrap(now[0] - self.chest[0]), -SWAY, SWAY)), 0.0]
+        limit = np.array([MAX_YAW, MAX_PITCH])
         if self.chest is not None:  # where the chest heads turned since the last step: the look turns back by as much
-            self.ang = np.clip(self.ang - [wrap(heads[0] - self.chest[0]), heads[1] - self.chest[1]], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
+            self.ang = np.clip(self.ang - [wrap(heads[0] - self.chest[0]), heads[1] - self.chest[1]], self.trunk - limit, self.trunk + limit)
         self.chest = heads
         off = wrap(heads[0] - now[0])  # where the chest heads, against the chest
         if self.target is not None:
             point = self.target[1]
+            eyes = pos + world[-1] @ self.eyes
             if self.target[0] == "spot":  # what is looked at there, or the place itself at her eye height
-                point = np.array(self.spots[point].get("look") or [*self.spots[point]["pos"], pos[2]], float)
+                point = np.array(self.spots[point].get("look") or [*self.spots[point]["pos"], eyes[2]], float)
             self.gaze = point
-            d = chest.T @ (point - pos)
+            d = chest.T @ (point - eyes)
             raw = wrap(math.atan2(-d[0], d[1]) - off)
             if self.want is not None:  # a target held: her head keeps its side until the target is round behind it
                 raw = self.want + wrap(raw - self.want)
             elif abs(raw) > BEHIND:  # a new target near straight behind her: she stays on the side her head is turned to
                 shown = wrap(yaw - off) + self.w * wrap(self.ang[0] + off - yaw)
                 raw = shown + wrap(raw - shown)
-            want = np.clip([raw, math.atan2(d[2], math.hypot(d[0], d[1]))], [-MAX_YAW, -MAX_PITCH], [MAX_YAW, MAX_PITCH])
-            self.want = float(want[0])
+            look = np.array([raw, math.atan2(d[2], math.hypot(d[0], d[1]))])
+            self.want = float(np.clip(raw, -MAX_YAW, MAX_YAW))
+            kept, self.trunk_to = split(look)
+            want = np.clip(look - kept, self.trunk_to - limit, self.trunk_to + limit)  # her eyes keep the rest
             if self.w < 1e-3:
                 self.ang, self.ang_v = want, np.zeros(2)
             else:
                 self.ang, self.ang_v = spring(self.ang, self.ang_v, want, LOOK_OMEGA, dt)
+        self.trunk, self.trunk_v = spring(self.trunk, self.trunk_v, self.trunk_to, TRUNK_OMEGA, dt)
         self.w, self.w_v = spring(self.w, self.w_v, 0.0 if self.target is None else 1.0, LOOK_OMEGA, dt)
         if self.target is None and self.w < 1e-4:
             self.w, self.w_v = 0.0, 0.0
             return
-        to_yaw, to_pitch = yaw + self.w * wrap(self.ang[0] + off - yaw), pitch + self.w * (self.ang[1] - pitch)
+        # her trunk's share, spread evenly over the bones from her spine to the chest: each bone turns by the same
+        # part of it, about the chest's own axes, so the chest ends turned by all of it
+        bent = rot_pow(rot_z(self.trunk[0]) @ rot_x(self.trunk[1]), self.w)
+        part, after, trunk = rot_pow(bent, 1.0 / (len(self.chain) - 3)), np.eye(3), {}
+        for k in range(len(self.chain) - 3, 0, -1):
+            trunk[self.chain[k]] = m[k] @ after @ part @ after.T
+            after = m[k] @ after
+        rot[list(trunk)] = quats_from_matrices(np.stack(list(trunk.values())))
+        # the head's turn against the chest as it now is
+        aim = bent.T @ rot_z(self.ang[0] + off) @ rot_x(self.ang[1]) @ np.array([0.0, 1.0, 0.0])
+        to_yaw = yaw + self.w * wrap(math.atan2(-aim[0], aim[1]) - yaw)
+        to_pitch = pitch + self.w * (math.asin(min(max(aim[2], -1.0), 1.0)) - pitch)
         turn = rot_z(to_yaw) @ rot_x(to_pitch) @ rot_x(-pitch) @ rot_z(-yaw)  # in the chest's frame
         n2 = rot_pow(turn, NECK_SHARE) @ m[-2]
         rot[self.chain[-2:]] = quats_from_matrices(np.stack([n2, n2.T @ turn @ m[-2] @ m[-1]]))

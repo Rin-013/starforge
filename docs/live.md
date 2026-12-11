@@ -38,7 +38,10 @@ way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stan
 there and turns on the spot. A spot may also say what is looked at there (`look`: a point `[x, y, height]`, the desk
 top at the desk); a look at a spot without one aims at the place itself at her eye height. While she looks at
 something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes); looking at
-nothing, her eyes are on the camera.
+nothing, her eyes are on the camera. A look is shared out by its size (`layers.split`): a small one is mostly her
+eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
+(18 % of a look round past 80 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
+the look is aimed from between her eyes.
 
 With a `matched` folder beside `clips` she walks by motion matching instead (`match.MatchController`): the folder
 holds `turn_left*.npz`, `turn_right*.npz`, `idle*.npz` and, under any other names, any number of takes to walk with
