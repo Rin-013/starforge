@@ -205,3 +205,24 @@ def _style100() -> Profile:
 # is left out, and what it turns is carried by Chest3. A take is good between its two frames in the set's
 # Frame_Cuts.csv. Measured on five of its idle takes: the toe joint of a standing foot is 2.0 cm over the floor.
 STYLE100 = _style100()
+
+
+def _lafan1() -> Profile:
+    trunk, leg, arm_l, arm_r = (_turn(c) for c in ("+y+z+x", "-y+z-x", "+x-z+y", "-x-z-y"))
+    flat = _axis("X", np.array([20.7]))[0] @ _turn("+z+y-x")  # a standing foot: ankle to ball, this far below level
+    turned = {n: trunk for n in ("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head")}
+    for side, arm in (("Left", arm_l), ("Right", arm_r)):
+        turned |= {f"{side}{n}": arm for n in ("Shoulder", "Arm", "ForeArm", "Hand")}
+        turned |= {f"{side}UpLeg": leg, f"{side}Leg": leg, f"{side}Foot": flat, f"{side}Toe": _turn("+z+y-x")}
+    return Profile(("Hips", "LeftUpLeg", "RightUpLeg", "Spine", "LeftLeg", "RightLeg", "Spine1", "LeftFoot", "RightFoot", "Spine2",
+                    "LeftToe", "RightToe", "Neck", "LeftShoulder", "RightShoulder", "Head", "LeftArm", "RightArm", "LeftForeArm",
+                    "RightForeArm", "LeftHand", "RightHand"), turned, unit=0.01, ball_height=0.017)
+
+
+# Ubisoft La Forge's LAFAN1 (github.com/ubisoft/ubisoft-laforge-animation-dataset): five performers on one skeleton,
+# centimetres, 30 fps, every bone along its joint's own X, no T pose in any take. Measured on walk1_subject5 against
+# the body's heading: standing, the thighs are within 4 to 5 degrees of these right-angle turns and the shins 13 to 15
+# (walking, the hips 2, the clavicles 23 to 25); the knees and the elbows bend about their own Z (-43 and -38 degrees
+# on average), as these turns say they must, so the arms, which hang, take their clavicles' turn; a standing foot's
+# ankle is 6.1 cm over its ball joint along a 17.3 cm bone (20.7 degrees), the ball joint 1.7 cm over the floor.
+LAFAN1 = _lafan1()
