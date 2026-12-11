@@ -378,6 +378,25 @@ def test_reel_loops_the_walk_cycle_without_a_seam(her_rig, clips):
     assert np.linalg.norm(np.diff(reel.centre, axis=0), axis=1).max() < 0.05
 
 
+def test_a_swinging_foot_has_no_kink_at_every_clip_frame(her_rig, clips):
+    """Sampled at 60 Hz from 30 fps frames, a foot in the air goes on a smooth curve: its acceleration does not jump
+    at every clip frame (going straight from frame to frame, its jerk was 1080 to 1430 m/s^3 at the median, now about
+    220)."""
+    ctl = ClipController(her_rig, OPEN, clips)
+    reel = ctl._walking([ctl.pos.copy(), ctl.pos + np.array([0.0, 2.5])], False)
+    t = np.arange(0.0, len(reel.yaw) - 1.001, 0.5)
+    balls = np.array([reel.pose(x)[2] for x in t])
+    for s in (0, 1):
+        ok = ~(reel.planted[t.astype(int), s] | reel.planted[t.astype(int) + 1, s])
+        ok = ok[1:-1] & ok[:-2] & ok[2:]
+        accel = np.diff(balls[:, s], 2, axis=0) * 3600.0
+        jerk = np.linalg.norm(np.diff(accel, axis=0), axis=1)[ok[1:] & ok[:-1]] * 60.0
+        assert len(jerk) > 30 and np.median(jerk) < 500.0, (s, np.median(jerk))
+    stands = reel.planted[:-1, 0] & reel.planted[1:, 0]  # and a foot that stands stays put between frames
+    k = int(np.flatnonzero(stands)[len(np.flatnonzero(stands)) // 2])
+    assert np.abs(reel.pose(k + 0.5)[2][0] - reel.balls[k, 0]).max() < 1e-9
+
+
 def test_takes_are_spliced_into_one_clip(her_rig, clips):
     """A walk recorded as three takes somewhere else in the capture room (its start, its middle, its stop) comes out
     as the one walk it was; and a walk cut short at two landings has no jump where its ends meet."""

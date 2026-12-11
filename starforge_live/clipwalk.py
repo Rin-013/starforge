@@ -258,15 +258,17 @@ class Reel:
 
     def pose(self, at: float) -> list[np.ndarray]:
         """Reel time `at` in the room: [hips position, body rotations (the hips row is world), the ball of each foot,
-        each foot's world rotation]. The body goes through its frames on a smooth curve (Catmull-Rom), so its speed
-        has no kink at every clip frame; the feet go straight from frame to frame, so a standing foot stays put."""
+        each foot's world rotation]. The body, and a foot that is in the air, go through their frames on a smooth curve
+        (Catmull-Rom), so their speed has no kink at every clip frame; a foot that stands goes straight from frame to
+        frame, so it stays put."""
         n = len(self.yaw)
         i = min(int(at), n - 2)
         a = at - i
         four = [max(i - 1, 0), i, i + 1, min(i + 2, n - 1)]
         w = 0.5 * np.array([-a + 2 * a * a - a ** 3, 2 - 5 * a * a + 3 * a ** 3, a + 4 * a * a - 3 * a ** 3, -a * a + a ** 3])
         out = [np.tensordot(w, v[four], 1) for v in (self.hips, self.body)]
-        out += [v[i] + a * (v[i + 1] - v[i]) for v in (self.balls, self.feet)]
+        stands = self.planted[i] & self.planted[i + 1]
+        out += [np.where(stands[:, None], v[i] + a * (v[i + 1] - v[i]), np.tensordot(w, v[four], 1)) for v in (self.balls, self.feet)]
         out[1] /= np.linalg.norm(out[1], axis=-1, keepdims=True)
         out[3] /= np.linalg.norm(out[3], axis=-1, keepdims=True)
         return out
