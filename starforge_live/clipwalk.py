@@ -37,6 +37,7 @@ SINK = 20.0  # 1/s: how fast the hips give way to a leg that a held foot has lef
 TURN_FIRST = math.radians(25.0)  # further off her heading than this, she turns on the spot before walking
 FACING_SLACK = math.radians(8.0)  # a facing closer than this is left alone
 SETTLED = math.radians(15.0)  # ... and where she has come to stand, one this close: her hips settle some degrees off her way
+FOOT = math.log(1.25)  # a turn clip whose first step is the foot her weight is on counts as one turning 25 % off the turn asked
 MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 APPROACH = (0.5, 0.8, 1.1)  # how far before a spot she may come onto the line of its facing (m), the nearest first
 DETOUR = 1.0  # ... and how much longer than the plain way such a way may be (m)
@@ -120,6 +121,11 @@ class Track:
         first, last = (stepping[0], stepping[-1]) if len(stepping) else (0, len(dist) - 1)
         return Track(clip, ball, centre, yaw, dist, max(int(first - LEAD_IN * clip.fps), 0),
                      min(int(last + LEAD_OUT * clip.fps), len(dist) - 1), hips - yaw)
+
+    def first_up(self) -> int:
+        """The foot (0 left, 1 right) that lifts first in the frames worth playing."""
+        up = ~self.clip.planted[self.first:self.last + 1]
+        return int(np.argmin([np.argmax(up[:, s]) if up[:, s].any() else len(up) for s in (0, 1)]))
 
     def landings(self) -> list[int]:
         """The frames at which the left foot lands: the walk may be cut from any one of them to any other."""
@@ -263,7 +269,15 @@ class Reel:
             twist[:, 1, 0] = np.sin(foot_turn - turn)
             twist[:, 0, 1], twist[:, 2, 2] = -twist[:, 1, 0], 1.0
             feet[:, s] = twist @ m[:, 0] @ m[:, up] @ m[:, lo] @ m[:, foot]
-            leg = self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
+            # a recorded foot may pivot on the floor while it stands (its ball held, its heel swung round): it stands
+            # in one direction, the one it has halfway through the stance (where it is placed), and turns in the air
+            across = feet[:, s][:, :, 0]  # the foot's own across axis: level however far the foot rolls onto its toe
+            heading = np.unwrap(np.arctan2(across[:, 1], across[:, 0]))
+            back = np.zeros(n)  # how far each frame's foot is turned back to its stance's one direction
+            for a, b in self.stances[s]:
+                back[a:b + 1] = heading[(a + b) // 2] - heading[a:b + 1]
+            feet[:, s] = matrices(_about(2, self._eased(back, self.stances[s]))) @ feet[:, s]
+            leg =self.hips + m[:, 0] @ off_up - (self.balls[:, s] - feet[:, s] @ off_toes)  # ankle to hip joint
             room = np.sqrt(np.maximum((MAX_REACH * leg_length) ** 2 - leg[:, 0] ** 2 - leg[:, 1] ** 2, 0.0))
             drop = np.maximum(drop, leg[:, 2] - room)
         if drop.max() > 0.0:
@@ -308,6 +322,22 @@ class Reel:
                 gap = nxt[0] - b
                 tau[b + 1:nxt[0]] = [m + (nxt[2] - m) * smoothstep(k / gap) for k in range(1, gap)]
         return tau
+
+    @staticmethod
+    def _eased(x: np.ndarray, stances: list[tuple[int, int]]) -> np.ndarray:
+        """`x` as it is inside the stances; between two, easing from the value the one before ends with to the value
+        the next begins with; before the first and after the last, held."""
+        if not stances:
+            return x
+        out = x.copy()
+        out[:stances[0][0]] = x[stances[0][0]]
+        for (_, b), nxt in zip(stances, stances[1:] + [None]):
+            if nxt is None:
+                out[b + 1:] = x[b]
+            else:
+                gap = nxt[0] - b
+                out[b + 1:nxt[0]] = [x[b] + (x[nxt[0]] - x[b]) * smoothstep(k / gap) for k in range(1, gap)]
+        return out
 
     def place(self, at: float):
         """The room placement of reel time `at`: (position 2, yaw, clip-space centre 2, clip-space yaw)."""
@@ -563,18 +593,24 @@ class ClipController:
             if running:  # no good curve from this stride: stop, then turn to the goal
                 return self._stop()
             if abs(turn) > FACING_SLACK:
-                # of the clips that turn her that way, the one whose own turn is nearest; a turn wider than a clip
-                # can well be stretched to takes two
+                # of the clips that turn her that way, the one whose own turn is nearest and whose first step is the
+                # foot her weight is off; a turn wider than a clip can well be stretched to takes two
                 own = {n: abs(t.yaw[t.last] - t.yaw[t.first]) for n, t in self.tracks.items()
                        if n.startswith("turn_left" if turn > 0 else "turn_right")}
                 part = turn if abs(turn) <= max(0.7 * math.pi, 1.3 * max(own.values())) else 0.5 * turn
-                name = min(own, key=lambda n: abs(math.log(abs(part) / own[n])))
+                free = self._free()
+                name = min(own, key=lambda n: abs(math.log(abs(part) / own[n])) + FOOT * (self.tracks[n].first_up() != free))
                 return self._play("turn", self._standing(self.tracks[name], part, walk or part != turn))
             self.goal = None
         if running:
             return self._stop()
         self.halt = False
         self._play("idle", self._alive(self._standing(self.tracks[self._next_idle()])))
+
+    def _free(self) -> int:
+        """The foot she can step off with: the one her hips stand further from (her weight is on the other)."""
+        hips, _, balls, _ = self.last if self.last is not None else self.reel.pose(min(self.at, len(self.reel.yaw) - 1.001))
+        return int(np.argmax(np.linalg.norm(balls[:, :2] - hips[:2], axis=1)))
 
     def _stop(self) -> None:
         """Out of a walk cycle into the clip's stop, straight ahead as far as the room allows."""

@@ -153,6 +153,25 @@ performers walk with their elbows bent and their arms held out; on those starts 
 folder's own walk takes, at every frame from the one whose legs move most alike, while her legs, hips and back stay
 the start's own. Run it again after the walk set is rebuilt.
 
+### Turns on the spot
+
+`tools/build_turns.py` puts recorded turns on the spot in place of a data folder's turn clips (every path is an
+argument; it writes a new folder):
+
+```
+python tools/build_turns.py <avatar.vrm> <data folder> <new data folder> accad=<folder> lafan1=<folder> interact=<file> ...
+```
+
+It finds every turn between two stands in the takes' raw joints, puts each on her rig, measures it over the frames
+the walker plays, refuses the ones that act (trunk bowed, head off her hips or lagging her turn) or leave her
+standing splayed or twisted, borrows calm arms from the walk set where only the arms act, and keeps the cleanest
+three of every 30 degrees (the least turning of a standing foot, the least turning on both feet), each with its
+mirror image. `set_turns.json` in the new folder lists every turn found, its numbers and why it was refused.
+
+The walker plays the turn clip whose own turn is nearest, preferring one whose first step is the foot her weight is
+off (`ClipController._free`). A recorded foot that pivots on the floor while it stands is played standing in one
+direction and turns in the air (`Reel.bake`).
+
 A walk recorded as separate takes (a start, a walk, a stop) becomes the one clip the room walker plays with
 `clipwalk.spliced()`: stretches of the takes, cut at the same moment of the stride (`Track.landings()`), each moved
 so that it continues the one before.

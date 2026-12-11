@@ -716,3 +716,44 @@ def test_of_several_turn_clips_the_one_whose_own_turn_is_nearest_is_played(her_r
         assert turns == [want] * (2 if deg == 170 else 1), (deg, turns)  # the widest turn takes two of the quarter turns
         off = abs((math.degrees(ctl.yaw) - deg + 180.0) % 360.0 - 180.0)
         assert ctl.kind == "idle" and off < 3.0, (deg, math.degrees(ctl.yaw))  # she sways a degree or so as she idles
+
+
+def test_a_turn_steps_off_first_with_the_foot_that_carries_no_weight(her_rig, clips):
+    """Of the turn clips that turn her about as far, the one whose first step is her free foot is played: the foot her
+    hips stand further from (a person stepping round steps off the foot her weight is not on)."""
+    back = mirrored(clips["turn_left"])  # it turns her right; played backwards it turns her left with its last step first
+    other = Clip(back.bones, back.fps, back.root[::-1].copy(), back.quats[::-1].copy(), back.planted[::-1].copy())
+    more = clips | {"turn_left_other": other}
+    firsts = {n: Track.of(more[n], her_rig).first_up() for n in ("turn_left", "turn_left_other")}
+    assert sorted(firsts.values()) == [0, 1]
+    for free in (0, 1):
+        ctl, played = ClipController(her_rig, OPEN, more), []
+        standing = ctl._standing
+        ctl._standing = lambda track, *a, **k: (played.append(track), standing(track, *a, **k))[1]
+        ctl.step(1.0 / FPS)
+        hips, _, balls, _ = ctl.last
+        hips[:2] = balls[1 - free, :2]  # her weight over the other foot
+        ctl.command({"type": "go", "spot": "here"})
+        ctl.step(1.0 / FPS)
+        turn = next(n for n, t in ctl.tracks.items() if t is played[-1])
+        assert ctl.kind == "turn" and firsts[turn] == free, (free, turn)
+
+
+def test_a_standing_foot_keeps_one_direction_and_turns_only_in_the_air(her_rig, clips):
+    """A recorded foot that pivots on the floor while it stands (its ball held, its heel swung round) is played
+    standing in one direction: the one it has halfway through that stance. It turns as it swings between stances."""
+    idle, ctl = clips["idle_1"], ClipController(her_rig, OPEN, clips)
+    n, foot = len(idle.root), idle.bones.index("leftFoot")
+    up = Clip(idle.bones, idle.fps, idle.root, idle.quats, idle.planted)
+    m = matrices(up.quats.astype(float))
+    parent = m[:, 0] @ m[:, idle.bones.index("leftUpperLeg")] @ m[:, idle.bones.index("leftLowerLeg")]
+    swing = np.radians(np.linspace(0.0, 40.0, n))  # the foot turns 40 degrees on the floor over the take
+    turn = np.stack([np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]) for a in swing])
+    local = np.swapaxes(parent, 1, 2) @ turn @ parent @ m[:, foot]
+    from starforge_live.footik import quats_from_matrices
+    quats = up.quats.copy()
+    quats[:, foot] = quats_from_matrices(local)
+    reel = ctl._standing(Track.of(dataclasses.replace(up, quats=quats), her_rig))
+    toes = matrices(reel.feet[:, 0]) @ ctl.legs[0][6]
+    heading = np.degrees(np.unwrap(np.arctan2(-toes[:, 0], toes[:, 1])))
+    assert reel.planted[:, 0].all() and np.ptp(heading) < 1.0, np.ptp(heading)
