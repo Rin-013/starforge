@@ -176,9 +176,16 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
     source = dict(JOINT)
     if "upperChest" not in bones:
         source["chest"] = JOINT["upperChest"]  # the chest then carries the whole upper back
+    # her back, as one line from the hips to the head, stands as the source's does, not as her own was built (each
+    # back joint alone would not do: the source's spine joint sits 7 cm behind its hips, hers over them)
+    low, base, top = (live.rest_world[live.index(b)].astype(float) for b in ("hips", "spine", "head"))
+    lean = low + np.linalg.norm(top - low) * _unit(rest[source["head"]] - rest[0])
+    upright = between(_unit(top - base), _unit(lean - base))
     rot = {}
     for b in bones:
         r = world[:, source[b]]
+        if b in ("spine", "chest", "upperChest", "neck"):
+            r = r @ upright
         aimed = b if b in AIMED else FOLLOW.get(b)
         if aimed:
             j, c = source[aimed], source[AIMED[aimed]]

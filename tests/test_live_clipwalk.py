@@ -520,6 +520,31 @@ def test_retarget_swings_her_forearm_out_of_her_outline(her_rig):
         assert (gap >= 0.03 - 1e-4).all() and (gap < 0.04).all(), gap
 
 
+def test_retarget_stands_her_back_as_the_source_stands(her_rig):
+    """A source standing in its rest pose with its neck and head 3 cm further forward than hers: her hips-to-head line
+    leans as the source's does, her head still faces as the source's does."""
+    rest = np.zeros((22, 3))
+    for b in JOINT:
+        if b in her_rig.names:
+            rest[JOINT[b]] = her_rig.rest_world[her_rig.index(b)] @ TO_ENGINE
+    rest[9] = rest[6] + [0.0, 0.08, 0.0]
+    for ankle, ball in ((7, 10), (8, 11)):
+        rest[ball] = rest[ankle] + [0.0, -0.072, 0.14]
+    rest[[12, 15]] += [0.0, 0.0, 0.03]  # source +z = her front
+    parents = np.array([-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19])
+    clip = retarget(np.tile(np.eye(3), (4, 22, 1, 1)), np.zeros((4, 3)), rest, parents, 0.0, her_rig)
+    pos = joint_positions(clip, her_rig)
+    line = pos[:, clip.bones.index("head")] - pos[:, clip.bones.index("hips")]
+    want = (rest[15] - rest[0]) @ TO_ENGINE.T
+    cos = line @ want / np.linalg.norm(line, axis=1) / np.linalg.norm(want)
+    assert np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).max() < 0.1
+    local, sub, b, world = matrices(clip.quats[0].astype(float)), her_rig.subset(clip.bones), clip.bones.index("head"), np.eye(3)
+    while b >= 0:
+        world = local[b] @ world
+        b = int(sub.parents[b])
+    assert np.allclose(world, np.eye(3), atol=1e-6)
+
+
 TIP = np.array([0.0, 0.045, -0.019])  # the toes joint to the tip of her shoe
 
 
