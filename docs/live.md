@@ -158,7 +158,8 @@ python -B tools/soften_acts.py <data>/acts <new>/acts <new>/matched/idle_3.npz <
   reach less far, bend the elbow at least 70 to 75 degrees, drift a little while held and are slowed where the hand
   would move faster than about 0.9 m/s. The raised hand is posed instead: elbow bent and pointing out and down, the
   hand beside her head and a little behind her face, palm forward; up in 1 s (the forearm swings up in front of her),
-  held 0.9 s with a little drift, down in 1.2 s. The idle named is the standing body the acts are posed on.
+  held 0.9 s with a little drift, down in 1.2 s. The idle named is the standing body the acts are posed on. Give it
+  the acts as captured: run on acts it already softened, it softens them twice.
 
 ## OBS
 
