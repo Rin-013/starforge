@@ -117,6 +117,14 @@ def test_the_library_knows_which_frames_she_may_go_on_from_and_the_pace_of_its_t
     assert abs(int(lib.frame[lib.best(lib.rows[row].copy(), row, True, 10.0, 0.5)]) - 100) <= 1
 
 
+def test_the_library_refuses_takes_at_another_frame_rate(her_rig, takes):
+    """Its frame counts (the path ahead, the comparisons, a take's last second) are written for 30 frames a second; a
+    take at 60 would see half as far ahead, so it is refused rather than matched wrongly."""
+    fast = dataclasses.replace(takes["walk"], fps=60.0)
+    with pytest.raises(ValueError, match="60 frames per second"):
+        Library({"walk": Track.of(fast, her_rig)}, {"walk"})
+
+
 def test_her_last_step_lands_where_the_way_ends(her_rig, takes):
     """A take that comes to a stand has its strides shortened so that it does so at the goal, and she stays with it."""
     ctl = MatchController(her_rig, ROOM, takes)
