@@ -13,7 +13,7 @@ from starforge_live import clipwalk
 from starforge_live.clipwalk import ClipController
 from starforge_live.contract import LiveFrame
 from starforge_live.footik import quats_from_matrices, rot_x, rot_y, rot_z
-from starforge_live.layers import CHANNELS, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
+from starforge_live.layers import AHEAD, CHANNELS, DROP, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
 from starforge_live.locomotion import LocomotionController
 from starforge_live.retarget import Clip, matrices
 
@@ -598,3 +598,29 @@ def test_a_look_is_aimed_from_her_eyes(her_rig):
         src.command({"type": "look", "spot": "centre"})
         src.step(DT)
         assert abs(src.gaze[2] - height) < 1e-4, (src.gaze, height)
+
+
+def test_walking_at_nothing_her_eyes_go_ahead_along_her_way(her_rig, clips):
+    """Looking at nothing she stands with no gaze (the page aims her eyes then). Walking, her eyes go AHEAD metres along
+    the way her hips go and DROP below her eye height, moving on in jumps; standing again, no gaze."""
+    src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    roots, gazes = [], []
+    for k in range(int(9.0 * FPS)):
+        if k == int(0.5 * FPS):
+            src.command(WALK[1])
+        roots.append(src.step(DT).root_position.astype(float))
+        gazes.append(None if src.gaze is None else np.array(src.gaze))
+    roots = np.array(roots)
+    assert gazes[int(0.4 * FPS)] is None and gazes[-1] is None
+    half = int(0.25 * FPS)
+    walking = [k for k in range(2 * half, len(roots) - half) if min(np.linalg.norm(roots[k + half, :2] - roots[k - half, :2]),
+                                                                np.linalg.norm(roots[k, :2] - roots[k - 2 * half, :2])) > 0.6 * 2 * half * DT]
+    assert len(walking) > FPS
+    for k in walking:
+        way = roots[k + half, :2] - roots[k - half, :2]
+        to = gazes[k][:2] - roots[k, :2]
+        assert abs(np.linalg.norm(to) - AHEAD) < 0.4 and np.degrees(np.arccos(to @ way / np.linalg.norm(to) / np.linalg.norm(way))) < 20.0, k
+        assert abs(gazes[k][2] - (roots[k, 2] + src.eye_up - DROP)) < 0.1, k
+    jumps = sum(1 for a, b in zip(gazes, gazes[1:]) if a is not None and b is not None and not np.array_equal(a, b))
+    print("eye jumps while walking:", jumps, "over", len(walking), "walking frames")
+    assert jumps < len(walking) / 4

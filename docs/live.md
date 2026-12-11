@@ -37,8 +37,10 @@ way comes onto the line of that facing 0.5 to 1.1 m before the spot, so she stan
 (the spot faces back at her, furniture is in the way, the way round is over a metre longer) she walks straight
 there and turns on the spot. A spot may also say what is looked at there (`look`: a point `[x, y, height]`, the desk
 top at the desk); a look at a spot without one aims at the place itself at her eye height. While she looks at
-something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes); looking at
-nothing, her eyes are on the camera. A look is shared out by its size (`layers.split`): a small one is mostly her
+something her eyes go there too (the stage tells the page the point in a `gaze` message when it changes). Looking at
+nothing, while she walks her eyes go 3 m ahead along her way, a little low, moving on in small jumps (also a `gaze`
+message); standing, they go to the camera while it is within about 30 degrees of her face's front, else straight
+ahead. A gaze shift wider than 35 degrees blinks (the page does it). A look is shared out by its size (`layers.split`): a small one is mostly her
 eyes, past about 25 degrees her head takes most of it, and a wide or low one turns or bends her chest by a share
 (18 % of a look round past 80 degrees, 25 % of one down past 45). Her eyes go first, her head follows, her chest last;
 the look is aimed from between her eyes.

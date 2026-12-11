@@ -59,6 +59,10 @@ TRUNK = ((0.18, 40.0, 80.0, 90.0), (0.25, 15.0, 45.0, 60.0))
 TRUNK_OMEGA = 4.0  # 1/s
 BEHIND = math.radians(160.0)  # a new target this far round or more is behind her: she turns her head on the side it is on
 SWAY = math.radians(8.0)  # the clamp is against where her chest heads; the sway of her stride inside this is the neck's
+# Looking at nothing while she walks, her eyes go AHEAD metres along the way her hips travel (smoothed on PACE_OMEGA,
+# so her stride's sway does not swing it), DROP below her eye height, once she goes faster than WALKING; the point
+# moves on in jumps of SACCADE, as eyes do. Standing, the page aims them.
+AHEAD, DROP, WALKING, SACCADE, PACE_OMEGA = 3.0, 0.5, 0.3, 0.3, 6.0  # m, m, m/s, m, 1/s
 
 
 def _mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -151,6 +155,7 @@ class Layered:
         self.chain_off = [sub.offsets[k].astype(float) for k in chain]
         eyes = [rig.index(n) for n in ("leftEye", "rightEye") if n in rig.names]  # a look is aimed from between them
         self.eyes = rig.rest_world[eyes].mean(axis=0) - rig.rest_world[rig.index("head")] if eyes else np.zeros(3)
+        self.eye_up = float(self.eyes[2] + rig.rest_world[rig.index("head"), 2] - rig.rest_world[rig.index("hips"), 2])
         self.events: list[dict] = []
         self._clear()
 
@@ -160,12 +165,13 @@ class Layered:
         self.x, self.v = np.zeros((len(self.rows), 3)), np.zeros((len(self.rows), 3))  # offset (rotation vector), rate
         self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
         self.target = None  # ("spot", name) or ("at", point) or None
-        self.gaze = None  # the point she looks at, in the room (for whoever aims her eyes); None: at nothing
+        self.gaze = None  # the point her eyes go to, in the room (for whoever aims them); None: she stands at nothing
         self.w, self.w_v = 0.0, 0.0  # how much of the look is shown
         self.ang, self.ang_v = np.zeros(2), np.zeros(2)  # where the head aims (yaw, pitch) against where the chest heads
         self.trunk, self.trunk_v, self.trunk_to = np.zeros(2), np.zeros(2), np.zeros(2)  # her trunk's share of it
         self.chest = None  # where the chest heads (yaw and pitch in the room) at the last look step
         self.want = None  # the yaw the look last wanted for the target it holds: her head keeps that side
+        self.root, self.pace, self.pace_v, self.ahead = None, np.zeros(2), np.zeros(2), None  # where her eyes go walking
 
     # --- commands and reports --------------------------------------------------------------------------------
 
@@ -221,7 +227,7 @@ class Layered:
             if kind == "reset":  # the acts and the look let go; what they leave dies away as after any act
                 for p in self._running():
                     self._release(p, "cut")
-                self.target, self.base_prev, self.chest, self.want = None, None, None, None
+                self.target, self.base_prev, self.chest, self.want, self.root = None, None, None, None, None
             self.base.command(cmd)
 
     def take_events(self) -> list[dict]:
@@ -284,7 +290,20 @@ class Layered:
         out = base.copy()
         out[self.rows] = target
         self.prev, self.last, self.base_prev = self.last, out.copy(), base
-        self._look(out, frame.root_position.astype(float), dt)
+        root = frame.root_position.astype(float)
+        self._look(out, root, dt)
+        if self.root is not None and dt > 0.0:
+            self.pace, self.pace_v = spring(self.pace, self.pace_v, (root[:2] - self.root[:2]) / dt, PACE_OMEGA, dt)
+        self.root = root
+        if self.target is None:  # at nothing: walking, her eyes go ahead along her way
+            speed = float(np.linalg.norm(self.pace))
+            if speed < WALKING:
+                self.ahead = None
+            else:
+                point = np.append(root[:2] + self.pace * (AHEAD / speed), root[2] + self.eye_up - DROP)
+                if self.ahead is None or np.linalg.norm(point - self.ahead) > SACCADE:
+                    self.ahead = point
+            self.gaze = self.ahead
         rotations = frame.rotations.copy()
         rotations[self.rows] = out[self.rows]  # the root, the hips and the legs stay exactly the base's
         return LiveFrame(frame.time, frame.root_position, rotations)

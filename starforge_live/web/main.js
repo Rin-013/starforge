@@ -144,16 +144,40 @@ function applyFrame(f0, f1, u) {
   }
 }
 
-// ---- alive without commands: blinks, and eyes on what she looks at (the camera when at nothing) with small saccades ----
+// ---- alive without commands: blinks, and eyes on what she looks at with small saccades. The server's gaze message
+// names the point (what she looks at, or her way ahead as she walks); with none she stands at nothing: her eyes go
+// to the camera while it is within her eyes' easy reach of her face's front (in at CAM_IN, out past CAM_OUT), else
+// straight ahead. A shift of her gaze wider than BLINK_SHIFT blinks, as people blink with a big eye-and-head turn ----
 const rand = makeRng(11);
 const lookTarget = new THREE.Object3D();
 scene.add(lookTarget);
 vrm.lookAt.target = lookTarget;
-let gaze = null;  // the point she looks at (the server's gaze message), or null
+let gaze = null;  // the point her eyes go to (the server's gaze message), or null
 let nextBlink = 1.5, blinkAge = -1, nextSaccade = 0.5;
 const saccade = new THREE.Vector2();
 const right = new THREE.Vector3(), up = new THREE.Vector3();
+const CAM_IN = Math.cos(THREE.MathUtils.degToRad(25)), CAM_OUT = Math.cos(THREE.MathUtils.degToRad(35));
+const BLINK_SHIFT = Math.cos(THREE.MathUtils.degToRad(35));
+const eyesAt = new THREE.Vector3(), face = new THREE.Vector3(), toCam = new THREE.Vector3(), aim = new THREE.Vector3();
+const aimDir = new THREE.Vector3(), lastDir = new THREE.Vector3(), qHead = new THREE.Quaternion(), qFace = new THREE.Quaternion();
+let onCamera = true, aimed = false;
 function updateFace(dt) {
+  vrm.lookAt.getLookAtWorldPosition(eyesAt);
+  // her face's front: where the look-at turns her eyes by nothing (three-vrm's VRMLookAt.lookAt solved for zero)
+  qFace.copy(vrm.lookAt._restHeadWorldQuaternion).invert().premultiply(vrm.lookAt.getLookAtWorldQuaternion(qHead));
+  face.copy(vrm.lookAt.faceFront).applyQuaternion(qFace);
+  const cam = toCam.subVectors(camera.position, eyesAt).normalize().dot(face);
+  onCamera = cam > (onCamera ? CAM_OUT : CAM_IN);
+  if (gaze) aim.copy(gaze);
+  else if (onCamera) aim.copy(camera.position);
+  else aim.copy(eyesAt).addScaledVector(face, 3);
+  aimDir.subVectors(aim, eyesAt).normalize();
+  if (aimed && aimDir.dot(lastDir) < BLINK_SHIFT && blinkAge < 0) {
+    blinkAge = 0;
+    nextBlink = Math.max(nextBlink, 1);
+  }
+  lastDir.copy(aimDir);
+  aimed = true;
   nextBlink -= dt;
   if (nextBlink <= 0) {
     blinkAge = 0;
@@ -172,7 +196,6 @@ function updateFace(dt) {
     nextSaccade = 0.4 + rand() * 2.2;
     saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05);
   }
-  const aim = gaze ?? camera.position;
   const d = aim.distanceTo(herPos);
   right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(saccade.x * d);
   up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(saccade.y * d);
