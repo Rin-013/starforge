@@ -173,12 +173,22 @@ python -B tools/soften_acts.py <data>/acts <new>/acts <new>/matched/idle_3.npz <
   it is lower, by her neck alone; the quicker nod of her stride stays, and nothing else of the take changes.
 - `soften_acts.py`: acted capture gestures are big and quick. The wave and the held-out hand keep their take but
   reach less far, bend the elbow at least 70 to 75 degrees, drift a little while held and are slowed where the hand
-  would move faster than about 0.9 m/s. The raised hand is posed instead: elbow bent and pointing out and down, the
-  hand beside her head and a little behind her face, palm forward. On the way up her forearm folds up close in front
-  of her chest (elbow low and a little out, palm turned in) and the hand draws back beside her head as it passes her
-  chin, never a straight arm held out; up in 1.7 s (the hand under 0.9 m/s), held 0.9 s with a little drift, down the
-  same way in 1.8 s. The idle named is the standing body the acts are posed on. Give it
-  the acts as captured: run on acts it already softened, it softens them twice.
+  would move faster than about 0.9 m/s. The raised hand keeps its take's reach and elbow, drifts a little while held
+  and is slowed where the hand would move faster than 1.2 m/s. The idle named is the standing body the acts are
+  measured on. Give it the acts as captured: run on acts it already softened, it softens them twice.
+
+The raised hand is a real take, cut into the acts as captured before they are softened (`tools/cut_act.py`: every
+path an argument, the output folder new; the take's arm is mirrored onto the act's channel when they differ; a span
+list such as `0.4-2.2,6.0-7.25` leaves out the middle of a long hold, cross-faded over 0.3 s):
+
+```
+python -B tools/cut_act.py <acts as captured> <new captured acts> raise_hand <Bandai Namco 1>/dataset-1_byebye_normal_001.bvh BANDAI_NAMCO left arm_left 0.0-3.0 <avatar.vrm>
+python -B tools/soften_acts.py <new captured acts> <new>/acts <new>/matched/idle_3.npz <avatar.vrm>
+```
+
+That is the left arm of the Bandai Namco "normal" bye-bye: the arm swings up out to her side with the elbow
+bending, the hand comes in beside her cheek, palm forward, with a small flutter for about 1.3 s, and goes back down
+out to the side.
 
 ## OBS
 
