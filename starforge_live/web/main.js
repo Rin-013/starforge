@@ -124,6 +124,8 @@ function decode(buffer) {
   return { t: a[0], p: a.subarray(1, 4), q: a.subarray(4) };
 }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+const JUMP = 0.5;  // m: her hips moved further than this in one frame (a reset puts her elsewhere): springs start again
+const lastHips = new THREE.Vector3();
 let posed = false;
 function applyFrame(f0, f1, u) {
   // the wire is VRM 1.0 style; VRM 0.x normalized bones see the world turned half a turn: negate x and z
@@ -135,13 +137,14 @@ function applyFrame(f0, f1, u) {
   }
   const lerp = (k) => f0.p[k] + (f1.p[k] - f0.p[k]) * u;
   if (hipsIndex >= 0) hipsNode.position.set(s * lerp(0), lerp(1), s * lerp(2));
-  if (!posed) {  // springs start from the first pose, not from the T-pose
-    vrm.humanoid.update();
+  if (!posed || hipsNode.position.distanceTo(lastHips) > JUMP) {  // springs start from the first pose, not from the
+    vrm.humanoid.update();                                          // T-pose, and from where a jump put her
     vrm.scene.updateMatrixWorld(true);
     carry();
     vrm.springBoneManager?.reset();
     posed = true;
   }
+  lastHips.copy(hipsNode.position);
 }
 
 // ---- alive without commands: blinks, and eyes on what she looks at with small saccades. The server's gaze message
