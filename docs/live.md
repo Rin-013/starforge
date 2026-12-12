@@ -93,6 +93,24 @@ stands keeps the floor point it landed on, and one that lifts sheds the differen
 are then solved to the feet as the clip controller solves them (`footlayer.FootLayer`: the leg IK, the hips' sink and
 the toe bend), and the fingers are the coded gait's. The 60 Hz ticks between two model frames blend them.
 
+### A steering policy
+
+With `learned/steer.npz` beside `learned/walk.npz` a small policy network sets the model's inputs each frame instead
+of the planner's goal numbers going in as they are. It sees her state (the model's own 85 numbers), the way's 15 goal
+numbers, where the way ends in her frame and its own last action, and gives the changes to the 15 goal numbers (held
+within the ranges the file stores) and how much of each style she walks in, a blend. A policy that gives no change
+leaves the planner's numbers as they are. The file's layout is written at the top of `starforge_live/learned.py`;
+without the file nothing changes.
+
+The policy is trained by reinforcement learning in a practice world built on the learned model itself (many copies
+of her stepped at once, private code, not in this repository). What the policy sees and how its action becomes the
+model's inputs must be computed there exactly as here: the goal numbers from a way (`LearnedWalker.goal`), the
+observation (`LearnedWalker.observe`) and the action's use (`LearnedWalker.steering`, `learned.Policy`). Keep the
+two in step; `tests/test_live_learned.py` writes the practice world's arithmetic out again
+(`practice_world_observation`, `practice_world_controls`) and checks the walker against it on one made-up state and
+way, so a change on either side changes that copy too. The practice world's ways are straight lines in an empty
+room; on the stage the way is the planner's curve round the furniture.
+
 ## A mind chooses
 
 Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in

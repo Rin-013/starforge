@@ -60,6 +60,73 @@ def model_file(path, rig, spread=1.0, vel=(0.0, 0.0, 0.3), turn=(0.0, 0.5), seed
     return path
 
 
+LO = np.array([-0.4, -0.01, -1.0, -0.8, -2.0, -1.4] + [-1.0] * 6 + [0.0, -1.0, -1.0])  # a box like the data's
+HI = np.array([0.4, 0.62, 1.0, 1.1, 2.0, 2.1] + [1.0] * 6 + [3.0, 1.0, 1.0])
+
+
+def steer_file(path, gain=1.0, seed=0, lo=LO, hi=HI, base=(1.0, 0.0, 0.0), axes=((-1.0, 1.0, 0.0),), hidden=256):
+    """A steer.npz of random weights in the practice world's layout: observation (85 + 15 + 2 + the action) -> hidden
+    -> hidden -> action (15 goal changes, one number per style axis), tanh between; `gain` scales the weights."""
+    rng = np.random.default_rng(seed)
+    nact = 15 + len(axes)
+    sizes = [85 + 15 + 2 + nact, hidden, hidden, nact]
+    d = {"obs_mean": 0.1 * rng.normal(size=sizes[0]), "obs_std": rng.uniform(0.5, 2.0, sizes[0]), "ctl_lo": lo,
+         "ctl_hi": hi, "style_base": base, "style_axes": axes}
+    for k, (a, b) in enumerate(zip(sizes[:-1], sizes[1:])):
+        d[f"pi_w{k}"], d[f"pi_b{k}"] = gain * rng.normal(size=(a, b)) / math.sqrt(a), 0.1 * gain * rng.normal(size=b)
+    np.savez(path, **{k: np.asarray(v, np.float32) for k, v in d.items()})
+    return path
+
+
+def steered(folder, model, **steer):
+    """A data folder's learned/ with `model` as walk.npz and a steer.npz beside it; returns the walk.npz path."""
+    folder.mkdir()
+    (folder / "walk.npz").write_bytes(model.read_bytes())
+    steer_file(folder / "steer.npz", **steer)
+    return folder / "walk.npz"
+
+
+# The practice world the policy is trained in is private code (World.goal, World.obs, World.controls and load_policy
+# of its walkworld.py). These two functions are its arithmetic for one copy, written out again: keep them in step with
+# it (docs/live.md, "A steering policy").
+def practice_world_observation(S, way_a, target, tface, pos, yaw, along, arcs, cap, prev_a):
+    """Her observation on a straight way from way_a to target that ends facing tface: her state, the 15 goal numbers,
+    the target in her frame, the last action."""
+    d = target - way_a
+    L = float(np.linalg.norm(d))
+    u = d / L
+    head = math.atan2(-u[0], u[1])
+    along = max(along, float(np.clip(np.dot(pos - way_a, u), 0.0, L)))
+    c, s = math.cos(yaw), math.sin(yaw)
+    g = np.zeros(15)
+    for i, a in enumerate(arcs):
+        at = along + a
+        v = way_a + u * min(at, L) - pos
+        g[2 * i], g[2 * i + 1] = c * v[0] + s * v[1], c * v[1] - s * v[0]
+        h = (tface if at >= L else head) - yaw
+        g[6 + 2 * i], g[7 + 2 * i] = math.sin(h), math.cos(h)
+    g[12] = min(L - along, cap)
+    g[13], g[14] = math.sin(tface - yaw), math.cos(tface - yaw)
+    v = target - pos
+    return np.concatenate([S, g, [c * v[0] + s * v[1], c * v[1] - s * v[0]], prev_a])
+
+
+def practice_world_controls(obs, d):
+    """The policy's mean action on `obs` and what the world gives the model for it: the goal numbers and the style
+    (the first style 1 - b, the second b, b the last number's positive part)."""
+    x = np.clip((obs - d["obs_mean"]) / d["obs_std"], -10, 10)
+    k = 0
+    while f"pi_w{k}" in d:
+        x = x @ d[f"pi_w{k}"] + d[f"pi_b{k}"]
+        k += 1
+        if f"pi_w{k}" in d:
+            x = np.tanh(x)
+    a = np.clip(x, -1.0, 1.0)
+    goal = np.clip(obs[85:100] + a[:15] * (d["ctl_hi"] - d["ctl_lo"]) / 2, d["ctl_lo"], d["ctl_hi"])
+    b = max(a[15], 0.0)
+    return goal, np.array([1.0 - b, b, 0.0]), a
+
+
 @pytest.fixture(scope="module")
 def models(her_rig, tmp_path_factory):
     folder = tmp_path_factory.mktemp("learned")
@@ -211,8 +278,10 @@ def test_a_minute_with_nothing_to_do_she_stands_where_she_stood(her_rig, models)
     assert np.allclose(ctl.goal(), [0.0, 0.0] * 3 + [0.0, 1.0] * 3 + [0.0, 0.0, 1.0], atol=1e-9)
 
 
-def test_3600_ticks_of_random_commands_stay_finite_in_the_room_and_in_time(her_rig, models):
-    ctl = LearnedWalker(her_rig, ROOM, models["random"])
+@pytest.mark.parametrize("steer", [False, True])
+def test_3600_ticks_of_random_commands_stay_finite_in_the_room_and_in_time(her_rig, models, tmp_path, steer):
+    ctl = LearnedWalker(her_rig, ROOM, steered(tmp_path / "learned", models["random"]) if steer else models["random"])
+    assert (ctl.policy is not None) == steer
     lo, hi, rng, roots, took = np.array(ROOM["walkable"]["min"]), np.array(ROOM["walkable"]["max"]), np.random.default_rng(9), [], []
     spots, wait = sorted(ROOM["spots"]), 1.0
     for _ in range(3600):
@@ -247,5 +316,69 @@ def test_walker_plays_the_learned_model_only_where_the_data_folder_holds_one(her
     (tmp_path / "learned").mkdir()
     (tmp_path / "learned" / "walk_a1.npz").write_bytes(models["random"].read_bytes())  # under another name: not played
     assert type(clipwalk.walker()) is ClipController
+    (tmp_path / "learned" / "steer.npz").write_bytes(steer_file(tmp_path / "steer.npz").read_bytes())  # no walk.npz yet
+    assert type(clipwalk.walker()) is ClipController
     (tmp_path / "learned" / "walk.npz").write_bytes(models["random"].read_bytes())
-    assert type(clipwalk.walker()) is LearnedWalker
+    assert type(clipwalk.walker()) is LearnedWalker and clipwalk.walker().policy is not None
+    (tmp_path / "learned" / "steer.npz").rename(tmp_path / "learned" / "steer_1.npz")  # under another name: not played
+    assert type(clipwalk.walker()) is LearnedWalker and clipwalk.walker().policy is None
+
+
+def test_the_policy_sees_her_as_the_practice_world_shows_her_and_its_controls_reach_the_model(her_rig, models, tmp_path):
+    """One made-up state, last action and straight way, through the walker and through the practice world's
+    arithmetic (practice_world_observation, practice_world_controls): the same observation, action, goal numbers and
+    style, and those are what both of the model's networks are given that frame."""
+    ctl = LearnedWalker(her_rig, OPEN, steered(tmp_path / "learned", models["random"], seed=2))
+    rng = np.random.default_rng(4)
+    S, prev = rng.normal(size=85), rng.uniform(-1.0, 1.0, 16)
+    way_a, target, tface, yaw = np.array([0.3, -0.2]), np.array([1.5, 1.4]), 2.1, 0.7  # 2 m long: her 2 m point is past it
+    u = (target - way_a) / 2.0
+    curve = way_a + u * 0.05 * np.arange(41)[:, None]
+    pos = way_a + 0.6 * u + 0.07 * np.array([-u[1], u[0]])  # 0.6 m along it, 7 cm to its left
+    ctl.way = (curve, np.full(41, math.atan2(-u[0], u[1])), 0.05 * np.arange(41), tface)
+    ctl.along, ctl.pos, ctl.yaw, ctl.state, ctl.act = 0.0, pos, yaw, S, prev
+    g = ctl.goal()
+    want = practice_world_observation(S, way_a, target, tface, pos, yaw, 0.0, [0.5, 1.0, 2.0], 3.0, prev)
+    assert np.allclose(ctl.observe(g), want, atol=1e-9), np.abs(ctl.observe(g) - want).max()
+    goal, style, act = practice_world_controls(want, dict(np.load(tmp_path / "learned" / "steer.npz")))
+    assert 0.0 < style[1] < 1.0 and np.abs(act).max() == 1.0  # the style is a blend; some numbers are at their bound
+    seen = {}
+    for name in ("lower_net", "upper_net"):
+        net = getattr(ctl, name)
+        setattr(ctl, name, lambda x, net=net, name=name: seen.setdefault(name, x) is not None and net(x))
+    ctl._advance()
+    assert np.allclose(ctl.act, act, atol=1e-6)
+    assert np.allclose(seen["lower_net"], np.concatenate([S, goal, style]), atol=1e-6)
+    assert np.allclose(seen["upper_net"][-3:], style, atol=1e-6)
+    ctl.command({"type": "reset"})
+    assert not ctl.act.any()  # she starts again with no last action, as an episode does
+
+
+def test_the_policys_controls_stay_within_the_files_ranges(her_rig, models, tmp_path):
+    ctl = LearnedWalker(her_rig, ROOM, steered(tmp_path / "learned", models["random"], gain=50.0))  # wild: at its bounds
+    seen = []
+    net = ctl.lower_net
+    ctl.lower_net = lambda x: seen.append(x) or net(x)
+    frames, _ = run(ctl, 10.0, rng=np.random.default_rng(2))
+    x = np.array(seen)
+    assert np.isfinite([f.rotations for f in frames]).all()
+    assert (x[:, 85:100] >= LO - 1e-6).all() and (x[:, 85:100] <= HI + 1e-6).all()  # (the file holds float32)
+    b = x[:, 101]
+    assert np.allclose(x[:, 100], 1.0 - b) and (b >= 0.0).all() and (b <= 1.0).all() and not x[:, 102].any()
+    assert 0.0 < (b > 0.0).mean() < 1.0  # it does use the second style, and not always
+
+
+def test_a_policy_that_does_nothing_leaves_her_walker_as_it_was(her_rig, models, tmp_path):
+    """No action: the planner's goal numbers within the file's ranges and the style the file says with no action. Ranges
+    wider than any goal number and that style the model's own: frame for frame the walker without a policy."""
+    wide = steered(tmp_path / "learned", models["random"], gain=0.0, lo=np.full(15, -1e3), hi=np.full(15, 1e3))
+    script = [(0.5, {"type": "go", "spot": "desk"}), (4.0, {"type": "walk_to", "x": 0.6, "y": 1.6}), (7.0, {"type": "stop"})]
+    a, _ = run(LearnedWalker(her_rig, ROOM, wide), 10.0, script)
+    b, _ = run(LearnedWalker(her_rig, ROOM, models["random"]), 10.0, script)
+    assert np.array_equal([f.rotations for f in a], [f.rotations for f in b])
+    assert np.array_equal([f.root_position for f in a], [f.root_position for f in b])
+
+
+def test_a_policy_made_for_another_model_is_refused(her_rig, models, tmp_path):
+    with pytest.raises(ValueError, match="steer"):
+        LearnedWalker(her_rig, ROOM, steered(tmp_path / "learned", models["random"], base=(1.0, 0.0), axes=((-1.0, 1.0),)))

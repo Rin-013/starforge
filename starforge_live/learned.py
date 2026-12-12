@@ -16,8 +16,15 @@ The goal numbers say where the way she is to walk goes, in her frame (x her righ
 the origin), from how far along it she is: the points `goal_arcs` metres of way ahead (x, y each), the way's heading
 at each against her facing (sine, cosine), the metres of way left (at most `goal_cap`), and how she is to face where
 it ends (sine, cosine). Past the end a point stays there and takes the end's facing. With nothing to do the way is
-the spot she stands on. The way is the planner's (locomotion.Planner, clipwalk.path_curve), so a steering policy
-could later be given these same 15 numbers to set.
+the spot she stands on. The way is the planner's (locomotion.Planner, clipwalk.path_curve).
+
+With `steer.npz` beside the model a steering policy sets the model's inputs each frame. It observes her state (the 85
+numbers), the way's 15 goal numbers, where the way ends in her frame (x, y) and its own last action (zero where she
+starts), and gives an action, each number bounded to [-1, 1]: the first 15 change the goal numbers by that many
+halves of their range (the goal numbers are then held within the range: `ctl_lo`, `ctl_hi`), the rest set the style
+(`style_base` plus each number's positive part times its row of `style_axes`). The policy is an MLP (`pi_w0`,
+`pi_b0`, ...; tanh between layers) on the observation scaled by `obs_mean` and `obs_std` (held within 10 spreads).
+These are the observation and controls of the private practice world it is trained in (docs/live.md).
 
 The file holds, besides the weights (`lower_w0`, `lower_b0`, ..., `upper_w0`, ...) and scalings (`lin_mean`,
 `lin_std`, `lout_mean`, `lout_std`, `uin_*`, `uout_*`): `bones` (21 names), `parents`, `offsets` (the rig it was
@@ -89,6 +96,28 @@ class Net:
         return x * self.std_out + self.mean_out
 
 
+class Policy:
+    """The steering policy of a steer.npz (see the module's notes): an observation in, an action out."""
+
+    def __init__(self, d):
+        self.layers = []
+        while f"pi_w{len(self.layers)}" in d:
+            k = len(self.layers)
+            self.layers.append((d[f"pi_w{k}"].astype(np.float64), d[f"pi_b{k}"].astype(np.float64)))
+        self.mean, self.std = d["obs_mean"].astype(np.float64), d["obs_std"].astype(np.float64)
+        self.lo, self.hi = d["ctl_lo"].astype(np.float64), d["ctl_hi"].astype(np.float64)
+        self.base, self.axes = d["style_base"].astype(np.float64), d["style_axes"].astype(np.float64)
+        self.size = len(self.layers[-1][1])
+
+    def __call__(self, obs: np.ndarray) -> np.ndarray:
+        x = np.clip((obs - self.mean) / self.std, -10.0, 10.0)
+        for k, (w, b) in enumerate(self.layers):
+            x = x @ w + b
+            if k < len(self.layers) - 1:
+                x = np.tanh(x)
+        return np.clip(x, -1.0, 1.0)
+
+
 class LearnedWalker:
     """MotionSource: she walks, turns, stops and stands as the model in `path` steps her (see the module's notes).
     Commands are the clip controller's: walk_to, go (a named spot, ending on its facing), stop, reset."""
@@ -112,6 +141,13 @@ class LearnedWalker:
         self.fps, self.arcs, self.cap = float(d["fps"]), d["goal_arcs"].astype(np.float64), float(d["goal_cap"])
         self.style = (d["style"].astype(np.float64) if "style" in d.files else np.eye(len(d["styles"]))[0])
         self.stand = d["stand_state"].astype(np.float64), d["stand_u6"].astype(np.float64)
+        steer = Path(path).with_name("steer.npz")
+        self.policy = Policy(np.load(steer)) if steer.exists() else None
+        goals = 4 * len(self.arcs) + 3
+        if self.policy is not None and (len(self.policy.mean) != len(self.stand[0]) + goals + 2 + self.policy.size
+                                        or self.policy.size != goals + len(self.policy.axes)
+                                        or self.policy.base.shape != self.style.shape):
+            raise ValueError(f"{steer}: the steering policy does not fit the model {path}")
         live = rig.subset(body)
         legs = []
         for side in ("left", "right"):
@@ -138,6 +174,7 @@ class LearnedWalker:
         self.lock = [None, None]  # the floor point a standing foot keeps
         self.shed = [(np.zeros(3), SHED), (np.zeros(3), SHED)]  # what a lifted foot still has to shed, and since when
         self.footing.reset()
+        self.act = None if self.policy is None else np.zeros(self.policy.size)  # the policy's last action
 
     # --- the way and the goal numbers ---------------------------------------------------------------------------
 
@@ -187,6 +224,19 @@ class LearnedWalker:
         left = min(float(arc[-1]) - self.along, self.cap)
         return np.array(points + faces + [left, math.sin(end - self.yaw), math.cos(end - self.yaw)])
 
+    def observe(self, goal: np.ndarray) -> np.ndarray:
+        """The steering policy's observation (see the module's notes), `goal` the frame's goal numbers."""
+        v = self.way[0][-1] - self.pos
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        return np.concatenate([self.state, goal, [c * v[0] + s * v[1], c * v[1] - s * v[0]], self.act])
+
+    def steering(self, goal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The policy's action on this frame (kept as its last), and the goal numbers and style it gives the model."""
+        p, n = self.policy, len(goal)
+        self.act = p(self.observe(goal))
+        return (np.clip(goal + self.act[:n] * (p.hi - p.lo) / 2.0, p.lo, p.hi),
+                p.base + np.maximum(self.act[n:], 0.0) @ p.axes)
+
     # --- the model ----------------------------------------------------------------------------------------------
 
     def _fk(self, mats: np.ndarray, height: float) -> np.ndarray:
@@ -200,7 +250,10 @@ class LearnedWalker:
     def _advance(self) -> None:
         """One model frame: her next state, and where she is and faces in the room."""
         s, fps = self.state, self.fps
-        y = self.lower_net(np.concatenate([s, self.goal(), self.style]))
+        goal, style = self.goal(), self.style
+        if self.policy is not None:
+            goal, style = self.steering(goal)
+        y = self.lower_net(np.concatenate([s, goal, style]))
         lower = unsix((s[:66] + y[:66]).reshape(-1, 6))
         height, vel, turn, logit = float(y[66]), y[67:70], float(y[70]), y[71:73]
         mats = np.zeros((len(self.parents), 3, 3))
@@ -209,7 +262,7 @@ class LearnedWalker:
         speed = (ball - carry(s[71:77].reshape(2, 3), vel, turn, fps)) * fps
         self.state = np.concatenate([six(lower).reshape(-1), [height], vel, [turn], ball.reshape(-1), speed.reshape(-1),
                                      1.0 / (1.0 + np.exp(-logit))])
-        u = self.upper_net(np.concatenate([self.state, self.u6, self.style]))
+        u = self.upper_net(np.concatenate([self.state, self.u6, style]))
         self.u6 = six(unsix((self.u6 + u).reshape(-1, 6))).reshape(-1)
         c, sn = math.cos(self.yaw), math.sin(self.yaw)
         step = np.array([c * vel[0] - sn * vel[1], sn * vel[0] + c * vel[1]]) / fps
