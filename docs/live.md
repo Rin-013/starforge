@@ -76,6 +76,23 @@ exactly as it stood (its rotation held as a turn of the new clip's own, so it do
 onto its toe) until it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
 
+### A learned walker
+
+With `learned/walk.npz` in the data folder she walks by a small learned model instead (`learned.LearnedWalker`; the
+matched walker, the clips and the coded gait follow it in that order where it is absent). Each 30 fps frame the model
+is given her pose and how she moved into it, and 15 goal numbers, and gives her next pose, how she moves into it and
+which feet stand. The goal numbers come from the way the planner lays (`locomotion.Planner`, `clipwalk.path_curve`):
+the points 0.5, 1 and 2 m further along it, in her frame, the way's heading there, the metres left (at most 3) and
+how she is to face where it ends; a stop is a way that ends 0.8 m ahead, and with nothing to do the way is the spot
+she stands on. A later steering policy could set these same numbers.
+
+The model is two networks in plain numpy, one for her hips, back, legs and root motion, one for her neck, head and
+arms that reads the first one's next pose; the file's layout is written at the top of `starforge_live/learned.py`.
+Where she goes is the model's root motion; the floor the planner keeps her hips off stops her. A foot the model says
+stands keeps the floor point it landed on, and one that lifts sheds the difference over a quarter second; the legs
+are then solved to the feet as the clip controller solves them (`footlayer.FootLayer`: the leg IK, the hips' sink and
+the toe bend), and the fingers are the coded gait's. The 60 Hz ticks between two model frames blend them.
+
 ## A mind chooses
 
 Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in
