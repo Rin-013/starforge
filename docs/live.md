@@ -152,7 +152,9 @@ never in this repository.
 
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
-and the frame after, and further from there than either of those is from its own).
+and the frame after, further from there than either of those is from its own, and more than 8 degrees from where
+its turn over the two frames before leads and from where its turn over the two frames after leads). A joint that
+starts or stops turning fast, such as a knee as its foot lifts or lands, is not a glitch and is left as it is.
 
 ### Turning starts
 

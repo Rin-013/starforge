@@ -469,6 +469,25 @@ def test_a_single_frame_that_stands_apart_is_put_back_between_its_neighbours():
     assert mended.dtype == quats.dtype and np.abs(mended - quats).max() < 1e-6
 
 
+def test_a_fast_bend_as_a_foot_lifts_or_lands_is_left_as_it_is(her_rig):
+    """A push-off: the knee holds still while its foot stands and bends fast (600 degrees a second) from the frame the
+    foot lifts. The last standing frame lies where the motion before it leads, so it is no glitch: put halfway, the
+    knee would bend a frame early and drag the ball of the standing foot. Played backwards it is a landing."""
+    bones = tuple(b for b in her_rig.names if b == "hips" or b.endswith(("UpperLeg", "LowerLeg", "Foot", "Toes")))
+    n, k = 20, 9  # the foot stands up to frame k
+    half = np.radians(np.where(np.arange(n) > k, 20.0 * (np.arange(n) - k), 0.0)) / 2.0
+    quats = np.tile([0.0, 0.0, 0.0, 1.0], (n, len(bones), 1))
+    quats[:, bones.index("leftLowerLeg")] = np.stack([np.sin(half), 0.0 * half, 0.0 * half, np.cos(half)], axis=-1)
+    planted = np.zeros((n, 2), bool)
+    planted[:k + 1, 0] = True
+    root = np.tile(her_rig.rest_world[her_rig.index("hips")], (n, 1)).astype(np.float32)
+    for clip in (Clip(bones, 30.0, root, quats.astype(np.float32), planted),
+                 Clip(bones, 30.0, root, quats[::-1].astype(np.float32), planted[::-1].copy())):
+        assert foot_slide(clip, her_rig) < 1e-6
+        mended = despiked(clip)
+        assert np.array_equal(mended.quats, clip.quats) and foot_slide(mended, her_rig) < 1e-6, foot_slide(mended, her_rig)
+
+
 def test_retarget_keeps_her_heels(her_rig):
     """A barefoot source standing in its rest pose: her heeled foot stays as it was built, not laid as flat as the
     source's, so her ankles keep their height and her hips are not pulled down to reach them."""

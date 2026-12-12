@@ -327,14 +327,28 @@ def mirrored(clip: Clip) -> Clip:
 def despiked(clip: Clip, jump: float = 8.0) -> Clip:
     """The clip without its single-frame capture glitches: a frame in which a joint stands more than `jump` degrees
     from halfway between the frame before and the frame after, and further from there than either of those two
-    stands from halfway between its own neighbours, takes that halfway rotation. (A joint that turns steadily, however
-    fast, stands halfway between its neighbours in every frame.)"""
+    stands from halfway between its own neighbours, and more than `jump` degrees from where the joint's turn over the
+    two frames before it leads and from where its turn over the two frames after it leads (the first and last frame
+    taken as held beyond the clip), takes that halfway rotation. (A joint that turns steadily, however fast, stands
+    halfway between its neighbours in every frame; one that starts or stops turning fast, a knee as its foot lifts or
+    lands, stands where its turn on one side leads.)"""
     q = clip.quats.astype(float)
     mid = q[:-2] + q[2:] * np.sign(np.sum(q[:-2] * q[2:], axis=-1, keepdims=True))
     mid /= np.linalg.norm(mid, axis=-1, keepdims=True)
     off = np.zeros(q.shape[:2])
     off[1:-1] = np.degrees(2.0 * np.arccos(np.abs(np.sum(q[1:-1] * mid, axis=-1)).clip(0.0, 1.0)))
-    worst = (off[1:-1] > jump) & (off[1:-1] > off[:-2]) & (off[1:-1] > off[2:])
+    m = matrices(q)
+    m = np.concatenate([m[:1], m, m[-1:]])  # m[t + 1] is frame t
+    n = len(q)
+
+    def apart(lead: np.ndarray) -> np.ndarray:  # degrees between frames 1 .. n-2 and the rotations `lead`
+        cos = (np.sum(m[2:n] * lead, axis=(-2, -1)) - 1.0) / 2.0
+        return np.degrees(np.arccos(cos.clip(-1.0, 1.0)))
+
+    before = m[1:n - 1] @ np.swapaxes(m[0:n - 2], -1, -2) @ m[1:n - 1]  # frame t-1 turned on by the turn into it
+    after = m[3:n + 1] @ np.swapaxes(m[4:n + 2], -1, -2) @ m[3:n + 1]
+    worst = ((off[1:-1] > jump) & (off[1:-1] > off[:-2]) & (off[1:-1] > off[2:])
+             & (apart(before) > jump) & (apart(after) > jump))
     q[1:-1][worst] = mid[worst]
     return replace(clip, quats=q.astype(clip.quats.dtype))
 
