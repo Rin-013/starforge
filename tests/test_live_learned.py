@@ -139,6 +139,19 @@ def test_goal_numbers_say_where_the_way_goes_in_her_frame(her_rig, models):
     assert np.allclose(ctl.goal(), g)
 
 
+def test_a_way_that_would_swing_out_of_the_room_leaves_toward_the_goal_instead(her_rig, models):
+    """Facing a wall a step away, told to walk to a point behind her: a curve from her heading swings out through
+    the wall (one did, and she walked into it until the next command), so her way leaves toward the point and the
+    model turns her first, as the clip controller turns on the spot."""
+    from starforge_live.clipwalk import CUT
+    ctl = LearnedWalker(her_rig, ROOM, models["still"])
+    ctl.pos, ctl.yaw = np.array([-2.3, 1.0]), math.pi / 2  # facing -x, 0.3 m from the wall
+    ctl.command({"type": "walk_to", "x": 0.5, "y": 1.0})
+    curve = ctl.way[0]
+    assert curve[:, 0].min() > ROOM["walkable"]["min"][0] - CUT and depth(curve).max() <= CUT + 1e-9, curve[:, 0].min()
+    assert ctl.goal()[7] < -0.9  # the way heads back behind her
+
+
 def test_every_command_steps_on(her_rig, models):
     ctl = LearnedWalker(her_rig, ROOM, models["random"])
     script = [(0.5, {"type": "go", "spot": "desk"}), (3.0, {"type": "walk_to", "x": 0.6, "y": 1.6}), (5.0, {"type": "stop"}),

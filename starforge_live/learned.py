@@ -41,7 +41,7 @@ from starforge_live.clipwalk import CUT, PATH_STEP, SHED, _same_side, path_curve
 from starforge_live.contract import LiveFrame
 from starforge_live.footik import quats_from_matrices, rot_z
 from starforge_live.footlayer import FootLayer
-from starforge_live.gait import Gait, smoothstep
+from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import Planner
 from starforge_live.match import REACH
 from starforge_live.retarget import matrices
@@ -148,12 +148,20 @@ class LearnedWalker:
 
     def _route(self, target: np.ndarray, facing: float | None) -> tuple:
         """The way to `target` (curve points, headings, distance along, the facing where it ends): the planner's
-        waypoints as a curve she can walk from her heading, or straight along them where no curve arrives."""
+        waypoints as a curve she can walk from her heading; where that curve does not arrive or swings out of the room
+        or into the furniture's margin (by more than clipwalk.CUT, as the clip controller's curves may), one that
+        leaves toward the first waypoint (she turns to it first); else straight along the waypoints."""
         points = self.planner.plan(self.pos.copy(), target)
         if len(points) < 2:
             return self._stay(self.pos, self.yaw if facing is None else facing)
-        curve, heading, arrived = path_curve(points, self.yaw)
-        if not arrived:
+        lo, hi = self.planner.lo, self.planner.hi
+        for leave in (self.yaw, self.yaw + wrap(math.atan2(-(points[1] - points[0])[0], (points[1] - points[0])[1]) - self.yaw)):
+            curve, heading, arrived = path_curve(points, leave)
+            if arrived and not (np.any(curve < lo - CUT) or np.any(curve > hi + CUT) or any(
+                    np.any(deep > max(CUT, deep[0] + 1e-9))  # from inside the margin she may leave it, never go deeper
+                    for deep in (np.minimum(curve - a, b - curve).min(axis=1) for a, b in self.planner.boxes))):
+                break
+        else:
             curve, heading = [points[0]], [self.yaw]
             for a, b in zip(points, points[1:]):
                 n = max(int(math.ceil(float(np.linalg.norm(b - a)) / PATH_STEP)), 1)
