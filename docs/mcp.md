@@ -1,6 +1,6 @@
 # Driving Starforge from an AI agent
 
-Everything an agent does goes through one tool table (`starforge/api.py`). Two doors open onto it:
+Everything an agent does goes through one tool table (`starforge.api.TOOLS`, written in `starforge/api_tools.py`). Two doors open onto it:
 
 - **MCP**, over stdio, no SDK needed: `python -m starforge mcp`
 - **Command line**: `python -m starforge call <tool> '{...}' --json` runs any tool with the same arguments and result

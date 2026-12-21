@@ -180,7 +180,7 @@ class ValidatorTests(unittest.TestCase):
         cat = catalogue()
         found = set()
         files = [p for d in ("spec", "registry", "validate", "lipsync") for p in (ENGINE / d).rglob("*.py")]
-        files += [ENGINE / f for f in ("api.py", "cli.py", "mcp_server.py", "replay/cues.py")]
+        files += [*ENGINE.glob("api*.py"), *(ENGINE / f for f in ("cli.py", "mcp_server.py", "replay/cues.py"))]
         for p in files:
             found |= set(re.findall(r"[\"']([EWI]_[A-Z][A-Z0-9_]+)[\"']", p.read_text(encoding="utf-8")))
         self.assertEqual(sorted(found - set(cat)), [])
@@ -562,7 +562,7 @@ class HygieneTests(unittest.TestCase):
     def test_no_show_names_in_new_code(self):
         names = [p["id"] for p in describe(section="presenters")["presenters"]]
         names += [s["id"] for s in describe(section="shows")["shows"]]
-        files = [ENGINE / f for f in ("api.py", "cli.py", "__main__.py", "mcp_server.py")]
+        files = [*ENGINE.glob("api*.py"), *(ENGINE / f for f in ("cli.py", "__main__.py", "mcp_server.py"))]
         files += list((ENGINE / "validate").glob("*.py"))
         files += [ENGINE / "schemas" / "issue_codes.json", ENGINE.parent / "docs" / "mcp.md"]
         for p in files:

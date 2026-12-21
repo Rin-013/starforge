@@ -398,7 +398,7 @@ class FrontDoorTests(unittest.TestCase):
     def test_issue_codes_catalogued(self):
         from starforge.validate import catalogue
         cat = catalogue()
-        src = (ENGINE / "plan" / "performance.py").read_text(encoding="utf-8")
+        src = "".join(p.read_text(encoding="utf-8") for p in (ENGINE / "plan").glob("performance*.py"))
         found = set(re.findall(r"[\"']([EWI]_[A-Z][A-Z0-9_]+)[\"']", src))
         self.assertTrue(found)
         self.assertEqual(sorted(found - set(cat)), [])
