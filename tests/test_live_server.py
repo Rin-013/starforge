@@ -77,8 +77,9 @@ def test_the_look_still_fits_the_toon_shader_in_the_tree():
     assert {name: shader.count(anchor) for name, anchor in anchors.items()} == {"SUM": 1, "UNIFORM": 1, "EACH": 2}
 
 
-def page_modules(web: Path) -> tuple[set[Path], set[Path]]:
-    """The modules the page loads, followed from main.js through the import map: (found, missing)."""
+def page_modules(web: Path, live: bool = True) -> tuple[set[Path], set[Path]]:
+    """The modules the page loads, followed from main.js through the import map: (found, missing). live: with those
+    only the live page asks for (import("./...") as it runs)."""
     html = (web / "index.html").read_text(encoding="utf-8")
     mapped = json.loads(html.split('<script type="importmap">')[1].split("</script>")[0])["imports"]
     statement = re.compile(r"""^\s*(?:import|export)\b(?:[^;'"]*?\bfrom)?\s*['"]([^'"]+)['"]""", re.M)
@@ -91,7 +92,8 @@ def page_modules(web: Path) -> tuple[set[Path], set[Path]]:
             missing.add(path)
             continue
         found.add(path)
-        for name in statement.findall(path.read_text(encoding="utf-8")):
+        text = path.read_text(encoding="utf-8")
+        for name in statement.findall(text) + (re.findall(r"""\bimport\('(\./[^']+)'\)""", text) if live else []):
             if name.startswith("."):
                 todo.append(path.parent / name)
             else:
@@ -105,6 +107,9 @@ def test_every_module_the_page_imports_is_in_the_tree():
     found, missing = page_modules(Path(server.__file__).parent / "web")
     assert not missing, sorted(p.name for p in missing)
     assert {"three.module.js", "three.core.js", "GLTFLoader.js", "room.js"} <= {p.name for p in found}
+    ours = {"atelier.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
+    assert ours <= {p.name for p in found}
+    assert not ours & {p.name for p in page_modules(Path(server.__file__).parent / "web", live=False)[0]}
 
 
 def test_step_is_lockstep_with_a_fresh_source_per_connection(tmp_path):

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The stage: draws the avatar in her room from pose frames streamed by the Python side (see contract.py).
-//   /            live: frames from /live at 60 Hz, buffered a tick and their measured lateness, interpolated to the display rate
+//   /            live, the Atelier (atelier.js): frames from /live at 60 Hz, buffered a tick and their measured lateness
 //   /?mode=step  lockstep for the recorder: window.stage.step(dt) asks /step for one frame and renders it
-//   ?cam=wide|follow|close
+//   ?cam=wide|follow|close|portrait
+// An avatar's own plug-in (docs/live.md, "A plug-in") may bring her room, her materials and what moves on her: `extra`.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -14,83 +15,80 @@ import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { buildRoom, contactShadow, makeRng } from './room.js';
 import { applyLook } from './look.js';
+import { CAMS, stageCamera } from './camera.js';
 
 const params = new URLSearchParams(location.search);
 const LOCKSTEP = params.get('mode') === 'step';
 const TICK = 1 / 60;
+window.stage = {};
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: LOCKSTEP });
+const json = async (path) => (await fetch(path)).json();
+const [about, roomDesc, look] = await Promise.all(['/stage.json', '/room.json', '/look.json'].map(json));
+const extra = about.plugin ? await import(about.plugin) : {};
+const atelier = LOCKSTEP ? null : await import('./atelier.js');
+const how = atelier?.plan(extra) ?? { direct: !!extra.direct, shadows: !extra.direct };
+
+const renderer = new THREE.WebGLRenderer({ antialias: how.direct, alpha: !LOCKSTEP, powerPreference: 'high-performance', preserveDrawingBuffer: LOCKSTEP });
 renderer.setPixelRatio(1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = how.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-document.body.appendChild(renderer.domElement);
+document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 60);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-// threshold 1.4: only the HDR emissives of the room bloom, never her lit colours
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4);
-composer.addPass(bloom);
-const vignette = new ShaderPass(VignetteShader);  // a gentle darkening of the corners keeps the eye on her
-vignette.uniforms.offset.value = 0.75;  // corners darken by about a quarter
-vignette.uniforms.darkness.value = 1.0;  // toward black: below 1 the shader mixes toward grey and lifts the blacks
-composer.addPass(vignette);
-composer.addPass(new OutputPass());
+let composer = null, bloom = null;
+if (!how.direct) {
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  composer.addPass(new RenderPass(scene, camera));
+  // threshold 1.4: only the HDR emissives of the room bloom, never her lit colours
+  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 1.4);
+  composer.addPass(bloom);
+  const vignette = new ShaderPass(VignetteShader);  // a gentle darkening of the corners keeps the eye on her
+  vignette.uniforms.offset.value = 0.75;  // corners darken by about a quarter
+  vignette.uniforms.darkness.value = 1.0;  // toward black: below 1 the shader mixes toward grey and lifts the blacks
+  composer.addPass(vignette);
+  composer.addPass(new OutputPass());
+  if (!LOCKSTEP) Object.assign(composer.renderTarget1, { samples: 0, depthBuffer: false });  // only flat passes write to it
+}
+function draw() {
+  extra.draw?.(camera);
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
 
-function resize() {
+function resize() {  // the recorder's; the live page sizes itself (atelier.js)
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
-  bloom.setSize(innerWidth, innerHeight);  // the glow keeps its width on screen whatever the drawing scale
+  composer?.setSize(innerWidth, innerHeight);
+  bloom?.setSize(innerWidth, innerHeight);  // the glow keeps its width on screen whatever the drawing scale
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize);
-resize();
-
-// ---- cameras (stage axes: +Y up, +Z toward the audience) ----
-const CAMS = {
-  wide: { fov: 38, pos: [0, 1.4, 6.0], look: [0, 0.97, -0.8] },
-  follow: { fov: 30, dist: 3.9, height: 1.15, lookY: 0.82 },
-  close: { fov: 26, dist: 1.7, height: 1.4, lookY: 1.28 },
-  portrait: { fov: 17, dist: 1.42, height: 1.38, lookY: 1.357 },
-};
-let cam = CAMS[params.get('cam')] || CAMS.wide;
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3(), footPos = new THREE.Vector3(), toesPos = new THREE.Vector3();
-let camSnap = true;
-
-function updateCamera(dt) {
-  const goalPos = new THREE.Vector3(), goalLook = new THREE.Vector3();
-  if (cam.pos) {
-    goalPos.fromArray(cam.pos);
-    goalLook.fromArray(cam.look);
-  } else {
-    goalLook.set(herPos.x, cam.lookY, herPos.z);
-    goalPos.set(herPos.x * 0.85, cam.height, herPos.z + cam.dist);
-  }
-  const k = camSnap ? 1 : 1 - Math.exp(-2.5 * dt);
-  camPos.lerp(goalPos, k);
-  camLook.lerp(goalLook, k);
-  camSnap = false;
-  camera.fov = cam.fov;
-  camera.updateProjectionMatrix();
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
+if (LOCKSTEP) {
+  addEventListener('resize', resize);
+  resize();
 }
 
-// ---- the room ----
-const roomDesc = await (await fetch('/room.json')).json();
-const room = buildRoom(scene, roomDesc, renderer);
+const view = stageCamera(camera, LOCKSTEP ? params.get('cam') : atelier.choice.get('cam'));
+const herPos = new THREE.Vector3(), footPos = new THREE.Vector3(), toesPos = new THREE.Vector3();
 
-// ---- the avatar ----
-const loader = new GLTFLoader();
-loader.register((parser) => new VRMLoaderPlugin(parser));
-const gltf = await loader.loadAsync('/avatar.vrm');
-const vrm = gltf.userData.vrm;
-VRMUtils.removeUnnecessaryVertices(gltf.scene);
-VRMUtils.combineSkeletons(gltf.scene);
+// ---- the avatar, fetched while the room is built. The file and its parser are let go of with the function ----
+async function avatar() {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  extra.loader?.(loader);
+  const gltf = await loader.loadAsync('/avatar.vrm');
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.combineSkeletons(gltf.scene);
+  return gltf.userData.vrm;
+}
+const coming = avatar();
+
+// ---- the room ----
+const room = extra.room ? await extra.room({ scene, renderer }) : buildRoom(scene, roomDesc, renderer);
+
+const vrm = await coming;
 const V0 = vrm.meta.metaVersion === '0';
 if (V0) VRMUtils.rotateVRM0(vrm);
 vrm.scene.traverse((o) => {
@@ -99,14 +97,23 @@ vrm.scene.traverse((o) => {
     o.castShadow = true;
   }
 });
-const look = await (await fetch('/look.json')).json();
+const stage = { renderer, scene, camera, vrm, room, look, how, lockstep: LOCKSTEP };  // what a plug-in and the Atelier work with
+extra.look?.(stage);
 applyLook(vrm, look);
-if (look.scale) {  // drawn this many times finer than the window and scaled down: smoother lines and hair
+if (LOCKSTEP && look.scale) {  // drawn this many times finer than the window and scaled down: smoother lines and hair
   renderer.setPixelRatio(look.scale);
-  composer.setPixelRatio(look.scale);
+  composer?.setPixelRatio(look.scale);
   resize();
 }
 scene.add(vrm.scene);
+await extra.dress?.(stage);
+if (!LOCKSTEP) {  // the two near cameras are set for a head at 1.31 m: they rise to hers
+  const taller = vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3()).y - 1.31;
+  for (const near of [CAMS.close, CAMS.portrait]) {
+    near.height += taller;
+    near.lookY += taller;
+  }
+}
 const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
 const feetShadow = contactShadow();
 scene.add(feetShadow);
@@ -163,6 +170,7 @@ function applyFrame(f0, f1, u) {
     posed = true;
   }
   lastHips.copy(hipsNode.position);
+  extra.pose?.(stage, hipsNode);
 }
 
 // ---- alive without commands: blinks, and eyes on what she looks at with small saccades. The server's gaze message
@@ -233,7 +241,9 @@ function updateFace(dt) {
     if (blinkAge > close + open) blinkAge = -1;
   }
   vrm.expressionManager?.setValue('blink', blink);
-  updateSmile(dt, blink);
+  if (extra.face) extra.face(dt, blink, eyesAt, face, aimDir);
+  else updateSmile(dt, blink);
+  stage.wear?.(dt);
   nextSaccade -= dt;
   if (nextSaccade <= 0) {
     nextSaccade = 0.4 + rand() * 2.2;
@@ -254,44 +264,17 @@ function simulate(dt) {
     f.mesh.position.set((footPos.x + toesPos.x) / 2, 0.017, (footPos.z + toesPos.z) / 2);
     f.mesh.material.opacity = 0.55 * THREE.MathUtils.clamp(1 - (footPos.y - f.rest) / 0.12, 0, 1);
   }
-  updateCamera(dt);
+  view.update(dt, herPos);
   updateFace(dt);
+  extra.before?.();
   vrm.update(dt);
+  extra.after?.(dt);
   room.update(dt, camera);
 }
 
-// ---- floor clicks walk her there (engine floor coordinates) ----
 let socket = null;
 const send = (cmd) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(cmd));
-const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(ndc, camera);
-  const p = ray.ray.intersectPlane(floor, new THREE.Vector3());
-  if (p) send({ type: 'walk_to', x: -p.x, y: p.z });
-});
-
-// Local rehearsal controls. Leave recorder commands and browser shortcuts alone.
-if (!LOCKSTEP) {
-  const places = ['centre', 'desk', 'window', 'bed', 'shelf', 'tank'];
-  const gestures = { KeyW: 'wave', KeyR: 'raise_hand', KeyH: 'hold_out_hand', KeyG: 'greet', KeyS: 'shrug' };
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
-    const spot = places[Number(e.key) - 1];
-    if (spot) send({ type: 'go', spot });
-    else if (gestures[e.code]) send({ type: 'act', name: gestures[e.code] });
-    else if (e.code === 'Space') send({ type: 'stop' });
-    else if (e.code === 'KeyC') {
-      const cameras = [CAMS.wide, CAMS.follow, CAMS.close, CAMS.portrait];
-      cam = cameras[(cameras.indexOf(cam) + 1) % cameras.length];
-      camSnap = true;
-    } else return;
-    e.preventDefault();
-  });
-}
-
-function connect(path, onFrame) {
+function connect(path, onFrame, onOther) {
   return new Promise((resolve) => {
     const ws = new WebSocket(`ws://${location.host}${path}`);
     ws.binaryType = 'arraybuffer';
@@ -303,15 +286,16 @@ function connect(path, onFrame) {
         resolve(ws);
       } else if (msg.type === 'gaze') {
         gaze = msg.point && new THREE.Vector3().fromArray(msg.point);
-      }
+      } else onOther?.(msg);
     };
+    ws.onclose = () => resolve(ws);  // nobody answered: the caller hears the close
     socket = ws;
   });
 }
 
 const gl = renderer.getContext();
 const info = gl.getExtension('WEBGL_debug_renderer_info');
-window.stage = {
+Object.assign(window.stage, {
   renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
   send,
   // mean milliseconds per simulated and rendered frame at the drawing scale, GPU included (readPixels waits for it)
@@ -320,12 +304,12 @@ window.stage = {
     const t0 = performance.now();
     for (let i = 0; i < n; i++) {
       simulate(TICK);
-      composer.render();
+      draw();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     }
     return (performance.now() - t0) / n;
   },
-};
+});
 
 if (LOCKSTEP) {
   let pending = null;
@@ -340,7 +324,7 @@ if (LOCKSTEP) {
     pending = (f) => {
       applyFrame(f, f, 0);
       simulate(dt);
-      composer.render();
+      draw();
       resolve(f.t);
     };
     send({ type: 'step', dt });
@@ -351,28 +335,32 @@ if (LOCKSTEP) {
   // frames up to a tick late, and a frame not yet here would hold her pose.
   const frames = [], late = [];
   let playT = null;
-  const live = () => connect('/live', (f) => {
-    if (frames.length && f.t < frames.at(-1).t) frames.length = late.length = 0;  // the source restarted
-    frames.push(f);
-    if (frames.length > 30) frames.shift();
-    late.push(performance.now() / 1000 - f.t);
-    if (late.length > 120) late.shift();
-  }).then((ws) => ws.addEventListener('close', () => setTimeout(live, 1000)));
-  live();
-  const clock = new THREE.Clock();
-  renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.1);
-    if (frames.length) {
+  Object.assign(stage, {
+    simulate, draw, connect, send, view, extra, about, composer, bloom, roomDesc, her: vrm.scene,
+    posed: () => posed,
+    take(f) {
+      if (frames.length && f.t < frames.at(-1).t) frames.length = late.length = 0;  // the source restarted
+      frames.push(f);
+      if (frames.length > 30) frames.shift();
+      late.push(performance.now() / 1000 - f.t);
+      if (late.length > 120) late.shift();
+    },
+    play(dt) {
+      if (!frames.length) return;
       const goal = frames.at(-1).t - TICK - Math.min(Math.max(...late) - Math.min(...late), 3 * TICK);
       playT = playT === null || Math.abs(goal - playT) > 0.25 ? goal : playT + dt + (goal - playT - dt) * Math.min(1, 3 * dt);
       let i = frames.length - 1;
       while (i > 0 && frames[i - 1].t > playT) i--;
       const f0 = frames[Math.max(0, i - 1)], f1 = frames[i];
       const u = f1.t > f0.t ? THREE.MathUtils.clamp((playT - f0.t) / (f1.t - f0.t), 0, 1) : 0;
+      if (!posed && extra.after) {  // her clothes settle on her first pose before anyone sees it
+        applyFrame(f0, f1, u);
+        for (let k = 0; k < 40; k++) simulate(TICK);
+      }
       applyFrame(f0, f1, u);
-    }
-    simulate(dt);
-    composer.render();
+      simulate(dt);
+    },
   });
+  window.stage.atelier = await atelier.openAtelier(stage);
 }
 window.stage.ready = true;

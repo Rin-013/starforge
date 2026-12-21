@@ -1035,6 +1035,7 @@ export function buildRoom(scene, desc, renderer) {
 
   let time = 0;
   return {
+    group: room,
     update(dt) {
       time += dt;
       for (const f of anim) f(time);

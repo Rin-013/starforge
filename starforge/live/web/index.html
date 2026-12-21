@@ -3,10 +3,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Starforge live stage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f24; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  html:has(body[data-background]), body[data-background] { background: none; }
+  body[data-background=plain] { background: radial-gradient(110% 90% at 47% 32%, #f3eff4, #d5d7ea 55%, #9aa0c1); }
+  html:has(body[data-background=room]) { background: #0b0f24; }
 </style>
 <script type="importmap">
 {
