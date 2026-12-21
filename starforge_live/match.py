@@ -22,6 +22,7 @@ import numpy as np
 
 from starforge_live.clipwalk import CUT, MIN_WALK, ClipController, Reel, Track
 from starforge_live.contract import LiveFrame
+from starforge_live.gait import smoothstep
 from starforge_live.retarget import Clip
 from starforge_live.rig import Rig
 
@@ -42,6 +43,14 @@ STILL = 0.1  # slower than this she stands (m/s)
 REACH = 0.8  # a stop out of her stride is asked for this far ahead (m)
 FACE = 0.7  # a take that would leave her hips facing otherwise than asked where the way ends: the difference (sine and
 # cosine) that counts as one. A turn on the spot can still follow, so this weighs less than her pose going on unbroken
+
+
+def braking_reach(speed: float, cruise: float) -> float:
+    """Room for the foot already leaving the ground, up to a full stopping stride (metres)."""
+    # A short shuffle can plant almost in place. Once established in a stride give the
+    # matcher the full distance so it needn't fold the knee to shorten a moving step.
+    shuffle = 0.12
+    return shuffle + (REACH - shuffle) * smoothstep((speed / cruise - 0.40) / 0.30)
 
 
 class Library:
@@ -193,6 +202,13 @@ class MatchController(ClipController):
         lib = self.library
         name, first = lib.names[lib.take[row]], int(lib.frame[row])
         track = self.tracks[name]
+        # Her last turn already transferred weight. Keep the take's anticipatory
+        # motion but skip any longer two-foot hold before the next actual step.
+        if self.kind == "turn" and s == 0.0:
+            steps = np.flatnonzero(~track.clip.planted[first:].all(axis=1))
+            if len(steps):
+                first += max(0, int(steps[0]) - 5)
+                row = lib.start[name] + first
         reel = Reel(track, [(first, min(first + SPAN, len(track.yaw)))], self.floor)
         reel.stride = float(lib.strides(float(arc[-1] - s))[row])
         along = np.minimum(s + (reel.dist - reel.dist[0]) * reel.stride, arc[-1])
@@ -218,7 +234,8 @@ class MatchController(ClipController):
 
     def _stop(self) -> None:
         """Out of her stride to a stand, straight ahead as far as the room allows."""
-        ahead = REACH * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
+        speed = float(self.library.speed[self._row(self.at)]) * self.reel.stride
+        ahead = braking_reach(speed, self.library.cruise) * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
         room = next((f for f in (1.0, 0.75, 0.5, 0.25) if self.planner.free_point(self.pos + f * ahead)
                      and self.planner.segment_free(self.pos, self.pos + f * ahead, CUT)), 0.0)
         self.halt = False

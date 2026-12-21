@@ -25,7 +25,7 @@ from starforge_core.schema import quat_inv, quat_mul
 from starforge_live.contract import LiveFrame, MotionSource
 from starforge_live.footik import MAX_REACH, quats_from_matrices, rot_z
 from starforge_live.footlayer import FootLayer
-from starforge_live.gait import Gait, smoothstep, wrap
+from starforge_live.gait import Gait, smoothstep, spring, wrap
 from starforge_live.locomotion import LocomotionController, Planner, load_room
 from starforge_live.retarget import Clip, joint_positions, matrices, pin, runs
 from starforge_live.rig import Rig, load_rig
@@ -452,6 +452,8 @@ class ClipController:
         self.floor = float(live.rest_world[body.index("leftToes"), 2])
         self.toes, self.tip = [body.index(side + "Toes") for side in ("left", "right")], rig.toe_tip
         self.footing = FootLayer(self.legs, self.upper, self.lower, self.floor, self.toes, self.tip)
+        self.balance_target = np.zeros(3)
+        self.balance, self.balance_velocity = np.zeros(3), np.zeros(3)
         self.home = self.pos.copy()
         self.time = 0.0
         self._begin()
@@ -782,13 +784,22 @@ class ClipController:
                 self.fade = None
         self.prev, self.last = self.last, state
         self.stood = reel.planted[min(int(at), len(reel.planted) - 1)]
-        hips, quats = self.footing.solve(state, self.stood, dt)
+        # Never bake an act into the transition history. Ease out its offset
+        # before walking, keeping the same toe targets for the IK pass.
+        if self.balance_target.any() or self.balance.any() or self.balance_velocity.any():
+            target = rot_z(self.yaw) @ self.balance_target if self.kind == "idle" else 0.
+            self.balance, self.balance_velocity = spring(self.balance, self.balance_velocity, target, 24., dt)
+            if np.linalg.norm(self.balance) + np.linalg.norm(self.balance_velocity) < 1e-7:
+                self.balance.fill(0)
+                self.balance_velocity.fill(0)
+            state = [state[0] + self.balance, *state[1:]]
+        hips, quats = self.footing.solve(state, self.stood, dt, walking=self.kind == "walk")
         arms = matrices(quats[self.arm_rows])  # her fingers curl a little more as each arm hangs further forward
         fingers = self.gait.fingers(self.time, [float(sgn * (arms[k] @ arms[k + 1])[1, 0]) for k, sgn in ((0, -1.0), (2, 1.0))])
         return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, fingers]).astype(np.float32))
 
 
-def walker() -> MotionSource:
+def walker(cfg: dict | None = None) -> MotionSource:
     """What drives her on the stage (server.SOURCE_FACTORY), from the local settings' data folder: the learned walker
     if it holds a model (learned/walk.npz, learned.LearnedWalker), else the matched walker if it holds takes to walk
     with (matched/turn_left*.npz, turn_right*.npz, idle*.npz, at least one of each, and a take under another name), else
@@ -800,7 +811,7 @@ def walker() -> MotionSource:
     from starforge_live.match import MatchController
     from starforge_live.server import load_config
 
-    cfg = load_config()
+    cfg = load_config() if cfg is None else cfg
     rig, room = load_rig(cfg["avatar"]), load_room()
     model = Path(cfg["data"]) / "learned" / "walk.npz"
     source = LearnedWalker(rig, room, model) if model.exists() else None

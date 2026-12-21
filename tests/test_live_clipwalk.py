@@ -453,6 +453,16 @@ def test_retarget_keeps_the_pose_and_plants_the_feet(her_rig):
     assert np.allclose(other.quats[:, left], [0, 0, 0, 1], atol=1e-6)
 
 
+def test_mirror_keeps_single_hand_finger_tracks():
+    q = np.array([[[0., 0., 0., 1.], [0., .6, 0., .8], [0., 0., .8, .6]]])
+    clip = Clip(("leftHand", "rightHand", "rightIndexDistal"), 30., np.zeros((1, 3)), q, np.array([[True, False]]))
+    opposite = mirrored(clip)
+    assert opposite.bones == ("leftHand", "rightHand", "leftIndexDistal")
+    assert np.array_equal(opposite.quats[0, 2], [0., 0., -.8, .6])
+    assert mirrored(opposite).bones == clip.bones
+    assert np.array_equal(mirrored(opposite).quats, q)
+
+
 def test_a_single_frame_that_stands_apart_is_put_back_between_its_neighbours():
     """A capture glitch: one frame in which a joint jumps away and back. Motion that goes on is left as it is."""
     def about_x(degrees):

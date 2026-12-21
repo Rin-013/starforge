@@ -21,18 +21,20 @@ import socket
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import aiohttp
 from aiohttp import web
 from PIL import Image
 
+from starforge_live.contract import MotionSource
 from starforge_live.server import load_config, make_app
 
 FPS = 30
 SIZE = (1920, 1080)
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
-CAMS = ("wide", "follow", "close")
+CAMS = ("wide", "follow", "close", "portrait")
 
 
 def adapter_flag(adapters: list[tuple[str, int]], want: str) -> str:
@@ -92,17 +94,22 @@ def _free_port() -> int:
 class _Server(threading.Thread):
     """The stage server on its own event loop in a daemon thread."""
 
-    def __init__(self, avatar: Path, port: int, look: Path | None = None) -> None:
+    def __init__(self, avatar: Path, port: int, look: Path | None = None,
+                 factory: Callable[[], MotionSource] | None = None) -> None:
         super().__init__(daemon=True)
+        self.factory = factory
         self.avatar, self.port, self.look, self.ready = avatar, port, look, threading.Event()
 
     def run(self) -> None:
         self.loop = asyncio.new_event_loop()
-        self.runner = web.AppRunner(make_app(self.avatar, tick=False, look=self.look))
+        self.runner = web.AppRunner(make_app(self.avatar, factory=self.factory, tick=False, look=self.look))
         self.loop.run_until_complete(self.runner.setup())
         self.loop.run_until_complete(web.TCPSite(self.runner, "127.0.0.1", self.port).start())
         self.ready.set()
-        self.loop.run_forever()
+        try:
+            self.loop.run_forever()
+        finally:
+            self.loop.close()
 
     def stop(self) -> None:
         asyncio.run_coroutine_threadsafe(self.runner.cleanup(), self.loop).result(10)
@@ -179,6 +186,7 @@ async def _drive(debug_port: int, url: str, seconds: float, commands: list[dict]
                         frames.append(png)
                     print(f"frame time: {await page.eval('window.stage.bench(120)'):.2f} ms "
                           f"(1920x1080, simulate + render, GPU waited for)", flush=True)
+                    await page.eval("window.stage.finish()")
                     return frames
             finally:
                 try:
@@ -187,21 +195,23 @@ async def _drive(debug_port: int, url: str, seconds: float, commands: list[dict]
                     pass
 
 
-def record(seconds: float, out: Path, script: dict | None = None) -> None:
+def record(seconds: float, out: Path, script: dict | None = None, *, cfg: dict | None = None,
+           factory: Callable[[], MotionSource] | None = None, look: Path | None = None,
+           profile: Path | None = None) -> None:
     """Records seconds of the stage to out (mp4) and out's sheet; stops its server and Chrome whatever happens."""
     cam, commands = parse_script(script)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cfg = load_config()
+    cfg = load_config() if cfg is None else cfg
     adapter = adapter_flag(read_adapters(), cfg["gpu"])
     encoder = shutil.which("ffmpeg")
     if encoder is None:
         raise RuntimeError("ffmpeg is not on PATH")
-    server = _Server(Path(cfg["avatar"]), _free_port(), Path(cfg["data"]) / "look.json")
+    server = _Server(Path(cfg["avatar"]), _free_port(), look or Path(cfg["data"]) / "look.json", factory)
     server.start()
     server.ready.wait(30)
     debug_port = _free_port()
-    profile = Path(cfg["data"]) / "chrome_profile"
+    profile = profile or Path(cfg["data"]) / "chrome_profile"
     chrome = subprocess.Popen([
         str(CHROME), "--headless=new", "--enable-gpu", f"--use-adapter-luid={adapter}",
         f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-extensions",

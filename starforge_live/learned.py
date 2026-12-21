@@ -8,7 +8,7 @@ The model (`<data>/learned/walk.npz`) is two networks stepped one after the othe
   bones as 6D rotations, the hips row with her facing taken off; hips height; the root motion and turn into this frame;
   the ball of each foot in her frame and its speed; the contacts), the 15 goal numbers and a style vector;
 - the upper one (neck, head, shoulders, arms, hands) reads the lower one's next state, its own last 6D rotations and
-  the style.
+  the base style when steered, otherwise the model's own style.
 Both are MLPs (`x @ w + b`, ELU between layers) on inputs scaled by a mean and spread, their outputs scaled back; the
 rotations come out as changes to the last ones, and each is made a rotation again (Gram-Schmidt).
 
@@ -50,7 +50,7 @@ from starforge_live.footik import quats_from_matrices, rot_z
 from starforge_live.footlayer import FootLayer
 from starforge_live.gait import Gait, smoothstep, wrap
 from starforge_live.locomotion import Planner
-from starforge_live.match import REACH
+from starforge_live.match import REACH, STILL
 from starforge_live.retarget import matrices
 from starforge_live.rig import Rig
 
@@ -166,6 +166,7 @@ class LearnedWalker:
 
     def _begin(self) -> None:
         """She stands where she starts with nothing asked of her: how she begins, and where a reset puts her back."""
+        self.stopping = False
         self.state, self.u6 = self.stand[0].copy(), self.stand[1].copy()
         self.pos, self.yaw = self.home.copy(), 0.0
         self.way, self.along = self._stay(self.pos, self.yaw), 0.0
@@ -262,8 +263,17 @@ class LearnedWalker:
         speed = (ball - carry(s[71:77].reshape(2, 3), vel, turn, fps)) * fps
         self.state = np.concatenate([six(lower).reshape(-1), [height], vel, [turn], ball.reshape(-1), speed.reshape(-1),
                                      1.0 / (1.0 + np.exp(-logit))])
-        u = self.upper_net(np.concatenate([self.state, self.u6, style]))
-        self.u6 = six(unsix((self.u6 + u).reshape(-1, 6))).reshape(-1)
+        # Steering was trained only on lower-body state. Its stride mix can drive the
+        # recurrent upper pose far outside the captured range during a long stand.
+        upper_style = self.policy.base if self.policy is not None else style
+        u = self.upper_net(np.concatenate([self.state, self.u6, upper_style]))
+        # Repeatedly adding a predicted change can accumulate a neck roll over
+        # many trips. Ease the feedback state itself towards the captured stand,
+        # lightly in stride and faster as she settles. Gestures are layered later.
+        slow = max(0.0, 1.0 - math.hypot(vel[0], vel[1]) / 0.45)
+        relax = 0.015 + 0.08 * slow * slow  # per 30 Hz training frame
+        predicted = self.u6 + u
+        self.u6 = six(unsix((predicted + relax * (self.stand[1] - predicted)).reshape(-1, 6))).reshape(-1)
         c, sn = math.cos(self.yaw), math.sin(self.yaw)
         step = np.array([c * vel[0] - sn * vel[1], sn * vel[0] + c * vel[1]]) / fps
         for to in (self.pos + step, self.pos + [step[0], 0.0], self.pos + [0.0, step[1]], self.pos):
@@ -291,7 +301,14 @@ class LearnedWalker:
             spot = self.spots[cmd["spot"]]
             self.way = self._route(np.array(spot["pos"], float), math.radians(spot["facing_deg"]))
         elif kind == "stop":  # out of her stride to a stand, straight ahead as far as the room allows
-            ahead = REACH * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
+            if self.stopping:
+                return  # a second stop must never move the braking target
+            speed = float(np.linalg.norm(self.state[67:69]))
+            if speed < STILL:
+                self.way, self.along = self._stay(self.pos.copy(), self.yaw), 0.0
+                self.stopping = True
+                return
+            ahead = min(REACH, speed * 0.5) * np.array([-math.sin(self.yaw), math.cos(self.yaw)])
             room = next((f for f in (1.0, 0.75, 0.5, 0.25) if self.planner.free_point(self.pos + f * ahead)
                          and self.planner.segment_free(self.pos, self.pos + f * ahead, CUT)), 0.0)
             self.way = self._route(self.pos + room * ahead, self.yaw) if room else self._stay(self.pos, self.yaw)
@@ -299,6 +316,7 @@ class LearnedWalker:
             return self._begin()
         else:
             return
+        self.stopping = kind == "stop"
         self.along = 0.0
 
     def step(self, dt: float) -> LiveFrame:
@@ -310,7 +328,9 @@ class LearnedWalker:
         hips = self.was[0] + a * (self.now[0] - self.was[0])
         quats = self.was[1] + a * (_same_side(self.now[1], self.was[1]) - self.was[1])
         quats /= np.linalg.norm(quats, axis=-1, keepdims=True)
-        stands = self.now[2]
+        # Poses interpolate from was to now. At an integer tick the displayed
+        # frame is still was, so acquiring its successor's contacts locks too soon.
+        stands = self.was[2] if a < 0.5 else self.now[2]
         # where the feet are in the room, as the model has them
         m = matrices(quats)
         world, pos = [None] * len(quats), np.zeros((len(quats), 3))

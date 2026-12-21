@@ -29,6 +29,10 @@ def test_parse_script_defaults_and_sorts():
     assert [c["t"] for c in cmds] == [0.5, 2.0]
 
 
+def test_portrait_script():
+    assert parse_script({"cam": "portrait"}) == ("portrait", [])
+
+
 @pytest.mark.parametrize("bad", [{"cam": "top"}, {"commands": [{"t": 1.0}]}])
 def test_parse_script_rejects_bad_input(bad):
     with pytest.raises(ValueError):

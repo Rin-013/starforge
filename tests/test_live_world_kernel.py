@@ -171,8 +171,8 @@ def test_a_walk_is_started_then_done_failed_or_cut_by_its_id():
     send, _ = w.receive(go("desk", "g4"))
     assert events(send) == [("g3", "go_to", "cut"), ("g4", "go_to", "started")]
     send, commands = w.receive(action("stand_still", id="s1"))
-    assert commands == [{"type": "stop"}] and events(send) == [("g4", "go_to", "cut"), ("s1", "stand_still", "done")]
-    assert events(stand(w, (0.3, 0.0), 6.0)) == []
+    assert commands == [{"type": "stop"}] and events(send) == [("g4", "go_to", "cut"), ("s1", "stand_still", "started")]
+    assert events(stand(w, (0.3, 0.0), 6.0)) == [("s1", "stand_still", "done")]
     w.receive(go("bed", "g5"))
     w.receive(action("wave", id="w1"))
     w.observe(np.array([0.3, 0.0, 0.9]), DT, events=[{"id": "w1", "name": "wave", "status": "started"}])
@@ -285,6 +285,25 @@ def test_reset_and_a_new_mind_close_or_forget_every_open_action():
     told = w.observe(np.array([0.3, 0.0, 0.9]), DT, events=[{"id": "n1", "name": "nod", "status": "done"}])[0]
     told += stand(w, (0.85, -1.2), 2.0)
     assert events(told) == [] and "Mira is at the bed now." in [m["data"].get("message") for m in told]
+
+
+def test_stop_waits_for_observed_settling_and_closes_once():
+    w = kernel()
+    w.receive(action("stand_still", id=0))
+    assert w.receive(go("desk", 0))[1] == []
+    for x in np.linspace(0, 1.5, 100):
+        assert not events(w.observe(np.array([x, 0.0, 0.9]), DT)[0])
+    assert not events(stand(w, (1.5, 0.0), 0.35))
+    assert events(stand(w, (1.5, 0.0), 2)) == [(0, "stand_still", "done")]
+    w.receive(action("stand_still", id="s"))
+    assert events(w.receive(go("desk", "g"))[0]) == [("s", "stand_still", "cut"), ("g", "go_to", "started")]
+    w.receive(action("stand_still", id="s2"))
+    assert events(w.steered()) == [("s2", "stand_still", "cut", "page")]
+    w.receive(action("stand_still", id="s3"))
+    assert events(w.observe(np.array([4.2, 0.0, 0.9]), DT)[0]) == [("s3", "stand_still", "cut", "reset")]
+    w.receive(action("stand_still", id="s4"))
+    w.opening()
+    assert not events(stand(w, (0., 0.), 2))
 
 
 def test_an_action_needs_an_id_that_is_not_still_open():

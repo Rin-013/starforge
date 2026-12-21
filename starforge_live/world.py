@@ -54,6 +54,7 @@ class World:
         self.actions = self._table(looks)
         self.goal: str | None = None  # the place she chose and has not reached yet
         self.goal_id = None  # the id of the go_to that chose it, while a joined mind waits to hear of it
+        self.stop_id = None  # stand_still completes only after the observed body settles
         self.acting: dict = {}  # id -> name of the acts accepted and not yet closed
         self.anchor, self.still = None, 0.0  # where she last stood, and for how long (s)
         self.lost = False  # out of the room, and told to come back
@@ -95,6 +96,9 @@ class World:
         return [{"command": "starforge/event", "game": self.game, "data": data}]
 
     def _end_walk(self, status: str, code: str | None = None) -> list[dict]:
+        if self.stop_id is not None:
+            id, self.stop_id = self.stop_id, None
+            return self._event(id, "stand_still", status, code)
         id, self.goal, self.goal_id = self.goal_id, None, None
         return [] if id is None else self._event(id, "go_to", status, code)
 
@@ -119,7 +123,7 @@ class World:
 
     def leave(self) -> None:
         """The mind has gone: its actions are forgotten and nothing more is told until a mind joins."""
-        self.goal_id, self.acting, self.teller = None, {}, None
+        self.goal_id, self.stop_id, self.acting, self.teller = None, None, {}, None
 
     def steered(self) -> list[dict]:
         """The stage page has moved or stopped her itself: the walk the mind chose is over, cut by the page."""
@@ -128,7 +132,7 @@ class World:
     def _open(self) -> set:
         """The ids still open: the walk's, the acts', and those her body still plays (an earlier mind's among them)."""
         held = {v["id"] for ch, v in (self.body or {}).items() if ch != "look"}
-        return {self.goal_id, *self.acting} | held
+        return {self.goal_id, self.stop_id, *self.acting} | held
 
     def _pick(self, id: object, message: dict, action: str, key: str) -> tuple[str | None, dict | None]:
         """The place (or, for stop_act, the act) an action's data names under `key`, or the refusal in plain words."""
@@ -158,8 +162,9 @@ class World:
         if id in self._open():
             return [self._result(id, False, f"{name} needs a new id.")], []
         if name == "stand_still":
-            return [self._result(id, True, f"{self.name} stands still."), *self._end_walk("cut"),
-                    *self._event(id, name, "done")], [{"type": "stop"}]
+            send = [self._result(id, True, f"{self.name} is stopping."), *self._end_walk("cut")]
+            self.stop_id, self.anchor, self.still = id, None, 0.0
+            return send + self._event(id, name, "started"), [{"type": "stop"}]
         if name == "look_away":
             return [self._result(id, True, f"{self.name} looks where her body faces."), *self._event(id, name, "done")], [{"type": "look"}]
         if name in self.acts:
@@ -195,7 +200,7 @@ class World:
         if not (np.isfinite(xy).all() and (xy > self.lo - OUT).all() and (xy < self.hi + OUT).all()):
             if not self.lost:  # every open action ends with the reset
                 self.lost, self.still = True, 0.0
-                send +=self._end_walk("cut", "reset")
+                send += self._end_walk("cut", "reset")
                 send += [m for id, name in self.acting.items() for m in self._event(id, name, "cut", "reset")]
                 self.acting = {}
                 commands.append({"type": "reset"})
@@ -216,6 +221,8 @@ class World:
             self.anchor, self.still = xy, 0.0
         else:
             self.still += dt
+        if self.stop_id is not None:
+            return self._end_walk("done") if self.still >= SETTLED else []
         if self.goal is None:
             return []
         if self.still >= SETTLED and np.linalg.norm(xy - self.spots[self.goal]) < NEAR:

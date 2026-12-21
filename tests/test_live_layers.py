@@ -13,6 +13,7 @@ from starforge_live import clipwalk
 from starforge_live.clipwalk import ClipController
 from starforge_live.contract import LiveFrame
 from starforge_live.footik import quats_from_matrices, rot_x, rot_y, rot_z
+from starforge_live.gait import smoothstep
 from starforge_live.layers import AHEAD, CHANNELS, DROP, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
 from starforge_live.locomotion import LocomotionController
 from starforge_live.retarget import Clip, matrices
@@ -52,6 +53,52 @@ ACTS = {
     "lean": Act(clip_of({"spine": lambda t: about([0, 1, 0], 10.0 + 0 * t), "chest": lambda t: about([0, 1, 0], 8.0 + 0 * t)}, 1.0),
                 ("torso",), "She leans to her right."),
 }
+
+
+def test_standing_balance_is_bounded_releases_and_keeps_contacts(her_rig, clips):
+    from starforge_live.retarget import joint_positions
+    act = clip_of(_wave(-1), 2.)
+    act.root[:, 0] = .06  # deliberately beyond the local limit
+    body = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM,
+                   {"wave": Act(act, ("arm_left",), "wave", balance=True)})
+    plain = ClipController(her_rig, ROOM, clips)
+    body.command({"type": "act", "name": "wave"})
+    offsets, poses, refs = [], [], []
+    for k in range(130):
+        if k == 46:
+            body.command({"type": "stop_act", "name": "wave"})
+        a, b = body.step(DT), plain.step(DT)
+        poses.append(a)
+        refs.append(b)
+        offsets.append(a.root_position[0] - b.root_position[0])
+    assert .035 < max(offsets) <= .04001
+    assert abs(offsets[-1]) < 1e-6 and np.max(np.abs(np.diff(offsets))) < .01
+
+    def toes(frames):
+        clip = Clip(body.bones, FPS, np.stack([f.root_position for f in frames]),
+                    np.stack([f.rotations for f in frames]), np.ones((len(frames), 2), bool))
+        return joint_positions(clip, her_rig)[:, [body.bones.index(n) for n in ("leftToes", "rightToes")]]
+    assert np.max(np.abs(toes(poses) - toes(refs))) < .001
+
+
+def test_support_follows_captured_chest_without_moving_the_legs(her_rig, clips):
+    arm = clip_of({**_wave(-1), "chest": lambda t: about([0, 0, 1], 30*np.sin(t*1.8))}, 2.)
+    bank = {"wave": Act(arm, ("arm_left",), "wave", support=.6)}
+    body = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, bank)
+    plain = ClipController(her_rig, ROOM, clips)
+    body.command({"type": "act", "name": "wave"})
+    chest = body.bones.index("chest")
+    fixed = [i for i,n in enumerate(body.bones) if n == "hips" or "Leg" in n or "Foot" in n]
+    angles = []
+    for k in range(150):
+        if k == 55:
+            body.command({"type": "stop_act", "name": "wave"})
+        a,b = body.step(DT), plain.step(DT)
+        assert np.array_equal(a.root_position,b.root_position)
+        assert np.array_equal(a.rotations[fixed],b.rotations[fixed])
+        angles.append(float(angle(a.rotations[chest].astype(float),b.rotations[chest].astype(float))))
+    assert 5 < max(angles) < 6.1
+    assert abs(angles[55] - angles[54]) < 1 and angles[-1] < .1
 
 
 def angle(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -177,6 +224,31 @@ def test_events_tell_truly_what_became_of_each_act(her_rig, clips):
     assert src.state()["look"] == [1.0, 2.0, 1.5]
     src.command({"type": "reset"})
     assert src.take_events() == [{"id": "f", "name": "wave", "status": "cut"}] and src.state()["look"] is None
+
+
+def test_stopped_arm_keeps_momentum_then_yields_to_new_gesture(her_rig, clips):
+    body = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, ACTS)
+    base = ClipController(her_rig, ROOM, clips)
+    body.command(dict(type="act", name="wave", id=1))
+    arm = body.bones.index("leftUpperArm")
+    other = rows(body, ARM_R)
+    offsets = []
+    cut = int(FPS)
+    for i in range(2 * cut):
+        if i == cut:
+            body.command(dict(type="stop_act", name="wave"))
+            assert [e["status"] for e in body.take_events()] == ["started", "cut"]
+        if i == cut + round(.3 * FPS):
+            body.command(dict(type="act", name="wave", id=2))
+        a, b = body.step(DT), base.step(DT)
+        assert np.array_equal(a.rotations[other], b.rotations[other])
+        offsets.append(angle(a.rotations[arm].astype(float), b.rotations[arm].astype(float)))
+    # After 200 ms the arm is still descending. A replacement wave regains
+    # the high pose without inheriting the slow return.
+    held = offsets[cut-1]
+    assert held > 45
+    assert .32 * held < offsets[cut + round(.2 * FPS)] < .72 * held
+    assert abs(offsets[-1] - held) < 10
 
 
 def test_a_partly_cut_act_is_told_when_it_leaves_her_body(her_rig, clips):
@@ -693,3 +765,101 @@ def test_an_act_opens_its_hand_as_far_as_the_table_says_and_never_moves_the_fing
         else:
             with pytest.raises(ValueError):
                 load_acts(tmp_path)
+
+
+def _raise(enter: float = 0.5, leave: float = 0.6) -> Act:
+    """A captured raise on another body: its arm rises from that body's rest (not hers) over 0.5 s, holds 1.5 s with a
+    small flutter of the forearm, comes down over 0.6 s and ends in that rest again."""
+    up = lambda t: np.clip(np.minimum(t / 0.5, (2.6 - t) / 0.6), 0.0, 1.0) ** 2 * (3.0 - 2.0 * np.clip(np.minimum(t / 0.5, (2.6 - t) / 0.6), 0.0, 1.0))
+    return Act(clip_of({"leftUpperArm": lambda t: about([0, 1, 0], 20.0 + 55.0 * up(t)),
+                        "leftLowerArm": lambda t: about([0, 0, 1], -(30.0 + 65.0 * up(t) + 4.0 * up(t) * np.sin(2 * np.pi * 1.2 * t)))}, 2.6),
+               ("arm_left",), "She holds a hand up.", 1.0, enter, leave)
+
+
+def _play(her_rig, clips, act, sends, seconds):
+    src = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM, {"raise": act})
+    quat, told = [], []
+    for k in range(int(round(seconds * FPS))):
+        if k in sends:
+            src.command({"type": "act", "name": "raise", "id": k})
+        quat.append(src.step(DT).rotations.astype(float))
+        told += [(e["status"], k) for e in src.take_events()]
+    return np.stack(quat), told, src
+
+
+def test_a_captured_act_starts_and_ends_in_her_own_pose_and_keeps_its_route_between(her_rig, clips):
+    """A take that starts and ends in another body's rest, with `enter` and `leave` over its way up and way down: its
+    first frame shown is the pose she showed, its way up is the take's own turned by what is left of what parted her
+    pose from its first frame (that turn dying away), its hold is the take's exactly, its way down comes into what the base has her do
+    and ends in it, still moving toward it to the end (no pose held on the way down), then done. Nothing jumps: no
+    frame moves a bone further than the take's own way and the fade's (its share's fastest change across the widest
+    gap it fades over) do in a frame."""
+    act = _raise()
+    base = run(her_rig, clips, [], 4.5, layered=False)[1]
+    k0 = int(0.5 * FPS)
+    quat, told, src = _play(her_rig, clips, act, (k0,), 4.5)
+    arm = rows(src, ("leftUpperArm", "leftLowerArm"))
+    q = act.clip.quats[:, 1:3].astype(float)
+    fps = act.clip.fps
+    at = lambda s: k0 + int(round(s * FPS))
+    take = lambda s: q[int(round(s * fps))]
+    assert angle(quat[k0, arm], quat[k0 - 1, arm]).max() < 2.0  # it starts where she is, not in the take's rest
+    assert angle(take(0.0), base[k0, arm]).max() > 10.0  # (which is not hers)
+    for s in np.arange(0.0, 0.5, 0.1):  # on the way up: the take's own, off by what is left of her first offset
+        left = 1.0 - smoothstep(s / act.enter)
+        assert (np.abs(angle(quat[at(s), arm], take(s)) - left * angle(quat[k0 - 1, arm], take(0.0))) < 2.0).all(), s
+    for s in (0.6, 1.0, 1.5, 1.9):  # the hold is the take's
+        assert angle(quat[at(s), arm], take(s)).max() < 1.0, s
+    down = quat[at(2.0):at(2.6), arm]
+    left = angle(down, base[at(2.0):at(2.6), arm]).max(axis=1)
+    assert (np.diff(left) < 0.0).all(), np.round(left, 1)  # the way down never stops short of her own pose
+    assert angle(quat[at(2.6) + 1:, arm], base[at(2.6) + 1:, arm]).max() < 1.5
+    assert [s for s, _ in told] == ["started", "done"] and abs(told[1][1] - at(2.6)) <= 2
+    gap = max(float(angle(quat[k0 - 1, arm][None], q[:int(0.5 * fps)]).max()), float(angle(base[at(2.6), arm][None], q[int(2.0 * fps):]).max()))
+    bound = DT * (angle(q[1:], q[:-1]).max() * fps + 1.5 * gap / min(act.enter, act.leave)) + 0.5
+    assert angle(quat[1:, arm], quat[:-1, arm]).max() < bound < 0.25 * gap
+
+
+def test_an_act_sent_again_while_it_holds_holds_on_without_a_drop(her_rig, clips):
+    """The same act sent again in the middle of its hold goes on from the start of its hold, from the pose her arm
+    shows: every frame stays within a few degrees of a pose of the hold, never dropped toward the take's rest; sent
+    again on its way down, it rises back to the hold. Before, it started over from its clip's first frame."""
+    act = _raise()
+    held = act.clip.quats[int(0.5 * act.clip.fps):int(2.0 * act.clip.fps) + 1, 1:3].astype(float)
+    for again, look in ((1.6, (1.4, 2.8)), (2.4, (2.9, 3.6))):
+        quat, told, src = _play(her_rig, clips, act, (int(0.2 * FPS), int(again * FPS)), 4.0)
+        arm = rows(src, ("leftUpperArm", "leftLowerArm"))
+        span = quat[int(look[0] * FPS):int(look[1] * FPS), arm]
+        near = angle(span[:, None], held[None]).max(axis=2).min(axis=1)  # to the nearest pose of the hold
+        assert near.max() < 5.0, (again, near.max())
+        assert [s for s, _ in told][:3] == ["started", "cut", "started"]
+
+
+def test_an_act_table_may_give_the_seconds_of_the_way_in_and_out(tmp_path):
+    ACTS["wave"].clip.save(tmp_path / "wave.npz")
+    for extra, ok in (({}, True), ({"enter": 0.5, "leave": 0.6}, True), ({"enter": -1}, False), ({"leave": "slow"}, False)):
+        (tmp_path / "acts.json").write_text(json.dumps({"wave": {"clip": "wave.npz", "channels": ["arm_left"], "description": "x", **extra}}), encoding="utf-8")
+        if ok:
+            act = load_acts(tmp_path)["wave"]
+            assert (act.enter, act.leave) == (extra.get("enter", 0.0), extra.get("leave", 0.0))
+        else:
+            with pytest.raises(ValueError):
+                load_acts(tmp_path)
+
+
+def test_a_captured_act_s_way_down_keeps_the_take_s_own_pace(her_rig, clips):
+    """On its way down a captured act is the take's own way down, turned by what parts the take's last frame (the
+    other body's rest) from her pose, that offset faded in over `leave`: no bone moves faster than the take's own way
+    down and that offset's fade together. Before, the fade ran from the take toward her pose across the whole raised
+    arm, so the two speeds added and the arm fell rather than lowered."""
+    act = _raise()
+    base = run(her_rig, clips, [], 4.5, layered=False)[1]
+    k0 = int(0.5 * FPS)
+    quat, told, src = _play(her_rig, clips, act, (k0,), 4.5)
+    arm = rows(src, ("leftUpperArm", "leftLowerArm"))
+    q, fps = act.clip.quats[:, 1:3].astype(float), act.clip.fps
+    down = slice(k0 + int(round((2.6 - act.leave) * FPS)), k0 + int(round(2.6 * FPS)))
+    own = angle(q[int((2.6 - act.leave) * fps) + 1:], q[int((2.6 - act.leave) * fps):-1]).max(axis=0) * fps  # deg/s
+    gap = angle(base[down.stop, arm], q[-1])  # what parts the take's rest from her pose, per bone
+    steps = angle(quat[down.start + 1:down.stop + 1, arm], quat[down.start:down.stop, arm])
+    assert (steps <= DT * (own + 1.5 * gap / act.leave) + 0.3).all(), (np.round(steps.max(axis=0), 2), np.round(DT * (own + 1.5 * gap / act.leave), 2))

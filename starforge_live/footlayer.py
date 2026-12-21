@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 from starforge_live.footik import MAX_REACH, max_hips_height, quats_from_matrices, two_bone_ik
-from starforge_live.gait import smoothstep
+from starforge_live.gait import smoothstep, spring
 from starforge_live.retarget import between, matrices, toe_bend
 
 AIRBORNE = 0.06  # m: a ball this far over its standing height (past 5 mm) is in the air, and its leg may fall short
@@ -37,7 +37,7 @@ class FootLayer:
         self.air = [0.0, 0.0]  # how long each foot has been off the floor (s)
         self.bend = [0.0, 0.0]  # how far each foot's toes are bent up (radians)
 
-    def solve(self, state: list[np.ndarray], stood: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
+    def solve(self, state: list[np.ndarray], stood: np.ndarray, dt: float, *, walking: bool = False) -> tuple[np.ndarray, np.ndarray]:
         """The hips position and body rotations with the legs solved, from `state` [hips, body rotations, balls of the
         feet (2, 3), foot rotations (2, 4)] and which feet stand (`stood`, left and right)."""
         self.air = [0.0 if stood[s] else self.air[s] + dt for s in (0, 1)]
@@ -49,12 +49,28 @@ class FootLayer:
         # The reel's hips are baked low enough for its own feet. A foot kept where it stood through a change of reel
         # can still leave its leg short at toe-off: the hips then sink toward what the leg needs, softly (a critically
         # damped spring), and until they are there the leg solver lets that foot leave the floor a little early.
-        need = max(0.0, *(hips[2] - max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
-                                                    self.upper + self.lower, MAX_REACH) for s in (0, 1)))
-        self.sink_v += (SINK * SINK * (need - self.sink) - 2.0 * SINK * self.sink_v) * dt
-        self.sink += self.sink_v * dt
-        if self.sink <= 0.0:
-            self.sink, self.sink_v = 0.0, 0.0
+        if walking:
+            # Leave bend in the loaded knee before toe-off. A few millimetres
+            # of missing reach near extension otherwise produce a big angular
+            # step. Ease into the reserve and let the pelvis rise more slowly
+            # than it lowers, while retaining the capture's vertical motion.
+            reserve = min(max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
+                                          self.upper + self.lower, .978) for s in (0, 1))
+            need = hips[2] - reserve
+            ramp = .009
+            if -ramp < need < ramp:
+                need = (need + ramp) ** 2 / (4 * ramp)
+            need = max(0., need)
+            omega = 39. if need > self.sink else 12.
+            self.sink, self.sink_v = spring(self.sink, self.sink_v, need, omega, dt)
+            self.sink = max(self.sink, need - .012)
+        else:
+            need = max(0.0, *(hips[2] - max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
+                                                        self.upper + self.lower, MAX_REACH) for s in (0, 1)))
+            self.sink_v += (SINK * SINK * (need - self.sink) - 2.0 * SINK * self.sink_v) * dt
+            self.sink += self.sink_v * dt
+            if self.sink <= 0.0:
+                self.sink, self.sink_v = 0.0, 0.0
         hips[2] -= self.sink
         for s, (up, lo, foot, off_up, off_lo, off_foot, _) in enumerate(self.legs):
             hip = hips + hips_rot @ off_up

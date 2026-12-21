@@ -288,14 +288,22 @@ def swing_out(rot: dict[str, np.ndarray], hips: np.ndarray, rig: Rig, side: str,
     skin = rig.hip_skin - rig.rest_world[0]
     angles = np.radians(np.arange(OUT + 1.0))
     need = np.zeros(len(hips))
+    c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
     for t in range(len(hips)):
         front = rot["hips"][t, :, 1]
         arm = np.linspace(elbow[t], wrist[t], 8) - shoulder[t]
         # Rodrigues about `front` for each angle: (A, 8, 3)
-        c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
         out = c * arm + s * np.cross(front, arm) + (1.0 - c) * (arm @ front)[None, :, None] * front
         body = hips[t] - shoulder[t] + skin @ rot["hips"][t].T
-        gap = np.linalg.norm(out[:, :, None] - body[None, None], axis=3).min(axis=(1, 2))
+        # Cull points outside the swept forearm's bounds before evaluating
+        # 31 angles x 8 samples against a detailed skinned mesh. A point outside
+        # by more than the radius on any axis cannot obstruct any sample.
+        lo = out.min(axis=(0, 1)) - rig.arm_radius
+        hi = out.max(axis=(0, 1)) + rig.arm_radius
+        nearby = ((body >= lo) & (body <= hi)).all(axis=1)
+        if not nearby.any():
+            continue
+        gap = np.linalg.norm(out[:, :, None] - body[nearby], axis=3).min(axis=(1, 2))
         clear = np.flatnonzero(gap >= rig.arm_radius)
         need[t] = angles[clear[0]] if len(clear) else angles[-1]
     if need.max() == 0.0:
@@ -318,8 +326,13 @@ def swing_out(rot: dict[str, np.ndarray], hips: np.ndarray, rig: Rig, side: str,
 def mirrored(clip: Clip) -> Clip:
     """The clip as a mirror shows it (left and right swapped), for a rig whose rest pose is symmetric."""
     other = {"left": "right", "right": "left"}
-    swap = [clip.bones.index(next((other[s] + b[len(s):] for s in other if b.startswith(s)), b)) for b in clip.bones]
-    return Clip(clip.bones, clip.fps, clip.root * np.array([-1.0, 1.0, 1.0], dtype=clip.root.dtype),
+    # Hand captures may carry only the acting hand's fingers. Keep the order of paired
+    # tracks and rename a lone track to the other side, so a second mirror is exact.
+    index = {bone: i for i, bone in enumerate(clip.bones)}
+    reflected = [next((other[s] + b[len(s):] for s in other if b.startswith(s)), b) for b in clip.bones]
+    swap = [index.get(b, i) for i, b in enumerate(reflected)]
+    bones = tuple(reflected[i] for i in swap)
+    return Clip(bones, clip.fps, clip.root * np.array([-1.0, 1.0, 1.0], dtype=clip.root.dtype),
                 clip.quats[:, swap] * np.array([1.0, -1.0, -1.0, 1.0], dtype=clip.quats.dtype), clip.planted[:, ::-1].copy(),
                 None if clip.lift is None else clip.lift[:, ::-1].copy())
 

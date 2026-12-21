@@ -75,7 +75,7 @@ def test_standing_still_stops_her_and_a_walk_that_never_arrives_is_told():
     w = world()
     w.receive(action("go_to", json.dumps({"place": "bed"})))
     send, commands = w.receive(action("stand_still", id="a2"))
-    assert commands == [{"type": "stop"}] and send[0]["data"] == {"id": "a2", "success": True, "message": "Mira stands still."}
+    assert commands == [{"type": "stop"}] and send[0]["data"] == {"id": "a2", "success": True, "message": "Mira is stopping."}
     assert stand(w, (0.3, 0.0), 6.0) == []  # she chose to stop: nothing failed
     w.receive(action("go_to", json.dumps({"place": "bed"}), id="a3"))
     told = stand(w, (0.3, 0.0), 6.0)  # she never gets under way

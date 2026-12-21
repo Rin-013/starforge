@@ -11,7 +11,7 @@ from test_live_clipwalk import FPS, OPEN, ROOM, Take, clips, recorded  # noqa: F
 
 from starforge_core.schema import quat_mul
 from starforge_live.clipwalk import MIN_WALK, Track
-from starforge_live.match import HORIZON, Library, MatchController
+from starforge_live.match import HORIZON, REACH, Library, MatchController, braking_reach
 from starforge_live.retarget import matrices, mirrored
 
 SCRIPT = [("arrived", {"type": "go", "spot": "desk"}), ("arrived", {"type": "go", "spot": "window"}),
@@ -212,3 +212,12 @@ def test_a_set_without_a_start_from_a_stand_still_walks(her_rig, takes):
     for _ in range(int(2 * FPS)):
         ctl.step(1.0 / FPS)
     assert ctl.kind == "walk" and ctl.pos[1] > 0.6, (ctl.kind, ctl.pos)
+
+
+def test_braking_reach_tracks_stride_speed_and_keeps_room_for_a_plant():
+    slow = braking_reach(0.48, 1.06)
+    assert 0 < braking_reach(0., 1.06) < slow < 0.25
+    assert slow == pytest.approx(braking_reach(0.24, 0.53))
+    assert braking_reach(.9, 1.06) == pytest.approx(REACH)
+    reach = [braking_reach(v, 1.) for v in np.linspace(0., 1.4, 141)]
+    assert np.all(np.diff(reach) >= 0) and max(reach) <= REACH

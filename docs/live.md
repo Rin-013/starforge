@@ -3,6 +3,9 @@
 A Python motion source drives the avatar at 60 Hz; a browser page draws her in her room
 (three.js + three-vrm, all libraries vendored in `starforge_live/web/vendor/`, no network needed).
 
+For rehearsal, click the floor to walk and press Space to stop. Keys 1 to 6 select the centre, desk, window,
+bed, shelf and tank. W waves, R raises a hand, H offers a hand and C cycles cameras. Recorder mode ignores keys.
+
 ## Configure
 
 One git-ignored file at the repo root, `live.local.json`:
@@ -83,8 +86,9 @@ matched walker, the clips and the coded gait follow it in that order where it is
 is given her pose and how she moved into it, and 15 goal numbers, and gives her next pose, how she moves into it and
 which feet stand. The goal numbers come from the way the planner lays (`locomotion.Planner`, `clipwalk.path_curve`):
 the points 0.5, 1 and 2 m further along it, in her frame, the way's heading there, the metres left (at most 3) and
-how she is to face where it ends; a stop is a way that ends 0.8 m ahead, and with nothing to do the way is the spot
-she stands on. A later steering policy could set these same numbers.
+how she is to face where it ends. A stationary stop cancels the route in place. In stride she gets half a
+second of forward travel at her current speed, up to 0.8 m of clear floor. Repeated stops keep that target.
+The room acknowledges stand_still immediately and reports completion after a second of observed stillness.
 
 The model is two networks in plain numpy, one for her hips, back, legs and root motion, one for her neck, head and
 arms that reads the first one's next pose; the file's layout is written at the top of `starforge_live/learned.py`.
@@ -100,7 +104,10 @@ of the planner's goal numbers going in as they are. It sees her state (the model
 numbers, where the way ends in her frame and its own last action, and gives the changes to the 15 goal numbers (held
 within the ranges the file stores) and how much of each style she walks in, a blend. A policy that gives no change
 leaves the planner's numbers as they are. The file's layout is written at the top of `starforge_live/learned.py`;
-without the file nothing changes.
+without the file the walker uses its own style.
+The steering policy changes only the lower body's style. The neck, head and arms use its base style and ease
+toward the captured standing pose every 30 Hz update, from 1.5% in stride to 9.5% at rest. That correction feeds
+the next prediction. The gesture and gaze layers still control the final pose.
 
 The policy is trained by reinforcement learning in a practice world built on the learned model itself (many copies
 of her stepped at once, private code, not in this repository). What the policy sees and how its action becomes the
@@ -125,7 +132,10 @@ listens there (`starforge_live/world.py`):
   its description, no parameters; an entry may also say `"hand"`, a number from 0 to 1: how curled the hand of an
   arm the act holds stays, 0 open with the fingers straight, 1 her own relaxed curl, the default. An act never moves
   her fingers by its clip: her own curl, which breathes slowly and closes a little as her arm swings forward, stays,
-  opened as far as `hand` says while the act holds the arm and eased in and out with it); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
+  opened as far as `hand` says while the act holds the arm and eased in and out with it; and `"enter"` and
+  `"leave"`, seconds: a clip captured on another body starts and ends in that body's rest, so over its first `enter`
+  seconds it is faded in from the pose she shows and over its last `leave` seconds faded out into her own, each bone
+  along the shortest arc, and the same act sent again while it plays goes on from its hold); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
   has layers (`starforge_live/layers.py`). A description says what she can do as a plain verb phrase that can
   follow "I", with the action's parameter in braces (`walk over to the {place}`), so a mind can read each action
   and each of its values as one sentence of hers; an act's description in `acts.json` is best written the same way;
@@ -234,27 +244,40 @@ python -B tools/level_heads.py <data>/matched <new>/matched <avatar.vrm>
 python -B tools/soften_acts.py <data>/acts <new>/acts <new>/matched/idle_3.npz <avatar.vrm>
 ```
 
-- `level_heads.py`: a recorded walker looks at the floor ahead of her (her head pitched 7 to 14 degrees down on
-  average). Per take, the slow part of her head's pitch (a one-second mean) is lifted to 3 degrees below level where
-  it is lower, by her neck alone; the quicker nod of her stride stays, and nothing else of the take changes.
+- `level_heads.py`: first, a performer stands bent her own way (the LAFAN1 starts stand with the chest 9 to 13 and
+  the neck 13 to 18 degrees further forward than her idle), and a start played from her upright idle bent her into
+  that within the blend between them: a bow as she set off or turned. Every take that stands at its start or end is
+  stood in her posture: each bone from her spine to her head keeps the take's pitch in the room moved by one angle
+  (the one that makes it her idle's over the take's stand), frame by frame about the level line square to where the
+  bone faces, so the take's own bending as it moves, where each bone faces and how it tilts sideways stay the take's;
+  a take that never stands is left as it is. Then, a recorded walker looks at the floor ahead of her (her head
+  pitched 7 to 14 degrees down on average): per take, the slow part of her head's pitch (a one-second mean) is lifted
+  to 3 degrees below level where it is lower, by her neck alone; the quicker nod of her stride stays. Her hips, legs
+  and arms are never changed.
 - `soften_acts.py`: acted capture gestures are big and quick. The wave and the held-out hand keep their take but
   reach less far, bend the elbow at least 70 to 75 degrees, drift a little while held and are slowed where the hand
-  would move faster than about 0.9 m/s. The raised hand keeps its take's reach and elbow, drifts a little while held
-  and is slowed where the hand would move faster than 1.2 m/s. The idle named is the standing body the acts are
-  measured on. Give it the acts as captured: run on acts it already softened, it softens them twice.
+  would move faster than about 0.9 m/s. The raised hand keeps its take's reach and elbow and is slowed where the hand
+  would move faster than 0.9 m/s; its apex (where the wrist is highest, up 85 % of its way) keeps only the motion of
+  its take slower than a second (so a waving hand holds still, with the take's own slow drift) and is played slower
+  until it is held 1.6 s. Every act is then kept only from where its hand starts to move to where it stops (the
+  performer's own still rest before and after is left out), and its way up and way down are written as `enter` and
+  `leave`, over which the stage brings it from her pose and into hers, keeping the take's own route and pace. The
+  idle named is the standing body the acts are measured on. Give it the acts as captured: run on acts it already
+  softened, it softens them twice.
 
-The raised hand is a real take, cut into the acts as captured before they are softened (`tools/cut_act.py`: every
-path an argument, the output folder new; the take's arm is mirrored onto the act's channel when they differ; a span
-list such as `0.4-2.2,6.0-7.25` leaves out the middle of a long hold, cross-faded over 0.3 s):
+An act can be a real take cut into the acts as captured before they are softened (`tools/cut_act.py`: every path
+an argument, the output folder new; the take's arm is mirrored onto the act's channel when they differ; a span list
+such as `0.4-2.2,6.0-7.25` leaves out the middle of a long hold, cross-faded over 0.3 s):
 
 ```
-python -B tools/cut_act.py <acts as captured> <new captured acts> raise_hand <Bandai Namco 1>/dataset-1_byebye_normal_001.bvh BANDAI_NAMCO left arm_left 0.0-3.0 <avatar.vrm>
+python -B tools/cut_act.py <acts as captured> <new captured acts> <name> <take.bvh> BANDAI_NAMCO <arm> <channel> <span> <avatar.vrm>
 python -B tools/soften_acts.py <new captured acts> <new>/acts <new>/matched/idle_3.npz <avatar.vrm>
 ```
 
-That is the left arm of the Bandai Namco "normal" bye-bye: the arm swings up out to her side with the elbow
-bending, the hand comes in beside her cheek, palm forward, with a small flutter for about 1.3 s, and goes back down
-out to the side.
+The raised hand is the captured wave (the Bandai Namco "proud" bye, `wave.npz` of the acts as captured) mirrored
+onto her left arm (`retarget.mirrored` of its body bones; her fingers are never a clip's): the forearm comes up in
+front of her with the elbow bent, the hand comes up out beside her head, palm forward, and goes back down in front
+of her, the elbow bent. Its apex, where that take waves, is held still by `soften_acts.py` as above.
 
 ## OBS
 

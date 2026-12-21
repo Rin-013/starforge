@@ -198,9 +198,16 @@ def test_goal_numbers_say_where_the_way_goes_in_her_frame(her_rig, models):
     assert np.allclose(g[4:6], [0.8, 0.0], atol=0.02) and 0.8 - 1e-6 < g[12] < 3.0
     ctl.command({"type": "go", "spot": "here"})  # a spot with its facing: 90 degrees to her left
     assert np.allclose(ctl.goal()[13:], [1.0, 0.0], atol=1e-9)
+    ctl.command({"type": "stop"})  # stationary: cancel any queued way
+    assert ctl.goal()[12] == 0 and np.array_equal(ctl.way[0][-1], ctl.pos)
+    ctl.command({"type": "walk_to", "x": x, "y": y + 2})
+    ctl.state[67:69] = [0, 1.6]
     ctl.command({"type": "stop"})  # a stand straight ahead, within reach of her stride, facing as she faces
     g = ctl.goal()
     assert g[12] == pytest.approx(REACH, abs=0.02) and np.allclose(g[13:], [0.0, 1.0]) and np.allclose(g[4:6], [0.0, REACH], atol=0.02)
+    braking = ctl.way
+    ctl.command({"type": "stop"})
+    assert ctl.way is braking
     ctl.command({"type": "dance"})  # what it does not know changes nothing
     ctl.command({"type": "go", "spot": "nowhere"})
     assert np.allclose(ctl.goal(), g)
@@ -327,7 +334,7 @@ def test_walker_plays_the_learned_model_only_where_the_data_folder_holds_one(her
 def test_the_policy_sees_her_as_the_practice_world_shows_her_and_its_controls_reach_the_model(her_rig, models, tmp_path):
     """One made-up state, last action and straight way, through the walker and through the practice world's
     arithmetic (practice_world_observation, practice_world_controls): the same observation, action, goal numbers and
-    style, and those are what both of the model's networks are given that frame."""
+    stride style. The upper network receives the base style independently."""
     ctl = LearnedWalker(her_rig, OPEN, steered(tmp_path / "learned", models["random"], seed=2))
     rng = np.random.default_rng(4)
     S, prev = rng.normal(size=85), rng.uniform(-1.0, 1.0, 16)
@@ -349,7 +356,8 @@ def test_the_policy_sees_her_as_the_practice_world_shows_her_and_its_controls_re
     ctl._advance()
     assert np.allclose(ctl.act, act, atol=1e-6)
     assert np.allclose(seen["lower_net"], np.concatenate([S, goal, style]), atol=1e-6)
-    assert np.allclose(seen["upper_net"][-3:], style, atol=1e-6)
+    assert np.allclose(seen["upper_net"][-3:], ctl.policy.base, atol=1e-6)
+    assert not np.allclose(style, ctl.policy.base)
     ctl.command({"type": "reset"})
     assert not ctl.act.any()  # she starts again with no last action, as an episode does
 
@@ -377,6 +385,32 @@ def test_a_policy_that_does_nothing_leaves_her_walker_as_it_was(her_rig, models,
     b, _ = run(LearnedWalker(her_rig, ROOM, models["random"]), 10.0, script)
     assert np.array_equal([f.rotations for f in a], [f.rotations for f in b])
     assert np.array_equal([f.root_position for f in a], [f.root_position for f in b])
+
+
+def test_upper_feedback_recovers_at_rest_without_changing_the_lower_body(her_rig, models):
+    walker = LearnedWalker(her_rig, ROOM, models["still"])
+    # A persistent half-degree error on each update would invert her head in 12 s.
+    angle = math.radians(0.5)
+    roll = np.array([[1, 0, 0], [0, math.cos(angle), -math.sin(angle)], [0, math.sin(angle), math.cos(angle)]])
+    def drift(x):
+        delta = np.zeros_like(walker.u6)
+        delta[:6] = (walker.u6[:6].reshape(2, 3) @ roll.T).ravel() - walker.u6[:6]
+        return delta
+    walker.upper_net = drift
+    for _ in range(450):
+        walker._advance()
+        assert np.linalg.norm(walker.u6[:6] - walker.stand[1][:6]) < 0.15
+    assert np.array_equal(walker.pos, walker.home)
+
+
+def test_contacts_change_with_the_displayed_pose(her_rig, models):
+    walker = LearnedWalker(her_rig, ROOM, models["still"])
+    walker.was = (*walker.was[:2], np.array([True, False]))
+    walker.now = (*walker.now[:2], np.array([False, True]))
+    walker.step(0)
+    assert walker.lock[0] is not None and walker.lock[1] is None
+    walker.step(0.5 / walker.fps)
+    assert walker.lock[0] is None and walker.lock[1] is not None
 
 
 def test_a_policy_made_for_another_model_is_refused(her_rig, models, tmp_path):

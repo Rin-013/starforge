@@ -226,6 +226,6 @@ def test_a_mind_is_joined_to_the_room_and_a_body_that_strays_is_put_back(tmp_pat
     commands = asyncio.run(main())
     assert [m["command"] for m in seen[:3]] == ["startup", "actions/register", "context"]
     assert seen[0]["game"] == "Mira's room"
-    assert {"id": "1", "success": True, "message": "Mira stands still."} in [m.get("data") for m in seen]
+    assert {"id": "1", "success": True, "message": "Mira is stopping."} in [m.get("data") for m in seen]
     assert any(m.get("data", {}).get("message", "").startswith("Mira is back in her room") for m in seen)
     assert {"type": "stop"} in commands and {"type": "reset"} in commands

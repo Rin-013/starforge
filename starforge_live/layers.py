@@ -4,8 +4,8 @@
 
 Layered wraps any MotionSource (the base). The base still moves her whole body; above the legs four channels may each
 hold one act: a recorded clip (retarget.Clip; only its local rotations for the channel's bones are used, its root is
-ignored). An act takes only the channels it claims, so a wave rides on a walk and the other arm keeps its swing; a new
-act on a busy channel cuts the old one there. The root, the hips and the legs come out exactly as the base gave them.
+ignored unless balance is enabled). An act takes only the channels it claims, so a wave rides on a walk and the other arm keeps its swing; a new
+act on a busy channel cuts the old one there. The base also accepts optional local balance cues while standing, before foot IK.
 
 Every change of what a bone follows (base to act, act to act, act back to base) is inertialized: the offset from the
 pose she was in, and its rate, die away as a critically damped spring, so nothing jumps. The head can also be turned
@@ -18,7 +18,15 @@ Commands: {"type": "act", "name": NAME, "id": ID}, {"type": "stop_act", "name": 
 
 The act table (load_acts): a folder holding acts.json = {NAME: {"clip": "FILE.npz", "channels": [...],
 "description": "one plain sentence", "hand": 0 to 1 (optional: how far the hand of an arm it claims stays curled, 0
-open, 1 her own relaxed curl, the default)}} and the clips beside it.
+open, 1 her own relaxed curl, the default), "support": 0..1 for additive upper body motion (optional, default 0),
+"balance": boolean to opt in to local standing shifts in metres (default false),
+"enter", "leave": seconds (optional, 0 by default)}} and the clips beside
+it. A clip captured on another body starts and ends in that body's own rest, not hers: over its first `enter` seconds
+(its way to the hold) it is turned by what parted the pose she showed as it started from its first frame, that turn
+dying away, and over its last `leave` seconds (its way down) by what parts its last frame from what the base has her
+do, that turn growing, each eased in and out; so its way up and down keep the take's own route and pace, and it starts
+and ends exactly in hers. Sent again while it plays, it goes on from where it is (from the start of its hold, once it
+is past that) rather than starting from its first frame.
 """
 
 from __future__ import annotations
@@ -44,6 +52,7 @@ CHANNELS: dict[str, tuple[str, ...]] = {
     "head": ("neck", "head"),
 }
 OMEGA = 16.0  # 1/s: what a change of source leaves behind dies away as a critically damped spring (5 % left at 0.3 s)
+RETURN_OMEGA = 8.0  # after an explicit arm stop, allow 0.59 s to settle to 5 percent
 SETTLED = 1e-5  # rad: an offset smaller than this (and slower than OMEGA times it) is gone
 # An act never moves her fingers by its clip (capture of a stranger's hands, or none): her own living curl stays, and
 # while an act holds an arm, that hand opens toward straight as far as the act's `hand` says, eased in and out on OMEGA.
@@ -114,11 +123,16 @@ class Act:
     channels: tuple[str, ...]
     description: str
     hand: float = 1.0  # the hand of each arm it claims: 0 open (fingers straight), 1 her own relaxed curl
+    enter: float = 0.0  # seconds at the clip's start over which it comes from the pose she shows (its way to the hold)
+    leave: float = 0.0  # seconds at its end over which it comes into the base (its way down)
+    support: float = 0.0  # share of the take's relative chest and head motion, additive over her gait
+    balance: bool = False  # opt in to local standing weight offsets from clip.root (metres)
 
 
 def load_acts(folder: str | Path) -> dict[str, Act]:
     """The act table of a folder: its acts.json and the clips beside it. Each act claims one or more channels, each
-    once, and may say its "hand", a number from 0 to 1 (a ValueError says which act does not)."""
+    once, and may say its "hand", a number from 0 to 1, and its "enter" and "leave", seconds (a ValueError says which
+    act does not)."""
     folder = Path(folder)
     table = json.loads((folder / "acts.json").read_text(encoding="utf-8"))
     for name, e in table.items():
@@ -126,26 +140,57 @@ def load_acts(folder: str | Path) -> dict[str, Act]:
             raise ValueError(f"act {name!r}: channels {e['channels']!r} are not one or more of {list(CHANNELS)}, each once")
         if not isinstance(e.get("hand", 1.0), (int, float)) or not 0.0 <= e.get("hand", 1.0) <= 1.0:
             raise ValueError(f"act {name!r}: hand {e['hand']!r} is not a number from 0 to 1")
-    return {name: Act(Clip.load(folder / e["clip"]), tuple(e["channels"]), e["description"], float(e.get("hand", 1.0)))
+        if not isinstance(e.get("support", 0), (int, float)) or not 0 <= e.get("support", 0) <= 1:
+            raise ValueError(f"act {name!r}: support must be between 0 and 1")
+        if not isinstance(e.get('balance', False), bool):
+            raise ValueError(f'act {name!r}: balance must be boolean')
+        for key in ("enter", "leave"):
+            if not isinstance(e.get(key, 0.0), (int, float)) or not 0.0 <= e.get(key, 0.0) < math.inf:
+                raise ValueError(f"act {name!r}: {key} {e[key]!r} is not a number of seconds")
+    return {name: Act(Clip.load(folder / e["clip"]), tuple(e["channels"]), e["description"], float(e.get("hand", 1.0)),
+                      float(e.get("enter", 0.0)), float(e.get("leave", 0.0)), float(e.get("support", 0.0)), e.get('balance', False))
             for name, e in table.items()}
 
 
-class _Playing:
-    """One act in play: its clip sampled between frames, from t = 0 to its last frame."""
+def _arc(a: np.ndarray, b: np.ndarray, u: float) -> np.ndarray:
+    """The rotations the share u of the shortest way from a to b (per row)."""
+    return _mul(a, _exp(u * _log(_mul(_inv(a), b))))
 
-    def __init__(self, name: str, act_id, act: Act, col: dict[int, int]):
+
+class _Playing:
+    """One act in play: its clip sampled between frames from t = `begin` to its last frame, faded in from `start`
+    (the pose she showed as it started) and out into the base."""
+
+    def __init__(self, name: str, act_id, act: Act, col: dict[int, int], begin: float = 0.0):
         self.name, self.id, self.col = name, act_id, col  # col: bone index -> the clip's column for it
         self.quats = act.clip.quats.astype(float)
         self.fps = act.clip.fps
         self.length = max(len(self.quats) - 1, 1) / self.fps
-        self.t, self.fresh, self.told = 0.0, True, False  # told: done or cut has been reported
+        self.enter, self.leave, self.begin = act.enter, act.leave, begin
+        self.start = None  # every bone's rotation as she showed it when it started
+        self.t, self.fresh, self.told = begin, True, False  # told: done or cut has been reported
+        self.stopped = False
         self.cut = False  # another act has taken one of its channels
 
     def sample(self, t: float, cols: list[int]) -> np.ndarray:
         f = min(max(t, 0.0) * self.fps, len(self.quats) - 1.0)
         i = min(int(f), max(len(self.quats) - 2, 0))
         a, b = self.quats[i, cols], self.quats[min(i + 1, len(self.quats) - 1), cols]
-        return _mul(a, _exp((f - i) * _log(_mul(_inv(a), b))))
+        return _arc(a, b, f - i)
+
+    def pose(self, t: float, cols: list[int], start: np.ndarray, base: np.ndarray) -> np.ndarray:
+        """Its bones (clip columns `cols`; `start` and `base` their rotations as she showed them and as the base has
+        them now) at t: the clip's own, turned on the way in by what is left of what parted her pose from its first
+        frame, and on the way out by what parts its last frame from what the base has her do, faded in; so the take
+        keeps its own pace up and down."""
+        clip = self.sample(t, cols)
+        if t - self.begin < self.enter:
+            off = _log(_mul(start, _inv(self.sample(self.begin, cols))))
+            return _mul(_exp((1.0 - smoothstep((t - self.begin) / self.enter)) * off), clip)
+        if self.leave > 0.0 and t > self.length - self.leave:
+            off = _log(_mul(base, _inv(self.sample(self.length, cols))))
+            return _mul(_exp(smoothstep((t - self.length + self.leave) / self.leave) * off), clip)
+        return clip
 
 
 class Layered:
@@ -168,6 +213,7 @@ class Layered:
         eyes = [rig.index(n) for n in ("leftEye", "rightEye") if n in rig.names]  # a look is aimed from between them
         self.eyes = rig.rest_world[eyes].mean(axis=0) - rig.rest_world[rig.index("head")] if eyes else np.zeros(3)
         self.eye_up = float(self.eyes[2] + rig.rest_world[rig.index("head"), 2] - rig.rest_world[rig.index("hips"), 2])
+        self.support_rows = [(n, self.ix[n], ch) for ch in ("torso", "head") for n in CHANNELS[ch] if n in self.ix]
         self.events: list[dict] = []
         self._clear()
 
@@ -175,6 +221,9 @@ class Layered:
         self.playing: dict[str, _Playing | None] = {ch: None for ch in CHANNELS}
         self.follow: list[_Playing | None] = [None] * len(self.rows)  # what each layered bone followed last step
         self.x, self.v = np.zeros((len(self.rows), 3)), np.zeros((len(self.rows), 3))  # offset (rotation vector), rate
+        self.returning = np.zeros(len(self.rows), dtype=bool)
+        self.support = np.zeros((len(self.support_rows), 3))
+        self.support_v = np.zeros_like(self.support)
         self.open, self.open_v = np.zeros(2), np.zeros(2)  # how far each hand is opened from her curl (HANDS), and how fast
         self.last = self.prev = self.base_prev = None  # the last two outputs (before the look), the base's last frame
         self.target = None  # ("spot", name) or ("at", point) or None
@@ -212,7 +261,8 @@ class Layered:
                 return
             col = {self.ix[n]: act.clip.bones.index(n) for ch in act.channels for n in CHANNELS[ch]
                    if n in self.ix and n in act.clip.bones and n not in _FINGERS}  # her fingers keep hers: see HAND
-            p = _Playing(name, cmd.get("id"), act, col)
+            again = [old for ch in act.channels if (old := self.playing[ch]) is not None and old.name == name]
+            p = _Playing(name, cmd.get("id"), act, col, min(again[0].t, act.enter) if again else 0.0)
             for ch in act.channels:  # a busy channel: the old act is cut there and plays on in its others
                 old, self.playing[ch] = self.playing[ch], p
                 if old is not None:
@@ -222,6 +272,7 @@ class Layered:
         elif kind == "stop_act":
             for p in self._running():
                 if p.name == cmd.get("name"):
+                    p.stopped = True
                     self._release(p, "cut")
         elif kind == "look":
             if "spot" in cmd:
@@ -265,6 +316,18 @@ class Layered:
     # --- the tick --------------------------------------------------------------------------------------------
 
     def step(self, dt: float) -> LiveFrame:
+        # A gesture can carry a small local weight transfer on a planted base.
+        # The base owns contact, interruptions and the final leg solve.
+        if hasattr(self.base, "balance_target"):
+            cue = np.zeros(3)
+            for p in self._running():
+                act = self.acts[p.name]
+                if act.balance:
+                    f = min(p.t * p.fps, len(act.clip.root) - 1)
+                    j = int(f)
+                    a, b = act.clip.root[[j, min(j+1, len(act.clip.root)-1)]]
+                    cue += a + (f-j)*(b-a)
+            self.base.balance_target = np.clip(cue, [-.04, -.025, -.02], [.04, .025, .006])
         frame = self.base.step(dt)
         base = frame.rotations.astype(float)
         for p in self._running():
@@ -281,22 +344,36 @@ class Layered:
         per_s = 1.0 / dt if dt > 0.0 else 0.0  # a step of no time carries no rate
         rate = np.zeros((len(self.rows), 3)) if self.base_prev is None else _log(_mul(target, _inv(self.base_prev[self.rows]))) * per_s
         for p in self._running():
+            if p.start is None:
+                p.start = (base if self.last is None else self.last).copy()
             ks = [k for k, f in enumerate(follow) if f is p]
             if ks:
-                cols = [p.col[int(self.rows[k])] for k in ks]
-                now = p.sample(p.t, cols)
-                target[ks], rate[ks] = now, _log(_mul(p.sample(p.t + dt, cols), _inv(now))) * per_s
+                cols, at = [p.col[int(self.rows[k])] for k in ks], self.rows[ks]
+                now = p.pose(p.t, cols, p.start[at], base[at])
+                target[ks], rate[ks] = now, _log(_mul(p.pose(p.t + dt, cols, p.start[at], base[at]), _inv(now))) * per_s
 
         # a bone that follows something new starts from the pose it would have gone on to, at the rate it had
-        self.x, self.v = spring(self.x, self.v, 0.0, OMEGA, dt)
+        # An explicitly cancelled gesture already released its channels and sent
+        # the cut event. Preserve outgoing velocity and give the returning arm
+        # more time than a new action's entry, even over a moving base.
+        if self.returning.any():
+            for mask, omega in ((self.returning, RETURN_OMEGA), (~self.returning, OMEGA)):
+                self.x[mask], self.v[mask] = spring(self.x[mask], self.v[mask], 0.0, omega, dt)
+        else:
+            self.x, self.v = spring(self.x, self.v, 0.0, OMEGA, dt)
         changed = [k for k in range(len(follow)) if follow[k] is not self.follow[k]]
         if changed and self.last is not None:
             last = self.last[self.rows[changed]]
             had = np.zeros((len(changed), 3)) if self.prev is None else _log(_mul(last, _inv(self.prev[self.rows[changed]]))) * per_s
             self.x[changed] = _log(_mul(_mul(_exp(had * dt), last), _inv(target[changed])))
             self.v[changed] = had - rate[changed]
+            for k in changed:
+                prev = self.follow[k]
+                self.returning[k] = (follow[k] is None and prev is not None and prev.stopped
+                                     and self.layered[k][1] in HANDS)
         self.follow = follow
         still = (np.linalg.norm(self.x, axis=1) < SETTLED) & (np.linalg.norm(self.v, axis=1) < OMEGA * SETTLED)
+        self.returning[still] = False
         self.x[still], self.v[still] = 0.0, 0.0
         target[~still] = _mul(_exp(self.x[~still]), target[~still])
 
@@ -311,6 +388,7 @@ class Layered:
                 out[self.finger_rows[k]] = _exp((1.0 - self.open[k]) * _log(out[self.finger_rows[k]]))
         self.prev, self.last, self.base_prev = self.last, out.copy(), base
         root = frame.root_position.astype(float)
+        self._support(out, dt)
         self._look(out, root, dt)
         if self.root is not None and dt > 0.0:
             self.pace, self.pace_v = spring(self.pace, self.pace_v, (root[:2] - self.root[:2]) / dt, PACE_OMEGA, dt)
@@ -327,6 +405,35 @@ class Layered:
         rotations = frame.rotations.copy()
         rotations[self.rows] = out[self.rows]  # the root, the hips and the legs stay exactly the base's
         return LiveFrame(frame.time, frame.root_position, rotations)
+
+    def _support(self, out: np.ndarray, dt: float) -> None:
+        """Carry a little of a captured gesture's body movement over the current stride.
+
+        Relative rotations only. Explicit head/torso actions have priority. Filtering the
+        sum also eases out an interrupted action without ever taking a leg or root channel.
+        """
+        goal = np.zeros_like(self.support)
+        for p in self._running():
+            act = self.acts[p.name]
+            if not act.support:
+                continue
+            fade = smoothstep(min(1.0, p.t / .25, (p.length - p.t) / .35))
+            for k, (name, row, channel) in enumerate(self.support_rows):
+                if self.playing[channel] is not None or name not in act.clip.bones:
+                    continue
+                j = act.clip.bones.index(name)
+                delta = _log(_mul(_inv(p.quats[0, j]), p.sample(p.t, [j])[0]))
+                goal[k] += act.support * fade * delta
+        if not np.any(goal) and not np.any(self.support) and not np.any(self.support_v):
+            return
+        size = np.linalg.norm(goal, axis=1, keepdims=True)
+        goal *= np.minimum(1.0, math.radians(6) / np.maximum(size, 1e-9))
+        self.support, self.support_v = spring(self.support, self.support_v, goal, 22., dt)
+        if not np.any(goal) and np.linalg.norm(self.support) + np.linalg.norm(self.support_v) < SETTLED:
+            self.support.fill(0)
+            self.support_v.fill(0)
+        indices = [row for _, row, _ in self.support_rows]
+        out[indices] = _mul(out[indices], _exp(self.support))
 
     def _look(self, rot: np.ndarray, root: np.ndarray, dt: float) -> None:
         """Turn trunk, neck and head (in `rot`) toward the target, shared out by split(), clamped, eased in and out:

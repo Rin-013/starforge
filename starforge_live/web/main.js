@@ -55,6 +55,7 @@ const CAMS = {
   wide: { fov: 38, pos: [0, 1.4, 6.0], look: [0, 0.97, -0.8] },
   follow: { fov: 30, dist: 3.9, height: 1.15, lookY: 0.82 },
   close: { fov: 26, dist: 1.7, height: 1.4, lookY: 1.28 },
+  portrait: { fov: 17, dist: 1.42, height: 1.38, lookY: 1.357 },
 };
 let cam = CAMS[params.get('cam')] || CAMS.wide;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), herPos = new THREE.Vector3(), footPos = new THREE.Vector3(), toesPos = new THREE.Vector3();
@@ -181,6 +182,26 @@ const BLINK_SHIFT = Math.cos(THREE.MathUtils.degToRad(35));
 const eyesAt = new THREE.Vector3(), face = new THREE.Vector3(), toCam = new THREE.Vector3(), aim = new THREE.Vector3();
 const aimDir = new THREE.Vector3(), lastDir = new THREE.Vector3(), qHead = new THREE.Quaternion(), qFace = new THREE.Quaternion();
 let onCamera = true, aimed = false;
+// Use the performed pose, including interrupted and multi-client gestures.
+// Ease into a smile as a hand approaches eye height. Only rigs with both
+// artist-authored shapes participate. Leave the lids to the blink when closed.
+const expressions = vrm.expressionManager;
+const socialHands = expressions?.getExpression('smile2') && expressions.getExpression('smile')
+  ? ['leftHand', 'rightHand'].map(n => vrm.humanoid.getNormalizedBoneNode(n)).filter(Boolean) : [];
+const wrist = new THREE.Vector3();
+let warmth = 0, lift = 0;
+function updateSmile(dt, blink) {
+  if (!socialHands.length) return;
+  const top = Math.max(...socialHands.map(hand => hand.getWorldPosition(wrist).y));
+  const raised = THREE.MathUtils.smoothstep(top - eyesAt.y, -.27, -.065);
+  // The corners lift first. Her mouth opens slightly on the accent and
+  // relaxes while the smile lingers after the hand comes back down.
+  warmth = THREE.MathUtils.damp(warmth, raised, raised > warmth ? 8 : 3.4, dt);
+  lift = THREE.MathUtils.damp(lift, warmth, 4, dt);
+  const opening = .20 * warmth + .58 * Math.max(warmth - lift, 0);
+  expressions.setValue('smile2', (.055 + .49 * warmth) * (1 - blink));
+  expressions.setValue('smile', opening * (1 - blink));
+}
 function updateFace(dt) {
   vrm.lookAt.getLookAtWorldPosition(eyesAt);
   // her face's front: where the look-at turns her eyes by nothing (three-vrm's VRMLookAt.lookAt solved for zero)
@@ -206,11 +227,13 @@ function updateFace(dt) {
   let blink = 0;
   if (blinkAge >= 0) {
     blinkAge += dt;
-    const close = 0.06, open = 0.12;
-    blink = blinkAge < close ? blinkAge / close : Math.max(0, 1 - (blinkAge - close) / open);
+    const close = 0.065, open = 0.15;
+    blink = blinkAge < close ? THREE.MathUtils.smoothstep(blinkAge, 0, close)
+      : 1 - THREE.MathUtils.smoothstep(blinkAge, close + .018, close + open);
     if (blinkAge > close + open) blinkAge = -1;
   }
   vrm.expressionManager?.setValue('blink', blink);
+  updateSmile(dt, blink);
   nextSaccade -= dt;
   if (nextSaccade <= 0) {
     nextSaccade = 0.4 + rand() * 2.2;
@@ -248,6 +271,25 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   const p = ray.ray.intersectPlane(floor, new THREE.Vector3());
   if (p) send({ type: 'walk_to', x: -p.x, y: p.z });
 });
+
+// Local rehearsal controls. Leave recorder commands and browser shortcuts alone.
+if (!LOCKSTEP) {
+  const places = ['centre', 'desk', 'window', 'bed', 'shelf', 'tank'];
+  const gestures = { KeyW: 'wave', KeyR: 'raise_hand', KeyH: 'hold_out_hand', KeyG: 'greet', KeyS: 'shrug' };
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const spot = places[Number(e.key) - 1];
+    if (spot) send({ type: 'go', spot });
+    else if (gestures[e.code]) send({ type: 'act', name: gestures[e.code] });
+    else if (e.code === 'Space') send({ type: 'stop' });
+    else if (e.code === 'KeyC') {
+      const cameras = [CAMS.wide, CAMS.follow, CAMS.close, CAMS.portrait];
+      cam = cameras[(cameras.indexOf(cam) + 1) % cameras.length];
+      camSnap = true;
+    } else return;
+    e.preventDefault();
+  });
+}
 
 function connect(path, onFrame) {
   return new Promise((resolve) => {
@@ -287,7 +329,13 @@ window.stage = {
 
 if (LOCKSTEP) {
   let pending = null;
-  await connect('/step', (f) => pending(f));
+  const ws = await connect('/step', (f) => pending(f));
+  window.stage.finish = () => new Promise((resolve) => {
+    if (ws.readyState === WebSocket.CLOSED) return resolve(true);
+    ws.addEventListener('close', () => resolve(true), { once: true });
+    ws.close(1000);
+    setTimeout(() => resolve(false), 1500);
+  });
   window.stage.step = (dt) => new Promise((resolve) => {
     pending = (f) => {
       applyFrame(f, f, 0);
