@@ -114,7 +114,6 @@ class CapsTableTests(unittest.TestCase):
         raw = compiled(backend=None, vocab={})
         refused = {i["path"] for i in SB.preflight(raw, ids(raw), strict=True, props={"fan"})
                    if i["severity"] == "error"}
-        self.assertIn("/motion_cues", refused)
         sfx = next(k for k, e in enumerate(raw["events"]) if e["type"] == "sfx")
         self.assertIn(f"/events/{sfx}/type", refused)
         # what the stage plays is not omitted for it
@@ -163,20 +162,20 @@ class CompileForBackendTests(unittest.TestCase):
         report: list = []
         doc = compiled("stage", report)
         raw = compiled(None, vocab={})
-        for field in ("expressions", "gaze"):
+        for field in ("expressions", "gaze", "motion_cues"):
             self.assertEqual(doc[field], raw[field])
+        self.assertTrue(doc["motion_cues"])
         self.assertEqual(doc["lighting"]["preset"], "broadcast_neutral")
         self.assertEqual(doc["lighting"]["moods"], raw["lighting"]["moods"])
         self.assertEqual(doc["stage"]["props"], raw["stage"]["props"])
-        self.assertEqual(doc["motion_cues"], [])
         # the replay program (no exported frame bundle) cannot reach a set screen: warned. The
         # broadcast graphics stay in the doc and are composited over the render (starforge.broadcast.composite),
         # so they are not warned
         self.assertEqual({i["path"] for i in report if i["code"] == "W_BACKEND_UNSUPPORTED"},
-                         {"/tracks/motion", "/tracks/sfx/0", "/tracks/replay/0"})
+                         {"/tracks/sfx/0", "/tracks/replay/0"})
         self.assertEqual(doc["overlays"]["graphics"], raw["overlays"]["graphics"])
         stage_errs = [i for i in SB.preflight(doc, ids(doc), strict=True, props={"fan"}) if i["severity"] == "error"]
-        self.assertFalse([i for i in stage_errs if i["path"] in ("/motion_cues", "/lighting/preset")], stage_errs)
+        self.assertFalse([i for i in stage_errs if i["path"].startswith(("/motion_cues", "/lighting/preset"))], stage_errs)
 
     def test_unknown_backend_is_refused(self):
         with self.assertRaises(KeyError):

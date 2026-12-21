@@ -178,17 +178,17 @@
    "source": "starforge.jobs",
    "description": "A job subprocess (Blender or TTS) exceeded its time limit and was terminated; logs are in the job folder."
   },
-  "E_KEY_FAILED": {
-   "severity": "error",
-   "auto_fixable": false,
-   "source": "starforge.corridorkey",
-   "description": "The keyer stopped without a result; its log is in the job folder."
-  },
   "E_JSON": {
    "severity": "error",
    "auto_fixable": false,
    "source": "starforge",
    "description": "The file or argument is not valid JSON (message gives line and column)."
+  },
+  "E_KEY_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.corridorkey",
+   "description": "The keyer stopped without a result; its log is in the job folder."
   },
   "E_LICENCE_BLOCKED": {
    "severity": "error",
