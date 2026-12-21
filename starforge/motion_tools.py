@@ -13,6 +13,7 @@ from starforge.project import ROOT
 SKELETONS = {"accad": "ACCAD", "bandai_namco": "BANDAI_NAMCO", "interact": "INTERACT", "style100": "STYLE100",
              "lafan1": "LAFAN1", "soma": "SOMA"}
 SLIDE, FLOAT = 0.03, 0.04  # metres: what a planted foot may move in one step, and stand off the floor
+BOTH, WALKS = 0.12, 2.0  # seconds both feet may be under way at once in a walk; m/s: no one walks faster
 FEET = ("left", "right")
 
 
@@ -115,6 +116,15 @@ def measure(motion, rig, joints, turned) -> tuple[dict, list[dict]]:
                 v, a = max(bad)
                 issues.append(_issue(code, f"the {side} foot {what.format(100 * v)}, worst in the step from "
                                      f"{at(a)} s ({len(bad)} of {len(steps)} steps)", "/clip", got=at(a)))
+    # walking, one foot stands while the other moves: a body whose feet both move, near the floor, shuffles or slides
+    toes = np.stack([joints[next(b for b in (f"{s}Toes", f"{s}Foot") if b in joints)][:, 2] for s in FEET], 1)
+    low = (toes - toes.min(0)).min(1) < FLOAT
+    both = [(a, b + 1) for a, b in runs(~motion.planted.any(1)) if (b + 1 - a) / fps > BOTH
+            and speed[a:b + 1].mean() < WALKS and low[a:b + 1].all()]
+    if both:
+        a, b = max(both, key=lambda r: r[1] - r[0])
+        issues.append(_issue("W_MOTION_BOTH_FEET", f"both feet move at once for {(b - a) / fps:.2f} s from {at(a)} s, with no foot "
+                             f"to stand on ({len(both)} times in all)", "/clip", got=at(a)))
     raw = Clip(motion.bones, fps, np.zeros((len(hips), 3)), motion.quats[..., [1, 2, 3, 0]], motion.planted)
     jump = np.abs(despiked(raw).quats - raw.quats).max(-1) > 1e-6 if len(hips) > 2 else np.zeros((1, 1), bool)
     where = [{"time": at(f), "bones": [motion.bones[b] for b in np.flatnonzero(jump[f])]} for f in np.flatnonzero(jump.any(1))]
@@ -237,8 +247,8 @@ TOOLS = {
     "check_motion": {
         "description": (
             "Play a clip on an avatar without rendering and report: where it goes, turns and how fast, steps, foot slide, "
-            "feet off the floor, glitch frames, how far the last pose is from the first. Warnings carry the time to look "
-            "at. With out=<new .png> it also draws the figure at evenly spaced moments from the front and from its right side "
+            "feet off the floor, both feet moving at once, glitch frames, how far the last pose is from the first. "
+            "Warnings carry the time to look at. With out=<new .png> it also draws the figure at evenly spaced moments from the front and from its right side "
             "(blue = left limbs, orange = right, green = planted foot) and its path from above: LOOK at that sheet, the "
             "numbers do not say whether it looks natural. A few seconds."),
         "input_schema": {"type": "object", "additionalProperties": False, "required": ["clip", "avatar"], "properties": {

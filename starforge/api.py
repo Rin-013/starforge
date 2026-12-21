@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from starforge.corridorkey import key_footage  # noqa: F401
+from starforge.motionbricks import make_walk  # noqa: F401
 from starforge.motion_tools import check_motion, make_motion  # noqa: F401
 from starforge.project import ENGINE, ROOT
 

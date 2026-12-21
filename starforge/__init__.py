@@ -10,6 +10,7 @@ in this package names one. ``starforge.project`` says where the engine is and wh
     replay, telestrator, broadcast, captions, lighting, props, corridorkey    pictures around and inside the frame
     voice, lipsync, edit, qa    speech takes, mouth shapes, the finished cut, the checks on it
     live                        a real-time stage for one avatar
+    motion_tools, motionbricks  clips: from poses, from captures, and walks from goals
 
 Agents reach all of it through ``starforge.api`` (command line: ``python -m starforge``; MCP: ``... mcp``).
 """

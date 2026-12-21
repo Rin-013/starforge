@@ -36,7 +36,13 @@ Clients configured in TOML take the same command, arguments and environment. Lon
 
 Body motion: `make_motion` writes a clip (from key poses, or from a recorded `.bvh` fitted to an avatar), `check_motion`
 plays it on the avatar without rendering and returns measurements, warnings with their times and a picture of the figure
-from the front, the side and above, and a cue in `/tracks/motion` plays it in the scene.
+from the front, the side and above, and a cue in `/tracks/motion` plays it in the scene. `make_walk` walks an avatar
+through a list of places (metres right and forward, which way to face, walk through or stop) and returns the same report.
+
+`make_walk` needs NVIDIA's MotionBricks under the project's `external/MotionBricks`: the source (with
+`git lfs pull --include "tools/onnx/assets/*"`), the weights
+(`hf download nvidia/MotionBricks --include "soma/*" --local-dir checkpoints/MotionBricks`) and a virtualenv `venv` with
+numpy, torch and safetensors. It runs on a graphics card (0.9 GB) or, slower, without one.
 
 Every result has `ok`. A failure carries `issues`: a code, the JSON path it is about, a message and, where one is
 known, a patch that fixes it. `doctor` says what is missing on the machine.

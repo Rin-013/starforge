@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from starforge.corridorkey import TOOLS as KEY_TOOLS
 from starforge.motion_tools import TOOLS as MOTION_TOOLS
+from starforge.motionbricks import TOOLS as WALK_TOOLS
 
 from starforge.api_storyboard import STORYBOARD_LOOKS, STORYBOARD_PANELS
 
@@ -545,5 +546,6 @@ TOOLS: dict[str, dict] = {
         "annotations": {"title": "Studio doctor", "readOnlyHint": True, "idempotentHint": True,
                         "openWorldHint": False}},
     **MOTION_TOOLS,
+    **WALK_TOOLS,
     **KEY_TOOLS,
 }

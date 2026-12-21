@@ -34,6 +34,61 @@
       "licence": "MIT",
       "local": null,
       "required": false
+    },
+    {
+      "id": "motionbricks_code",
+      "component": "motionbricks",
+      "what": "MotionBricks source at commit 54fc563a, unpacked into external/MotionBricks",
+      "url": "https://github.com/NVlabs/motionbricks/archive/54fc563aeaaf819a753d72cc9fdc6713989cdd43.zip",
+      "sha256": "19e35c67a1aeed76d60e1360ac0e18b7d37f61cc7cafd0d0cc143623ac9935c7",
+      "size": 769215,
+      "licence": "Apache-2.0",
+      "local": "external/MotionBricks/download/motionbricks-54fc563a.zip",
+      "required": false
+    },
+    {
+      "id": "motionbricks_rig",
+      "component": "motionbricks",
+      "what": "The model's skeleton file (Git LFS, so the source zip holds only a pointer to it)",
+      "url": "https://media.githubusercontent.com/media/NVlabs/motionbricks/54fc563aeaaf819a753d72cc9fdc6713989cdd43/tools/onnx/assets/soma_model_rig.npz",
+      "sha256": "a3a349e4dd10b13731528c8613bd564629df9b8444201bd9278a5c414ffd2b40",
+      "size": 1184,
+      "licence": "Apache-2.0",
+      "local": "external/MotionBricks/tools/onnx/assets/soma_model_rig.npz",
+      "required": false
+    },
+    {
+      "id": "motionbricks_pose",
+      "component": "motionbricks",
+      "what": "MotionBricks SOMA weights, pose network; fetch the whole soma/ folder, the small files beside it are needed too",
+      "url": "https://huggingface.co/nvidia/MotionBricks/resolve/main/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/mmm-v6-soma-pose-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "sha256": "8537d9d33a880ff1df6c16c28ed061d60c461a5918d70b1cf99251ff91a10a10",
+      "size": 546109841,
+      "licence": "NVIDIA Open Model Agreement",
+      "local": "external/MotionBricks/checkpoints/MotionBricks/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/mmm-v6-soma-pose-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "required": false
+    },
+    {
+      "id": "motionbricks_root",
+      "component": "motionbricks",
+      "what": "MotionBricks SOMA weights, root network; fetch the whole soma/ folder, the small files beside it are needed too",
+      "url": "https://huggingface.co/nvidia/MotionBricks/resolve/main/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/mmm-v6-soma-root-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "sha256": "a48d48c3d8ff98c825ca315797644789ae37f2db9069779a3118f42e84f4f29e",
+      "size": 161695084,
+      "licence": "NVIDIA Open Model Agreement",
+      "local": "external/MotionBricks/checkpoints/MotionBricks/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/mmm-v6-soma-root-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "required": false
+    },
+    {
+      "id": "motionbricks_decoder",
+      "component": "motionbricks",
+      "what": "MotionBricks SOMA weights, decoder network; fetch the whole soma/ folder, the small files beside it are needed too",
+      "url": "https://huggingface.co/nvidia/MotionBricks/resolve/main/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/vqvae-v6-soma-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "sha256": "ba0d1db48ba7182ef5d1a72268bfaa1a196f1f1fbf00144c046d947b90684a1a",
+      "size": 93442464,
+      "licence": "NVIDIA Open Model Agreement",
+      "local": "external/MotionBricks/checkpoints/MotionBricks/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1/vqvae-v6-soma-nova-4n8g-ea43dd8-fp32-v1/version_0/checkpoints/model-step=1500000.safetensors",
+      "required": false
     }
   ]
 }
