@@ -669,7 +669,8 @@ class PlanPipelineTests(unittest.TestCase):
             self.assertIn(i["code"], cat)
             self.assertEqual(cat[i["code"]]["severity"], i["severity"], i["code"])
         import re
-        for f in ("starforge/plan/pipeline.py", "starforge/plan/shots.py", "starforge/jobs/__init__.py",
+        for f in ("starforge/plan/pipeline.py", "starforge/plan/stage_kit.py", "starforge/plan/speech.py",
+                  "starforge/plan/shots.py", "starforge/jobs/__init__.py",
                   "starforge/jobs/gpu.py", "starforge/render/__init__.py"):
             found = set(re.findall(r"[\"']([EWI]_[A-Z][A-Z0-9_]+)[\"']", (ENGINE.parent / f).read_text(encoding="utf-8")))
             self.assertEqual(sorted(found - set(cat)), [], f)
