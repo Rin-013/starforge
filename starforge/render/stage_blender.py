@@ -1951,6 +1951,8 @@ def pass_render(st: Stage) -> None:
     scene.render.resolution_percentage = 100
     scene.render.fps = st.fps
     scene.render.image_settings.file_format = "PNG"
+    # an opaque film's alpha is 255 everywhere: writing it only costs time and disk
+    scene.render.image_settings.color_mode = "RGBA" if scene.render.film_transparent else "RGB"
     scene.camera = st.camera
     st.camera_trace, st.expression_trace, st.perf_trace = [], [], []
     for f in st.frames:
