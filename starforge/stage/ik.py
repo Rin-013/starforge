@@ -60,10 +60,18 @@ def normalize(v: np.ndarray, fallback: Sequence[float] | None = None) -> np.ndar
     return v / n
 
 
+def cross(a: Sequence[float], b: Sequence[float]) -> np.ndarray:
+    """``np.cross`` of two 3-vectors, the same bits: numpy's general version costs 20 times more per call, and
+    posing one frame needs thousands."""
+    ax, ay, az = map(float, a)
+    bx, by, bz = map(float, b)
+    return np.array([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx])
+
+
 def any_perpendicular(v: np.ndarray) -> np.ndarray:
     v = normalize(v, (1, 0, 0))
     other = np.array([0.0, 0.0, 1.0]) if abs(v[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
-    return normalize(np.cross(v, other))
+    return normalize(cross(v, other))
 
 
 def project_perp(v: np.ndarray, axis: np.ndarray) -> np.ndarray:
@@ -97,7 +105,7 @@ def qidentity() -> np.ndarray:
 
 def qnormalize(q: Sequence[float]) -> np.ndarray:
     q = np.asarray(q, dtype=float)
-    n = float(np.linalg.norm(q))
+    n = norm(q)
     if n < EPS:
         return qidentity()
     q = q / n
@@ -137,11 +145,12 @@ qinv = qconj  # unit quaternions only
 
 def qrot(q: Sequence[float], v: Sequence[float]) -> np.ndarray:
     """Rotate vector v by unit quaternion q."""
-    w = q[0]
-    u = np.array([q[1], q[2], q[3]], dtype=float)
-    v = np.asarray(v, dtype=float)
-    t = 2.0 * np.cross(u, v)
-    return v + w * t + np.cross(u, t)
+    # v + w t + u x t, t = 2 (u x v), written out per axis (see cross)
+    w, ux, uy, uz = map(float, q)
+    vx, vy, vz = map(float, v)
+    tx, ty, tz = 2.0 * (uy * vz - uz * vy), 2.0 * (uz * vx - ux * vz), 2.0 * (ux * vy - uy * vx)
+    return np.array([vx + w * tx + (uy * tz - uz * ty), vy + w * ty + (uz * tx - ux * tz),
+                     vz + w * tz + (ux * ty - uy * tx)])
 
 
 def quat_axis_angle(axis: Sequence[float], angle: float) -> np.ndarray:
@@ -187,7 +196,7 @@ def quat_between(a: Sequence[float], b: Sequence[float]) -> np.ndarray:
         return qidentity()
     if d < -1 + 1e-9:
         return quat_axis_angle(any_perpendicular(a), math.pi)
-    axis = np.cross(a, b)
+    axis = cross(a, b)
     q = np.array([1.0 + d, axis[0], axis[1], axis[2]])
     return qnormalize(q)
 
@@ -239,7 +248,7 @@ def frame_from(primary: np.ndarray, secondary: np.ndarray) -> np.ndarray:
     plane of ``primary``/``secondary``."""
     a = normalize(primary, (1, 0, 0))
     b = normalize(project_perp(secondary, a), any_perpendicular(a))
-    c = np.cross(a, b)
+    c = cross(a, b)
     return np.column_stack([a, b, c])
 
 
@@ -343,10 +352,10 @@ def two_bone_ik(root, mid, end, target, pole):
     b_old = end - mid
     a_new = new_mid - root
     b_new = new_end - new_mid
-    n_old = np.cross(a_old, b_old)
-    n_new = np.cross(a_new, b_new)
+    n_old = cross(a_old, b_old)
+    n_new = cross(a_new, b_new)
     if norm(n_old) > 1e-6 * l1 * l2 and norm(n_new) > 1e-6 * l1 * l2:
-        q_upper = quat_align(a_old, np.cross(n_old, a_old), a_new, np.cross(n_new, a_new))
+        q_upper = quat_align(a_old, cross(n_old, a_old), a_new, cross(n_new, a_new))
     else:
         q_upper = quat_between(a_old, a_new)
     # lower: in the pre-upper frame, take b_old onto R(q_upper)^-1 b_new

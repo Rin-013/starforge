@@ -151,6 +151,7 @@ def write_animatic(table: Mapping, panel_images: Mapping[str, Image.Image], out:
     cmd.append(str(out))
     shots = list(table.get("shots") or [])
     bases: dict = {}
+    a, b = np.empty((2, H, W, 3), np.float32)      # the crossfade's own two buffers (a fresh 11 MB each cost 3x more)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             creationflags=flags)
@@ -163,13 +164,19 @@ def write_animatic(table: Mapping, panel_images: Mapping[str, Image.Image], out:
             s = shots[si] if shots else {"id": "-", "panels": [], "start": 0, "end": dur}
             if si not in bases:
                 bases[si] = [_base(panel_images.get(p["id"]), s, size) for p in s["panels"]] or [_base(None, s, size)]
-            b = bases[si]
-            if len(b) == 2:
+                if len(bases[si]) == 2:
+                    bases[si] = [x.astype(np.float32) for x in bases[si]]
+            pair = bases[si]
+            if len(pair) == 2:
                 u = _smooth((t - s["start"]) / max(1e-6, s["end"] - s["start"]))
-                frame = (b[0].astype(np.float32) * (1 - u) + b[1].astype(np.float32) * u + 0.5).astype(np.uint8)
+                np.multiply(pair[0], 1 - u, out=a)
+                np.multiply(pair[1], u, out=b)
+                a += b
+                a += 0.5
+                frame = a.astype(np.uint8)
             else:
-                frame = b[0]
-            proc.stdin.write(_burn(frame, t, fps, s, size).tobytes())
+                frame = pair[0]
+            proc.stdin.write(_burn(frame, t, fps, s, size))
             if len(bases) > 3:                          # keep memory flat on long scenes
                 for k in [k for k in bases if k < si - 1]:
                     bases.pop(k, None)
