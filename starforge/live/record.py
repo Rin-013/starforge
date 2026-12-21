@@ -180,7 +180,8 @@ async def _drive(debug_port: int, url: str, seconds: float, commands: list[dict]
                             cmd = {k: v for k, v in todo.pop(0).items() if k != "t"}
                             await page.eval(f"window.stage.send({json.dumps(cmd)})")
                         await asyncio.wait_for(page.eval(f"window.stage.step({1 / FPS})"), 30)  # the server may have failed
-                        shot = await page.call("Page.captureScreenshot", format="png")
+                        shot = await page.call("Page.captureScreenshot", format="png",
+                                               optimizeForSpeed=True)  # the same pixels in a third of the time
                         png = base64.b64decode(shot["data"])
                         ffmpeg.stdin.write(png)
                         frames.append(png)
