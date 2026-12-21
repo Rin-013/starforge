@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The matched walker (starforge_live/match.py): the frames she walks with are chosen as she goes. Its takes here are
+"""The matched walker (starforge/live/match.py): the frames she walks with are chosen as she goes. Its takes here are
 recorded from the coded gait, as the clip controller's are in test_live_clipwalk."""
 import dataclasses
 import math
@@ -9,10 +9,10 @@ import pytest
 import test_live_clipwalk as base
 from test_live_clipwalk import FPS, OPEN, ROOM, Take, clips, recorded  # noqa: F401  (clips is a fixture)
 
-from starforge_core.schema import quat_mul
-from starforge_live.clipwalk import MIN_WALK, Track
-from starforge_live.match import HORIZON, REACH, Library, MatchController, braking_reach
-from starforge_live.retarget import matrices, mirrored
+from starforge.core.schema import quat_mul
+from starforge.live.clipwalk import MIN_WALK, Track
+from starforge.live.match import HORIZON, REACH, Library, MatchController, braking_reach
+from starforge.live.retarget import matrices, mirrored
 
 SCRIPT = [("arrived", {"type": "go", "spot": "desk"}), ("arrived", {"type": "go", "spot": "window"}),
           ("arrived", {"type": "walk_to", "x": 0.6, "y": 1.6}), (0.4, {"type": "walk_to", "x": -1.2, "y": 1.4}),

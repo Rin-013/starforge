@@ -1,0 +1,47 @@
+{
+  "schema": "starforge.backend_caps/1",
+  "description": "What each render backend can play from a starforge.render/1 doc. Broadcast graphics (overlays.graphics) are drawn by neither renderer but composited over every render by starforge.broadcast.composite (render_preview / render_final), so they are not warned. The plan's compile stage omits what the target backend cannot play (reported as W_BACKEND_UNSUPPORTED warnings pointing into the scene) instead of handing the renderer a doc its strict preflight refuses. Authored actions (gesture names, event types other than those listed in omit_events) stay in the doc so the strict preflight can still refuse them with a fix. tests/starforge/test_backend_caps.py checks each table against the backend's own preflight.",
+  "backends": {
+    "legacy": {
+      "renderer": "studio_blender",
+      "truth": "production/v3/studio_vocab.py validate_render_vocab",
+      "warn_doc_fields": {},
+      "omit_doc_fields": {
+        "expressions": {"scene": "/tracks/expressions", "why": "timed expression tracks are not played; only the speaker's line-level expression is"},
+        "gaze": {"scene": "/tracks/gaze", "why": "timed gaze tracks are not played; only the speaker's line-level look_at is"},
+        "motion_cues": {"scene": "/tracks/motion", "why": "motion clips and poses are not played"},
+        "lighting.preset": {"scene": "/lighting/preset", "why": "lighting presets are not played; the studio keeps its fixed light rig"},
+        "lighting.rig": {"scene": "/lighting/rig", "why": "custom light rigs are not played"},
+        "lighting.moods": {"scene": "/lighting/moods", "why": "timed lighting moods are not played"},
+        "stage.props": {"scene": "/props", "why": "data-driven props are not placed; only the studio's built-in props exist"}
+      },
+      "omit_entry_fields": {
+        "performance": {"target": "target", "intensity": "intensity", "until": "to"},
+        "camera": {"until": "to", "min_hold": "min_hold"}
+      },
+      "omit_events": {
+        "sfx": "sound effects reach the episode through the audio mix; the renderer does not play them"
+      },
+      "look_targets": ["{actor}", "camera", "fan"],
+      "line_expressions": "vocab.expression_map"
+    },
+    "stage": {
+      "renderer": "stage_blender",
+      "truth": "starforge/render/stage_blender.py preflight",
+      "warn_doc_fields": {},
+      "omit_doc_fields": {
+        "motion_cues": {"scene": "/tracks/motion", "why": "motion clips are not played; the stage animates its own gesture library"},
+        "lighting.rig": {"scene": "/lighting/rig", "why": "custom light rigs are not played; the stage plans its own motivated rig from the preset"}
+      },
+      "omit_entry_fields": {},
+      "omit_events": {
+        "sfx": "sound effects reach the episode through the audio mix; the renderer does not play them"
+      },
+   "replay_programs": {
+    "plays": "frames",
+    "scene": "/tracks/replay",
+    "why": "a set screen plays a replay only as an exported starforge.replay_frames/1 bundle (tracks.replay[].frames, written by starforge.replay.export from the program with spec.compile.resolve_replay_program); without one the screen keeps the set's default content"
+   }
+    }
+  }
+}

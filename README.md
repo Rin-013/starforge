@@ -4,7 +4,9 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Repository](https://img.shields.io/badge/GitHub-Rin--013%2Fstarforge-181717.svg)](https://github.com/Rin-013/starforge)
 
-**Starforge** is an open-source, embodiment-agnostic **3D broadcast stage, VTuber / Robot animation, real-time studio lighting, and visual cinematography engine** designed to bridge GPU physics ([Newton](https://github.com/newton-physics/newton)), VRM 0.x / 1.0 avatars, and real-time renderers (Blender 4.5 EEVEE Next, Unity, OpenUSD/UE5).
+**Starforge** is one animation engine built for AI agents to drive: a show is a versioned document, and scripting, storyboards, performance, cameras, lighting, rendering, keying, editing and checks are tools over it (command line and MCP). It stands on Blender 4.5 (EEVEE Next), [Newton](https://github.com/newton-physics/newton), [CorridorKey](https://github.com/nikopueringer/CorridorKey2.0) and open models, and it also runs a real-time stage for a VRM avatar.
+
+**Start here:** [Driving Starforge from an AI agent](docs/mcp.md) · [The stage's contract](starforge/stage/CONTRACT.md) · [The live stage](docs/live.md)
 
 **Companion Physics Fork:** [`Rin-013/newton`](https://github.com/Rin-013/newton) (`feat/vtuber-robot-motion-rig`)
 
@@ -12,7 +14,7 @@
 
 ## Studio Build Demo (Stage v2)
 
-> **Note:** The hero reel and stills below were rendered with the **Starforge studio Stage v2 build** (Blender 4.5 EEVEE Next). This public repository currently ships the Apache-2.0 clean-room `starforge_core` engine core (motion schema, authoring, lighting, cinematographer, VRM/cache/expression validators, and Rhubarb lip-sync adapter); additional stage modules are being cleaned and upstreamed incrementally.
+The reel and stills below were rendered with the stage renderer in this repository.
 
 <p align="center">
   <img src="docs/media/starforge_demo.gif" alt="Starforge Stage v2 Broadcast Studio Demo — 3D set pan, unified lighting, and live VRM performance" width="760">
@@ -35,28 +37,28 @@
 | ![VRM Gesture Blocking](docs/media/vrm_gesture_calder.png) | ![Macro Prop Insert](docs/media/prop_insert_closeup.png) |
 | Script-driven desk gestures (`point_screen`, `open_palm`, `lean_in`) with beat-aware camera blocking. | Macro prop insert shot with specular brass highlights and studio bokeh. |
 
-### Engine Capabilities (Studio Pipeline & Public Core)
+### What it does
 - **3D Broadcast Sets:** Procedural multi-camera sets with studio architecture, glossy floors, trusses, practicals, and props.
 - **Lighting-Last Pipeline:** Lighting and camera passes run after cast & set assembly so studio rigs affect both characters and environment uniformly.
 - **Camera Framing & Moves:** Wides, mediums, close-ups, macro prop inserts, and smooth panning/tracking moves guided by composition metrics.
 - **VRM Performance:** VRM 0.x / 1.0 lip-sync, facial expression mixing, stochastic blinks, vestibulo-ocular head/eye coupling, and beat-aware gestures.
-- **Replay Screen:** Live frame-sequence playback on in-set broadcast screens (`starforge.replay_frames/1`, studio build).
-- **Storyboard Previs *(coming)*:** Previs panel generation, animatic assembly, and review-before-render pipeline.
+- **Replay Screen:** Live frame-sequence playback on in-set broadcast screens (`starforge.replay_frames/1`).
+- **Storyboard Previs:** One drawn panel per shot and an animatic, for review before any render.
 
 ---
 
-## Core Modules (`starforge_core/`)
+## Core Modules (`starforge/core/`)
 
 | Module | Capability |
 |---|---|
-| `starforge_core.schema` | 21-joint canonical humanoid skeleton (`24 fps`, metres/seconds, right-handed `Z-up / +Y front`, `xyzw` unit quaternions), VRM bone map, and `motion_cache.npz` + `motion_manifest.json` I/O. |
-| `starforge_core.authoring` | Artist-driven sparse-keyframe spring-damper motion authoring (`author_from_spec`, 18 data-driven poses in `poses.json`, anticipation, overshoot, breathing, vestibulo-ocular eye/head coupling, stochastic blinks). |
-| `starforge_core.lighting` | Clean-room real-time studio lighting core: Planckian Kelvin colorimetry, analytical Disney Principled BRDF evaluation, analytical LTC rectangular area-light integration, decoupled light-transport inverse solver, 4 studio presets, and `lighting_rig.json` I/O. |
-| `starforge_core.cinematographer` | Local visual frame composition critic (exposure, clipping, rule-of-thirds eye-line, headroom) + beat-aware shot-direction policy (`shot_plan.json` + cinematography QA metrics + online preference updates). |
-| `starforge_core.cache_validation` | Strict zero-Newton-dependency `motion_cache.npz` + `motion_manifest.json` validator (path containment, hierarchy/unit-quaternion/frame/channel checks). |
-| `starforge_core.vrm_validation` | Strict VRM 0.x (`extensions.VRM`) and VRM 1.0 (`extensions.VRMC_vrm`) GLB header, studio bone profile, commercial usage declaration, and expression normalization validator. |
-| `starforge_core.rhubarb_adapter` | Pure-Python adapter mapping MIT Rhubarb Lip Sync JSON cues (`A–H, X`) onto canonical VRM vowel channels (`a, e, i, o, u`) while preserving body motion and blinks. |
-| `starforge_core.expressions` | Spec-based VRM 0.x/1.0 facial expression mixer (`isBinary`, category overrides/blocks, shared morph summation, zero-reset emission). |
+| `starforge.core.schema` | 21-joint canonical humanoid skeleton (`24 fps`, metres/seconds, right-handed `Z-up / +Y front`, `xyzw` unit quaternions), VRM bone map, and `motion_cache.npz` + `motion_manifest.json` I/O. |
+| `starforge.core.authoring` | Artist-driven sparse-keyframe spring-damper motion authoring (`author_from_spec`, 18 data-driven poses in `poses.json`, anticipation, overshoot, breathing, vestibulo-ocular eye/head coupling, stochastic blinks). |
+| `starforge.core.lighting` | Clean-room real-time studio lighting core: Planckian Kelvin colorimetry, analytical Disney Principled BRDF evaluation, analytical LTC rectangular area-light integration, decoupled light-transport inverse solver, 4 studio presets, and `lighting_rig.json` I/O. |
+| `starforge.core.cinematographer` | Local visual frame composition critic (exposure, clipping, rule-of-thirds eye-line, headroom) + beat-aware shot-direction policy (`shot_plan.json` + cinematography QA metrics + online preference updates). |
+| `starforge.core.cache_validation` | Strict zero-Newton-dependency `motion_cache.npz` + `motion_manifest.json` validator (path containment, hierarchy/unit-quaternion/frame/channel checks). |
+| `starforge.core.vrm_validation` | Strict VRM 0.x (`extensions.VRM`) and VRM 1.0 (`extensions.VRMC_vrm`) GLB header, studio bone profile, commercial usage declaration, and expression normalization validator. |
+| `starforge.core.rhubarb_adapter` | Pure-Python adapter mapping MIT Rhubarb Lip Sync JSON cues (`A–H, X`) onto canonical VRM vowel channels (`a, e, i, o, u`) while preserving body motion and blinks. |
+| `starforge.core.expressions` | Spec-based VRM 0.x/1.0 facial expression mixer (`isBinary`, category overrides/blocks, shared morph summation, zero-reset emission). |
 
 ## Character Creation Lab
 
@@ -67,8 +69,9 @@ The [Character Creation Lab](character_creation/README.md) contains a free-first
 ```bash
 git clone https://github.com/Rin-013/starforge.git
 cd starforge
-pip install -e ".[dev]"
+pip install -e ".[studio,live,dev]"
 pytest -v
+python -m starforge doctor
 ```
 
 ## Credits, Hygiene & Licensing

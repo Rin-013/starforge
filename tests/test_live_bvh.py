@@ -2,8 +2,8 @@
 """Recorded motion read from BVH text and handed to the retargeter. The files here are written by the tests."""
 import numpy as np
 
-from starforge_live import bvh
-from starforge_live.retarget import retarget
+from starforge.live import bvh
+from starforge.live.retarget import retarget
 
 TINY = """HIERARCHY
 ROOT Base

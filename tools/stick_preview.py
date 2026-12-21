@@ -22,9 +22,9 @@ import numpy as np  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from starforge_core.schema import forward_kinematics_canonical  # noqa: E402
-from starforge_live.locomotion import LocomotionController, load_room  # noqa: E402
-from starforge_live.rig import Rig, load_rig  # noqa: E402
+from starforge.core.schema import forward_kinematics_canonical  # noqa: E402
+from starforge.live.locomotion import LocomotionController, load_room  # noqa: E402
+from starforge.live.rig import Rig, load_rig  # noqa: E402
 
 LINKS_COLOR = {"left": "tab:blue", "right": "tab:red"}
 

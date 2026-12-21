@@ -1,9 +1,9 @@
 """The pose-check source: each pose means what its name says, in engine axes. No browser."""
 import numpy as np
 
-from starforge_core.schema import quat_mul, quat_rotate_vec
-from starforge_live import posecheck
-from starforge_live.contract import LiveFrame
+from starforge.core.schema import quat_mul, quat_rotate_vec
+from starforge.live import posecheck
+from starforge.live.contract import LiveFrame
 
 B = posecheck.BONES
 RIGHT, FRONT, UP = np.eye(3)

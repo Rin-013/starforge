@@ -1,0 +1,343 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/avatar",
+ "title": "starforge.avatar/1",
+ "$defs": {
+  "ExpressionInfo": {
+   "additionalProperties": false,
+   "properties": {
+    "binds": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of morph/material binds (0 = empty preset).",
+     "title": "Binds"
+    },
+    "is_binary": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Expression snaps on/off instead of blending.",
+     "title": "Is Binary"
+    }
+   },
+   "title": "ExpressionInfo",
+   "type": "object"
+  },
+  "SpringGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Group name or comment from the file.",
+     "title": "Name"
+    },
+    "joints": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Number of spring joints.",
+     "title": "Joints"
+    },
+    "bones": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Root bone names.",
+     "title": "Bones"
+    }
+   },
+   "title": "SpringGroup",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "starforge.avatar/1: what one VRM really has. Written beside the .vrm as <stem>.capabilities.json.",
+ "properties": {
+  "schema": {
+   "const": "starforge.avatar/1",
+   "description": "Document type.",
+   "title": "Schema",
+   "type": "string"
+  },
+  "vrm": {
+   "description": "Project-relative VRM path.",
+   "title": "Vrm",
+   "type": "string"
+  },
+  "vrm_sha256": {
+   "description": "sha256 of the .vrm file.",
+   "pattern": "^[0-9a-f]{64}$",
+   "title": "Vrm Sha256",
+   "type": "string"
+  },
+  "vrm_version": {
+   "description": "VRM spec version of the file.",
+   "enum": [
+    "0.x",
+    "1.0"
+   ],
+   "title": "Vrm Version",
+   "type": "string"
+  },
+  "licence": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Licence name from VRM meta or the registry record.",
+   "title": "Licence"
+  },
+  "commercial_ok": {
+   "description": "VRM meta allows commercial use (necessary, not sufficient).",
+   "title": "Commercial Ok",
+   "type": "boolean"
+  },
+  "status": {
+   "default": "candidate",
+   "description": "Registry approval; render_final needs 'approved' plus an audited licence.",
+   "enum": [
+    "candidate",
+    "approved",
+    "rejected"
+   ],
+   "title": "Status",
+   "type": "string"
+  },
+  "bones": {
+   "description": "Humanoid bone names present.",
+   "items": {
+    "type": "string"
+   },
+   "title": "Bones",
+   "type": "array"
+  },
+  "fingers": {
+   "description": "Avatar has finger bones (independent of the motion schema).",
+   "title": "Fingers",
+   "type": "boolean"
+  },
+  "finger_chains": {
+   "anyOf": [
+    {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Finger chains present, e.g. leftIndex.",
+   "title": "Finger Chains"
+  },
+  "motion_schema_joints": {
+   "anyOf": [
+    {
+     "minimum": 0,
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Joints the motion cache drives.",
+   "title": "Motion Schema Joints"
+  },
+  "native_expressions": {
+   "additionalProperties": {
+    "$ref": "#/$defs/ExpressionInfo"
+   },
+   "description": "Expression names exactly as in the file.",
+   "title": "Native Expressions",
+   "type": "object"
+  },
+  "canonical_map": {
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "native -> canonical VRM 1.0 name.",
+   "examples": [
+    {
+     "a": "aa",
+     "fun": "relaxed",
+     "joy": "happy"
+    }
+   ],
+   "title": "Canonical Map",
+   "type": "object"
+  },
+  "missing_expressions": {
+   "description": "Canonical names with no mapping.",
+   "items": {
+    "type": "string"
+   },
+   "title": "Missing Expressions",
+   "type": "array"
+  },
+  "visemes": {
+   "description": "Canonical viseme channels the avatar can show.",
+   "examples": [
+    [
+     "aa",
+     "ih",
+     "ou",
+     "ee",
+     "oh"
+    ]
+   ],
+   "items": {
+    "type": "string"
+   },
+   "title": "Visemes",
+   "type": "array"
+  },
+  "lookat_type": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "VRM lookAt type.",
+   "examples": [
+    "bone",
+    "expression"
+   ],
+   "title": "Lookat Type"
+  },
+  "spring_groups": {
+   "description": "Spring-bone groups (secondary motion).",
+   "items": {
+    "$ref": "#/$defs/SpringGroup"
+   },
+   "title": "Spring Groups",
+   "type": "array"
+  },
+  "height_m": {
+   "anyOf": [
+    {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Standing height, metres.",
+   "title": "Height M"
+  },
+  "eye_height_m": {
+   "anyOf": [
+    {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Eye height, metres.",
+   "title": "Eye Height M"
+  },
+  "hip_height_m": {
+   "anyOf": [
+    {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Hip height, metres.",
+   "title": "Hip Height M"
+  },
+  "meta": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Raw VRM meta block.",
+   "title": "Meta"
+  },
+  "provenance": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Who built/checked the avatar and when.",
+   "title": "Provenance"
+  }
+ },
+ "required": [
+  "schema",
+  "vrm",
+  "vrm_sha256",
+  "vrm_version",
+  "commercial_ok",
+  "fingers"
+ ],
+ "type": "object"
+}

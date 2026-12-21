@@ -1,0 +1,52 @@
+{
+  "schema": "starforge.vocab.expressions/1",
+  "description": "Canonical expression names are the VRM 1.0 presets. Each avatar states which ones it really has (avatars[].expressions); a missing one is never faked with another expression.",
+  "canonical": {
+    "neutral":    {"group": "neutral", "desc": "Rest face"},
+    "happy":      {"group": "emotion", "desc": "Joy, smile"},
+    "angry":      {"group": "emotion", "desc": "Anger, frown"},
+    "sad":        {"group": "emotion", "desc": "Sorrow"},
+    "relaxed":    {"group": "emotion", "desc": "Calm, content, amused"},
+    "surprised":  {"group": "emotion", "desc": "Shock, raised brows, open mouth"},
+    "aa":         {"group": "viseme",  "desc": "Mouth open, 'ah'"},
+    "ih":         {"group": "viseme",  "desc": "Narrow spread mouth, 'ee/ih'"},
+    "ou":         {"group": "viseme",  "desc": "Rounded mouth, 'oo'"},
+    "ee":         {"group": "viseme",  "desc": "Wide mouth, 'eh'"},
+    "oh":         {"group": "viseme",  "desc": "Round open mouth, 'oh'"},
+    "blink":      {"group": "blink",   "desc": "Both eyes closed"},
+    "blinkLeft":  {"group": "blink",   "desc": "Left eye closed"},
+    "blinkRight": {"group": "blink",   "desc": "Right eye closed"},
+    "lookUp":     {"group": "gaze",    "desc": "Eyes up (only for expression-type lookAt)"},
+    "lookDown":   {"group": "gaze",    "desc": "Eyes down (only for expression-type lookAt)"},
+    "lookLeft":   {"group": "gaze",    "desc": "Eyes left (only for expression-type lookAt)"},
+    "lookRight":  {"group": "gaze",    "desc": "Eyes right (only for expression-type lookAt)"}
+  },
+  "vrm0_to_canonical": {
+    "neutral": "neutral",
+    "joy": "happy",
+    "angry": "angry",
+    "sorrow": "sad",
+    "fun": "relaxed",
+    "surprised": "surprised",
+    "a": "aa",
+    "i": "ih",
+    "u": "ou",
+    "e": "ee",
+    "o": "oh",
+    "blink": "blink",
+    "blink_l": "blinkLeft",
+    "blink_r": "blinkRight",
+    "lookup": "lookUp",
+    "lookdown": "lookDown",
+    "lookleft": "lookLeft",
+    "lookright": "lookRight"
+  },
+  "fallbacks": {
+    "surprised": null,
+    "relaxed": null,
+    "sad": null,
+    "angry": null,
+    "happy": null
+  },
+  "fallback_policy": "A missing canonical expression resolves to null (no expression) plus warning W_EXPR_UNAVAILABLE; it is never substituted by a different expression."
+}

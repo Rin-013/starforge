@@ -8,7 +8,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from starforge_live import contract, server
+from starforge.live import contract, server
 
 
 class Fake:
@@ -175,7 +175,7 @@ def test_live_streams_the_shared_source_at_60_hz(tmp_path):
 
 
 def test_factory_is_a_dotted_name():
-    assert server.load_factory("starforge_live.posecheck.PoseCheck")().bones[0] == "hips"
+    assert server.load_factory("starforge.live.posecheck.PoseCheck")().bones[0] == "hips"
     assert server.load_factory() is not None
 
 

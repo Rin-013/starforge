@@ -1,0 +1,2095 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/stage_set",
+ "title": "starforge.stage_set/1",
+ "description": "A Starforge stage set: typed parametric modules, presenter marks, named screens, prop anchors and a camera zone. Z up, metres, floor z=0, cameras on +Y, presenters face +Y. Validated by starforge.stage.set_spec.load_set (Issue codes E_SET_*/W_SET_*).",
+ "type": "object",
+ "required": [
+  "schema",
+  "id",
+  "modules",
+  "marks"
+ ],
+ "properties": {
+  "schema": {
+   "description": "Always 'starforge.stage_set/1'.",
+   "const": "starforge.stage_set/1"
+  },
+  "id": {
+   "description": "Set id (used for the Blender collection).",
+   "type": "string"
+  },
+  "title": {
+   "description": "Human title.",
+   "type": "string"
+  },
+  "description": {
+   "description": "What the set is for.",
+   "type": "string"
+  },
+  "modules": {
+   "description": "Typed parametric building blocks.",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/module"
+   }
+  },
+  "marks": {
+   "description": "{name: {position:[x,y,z], facing_deg, seat: stand|stool|desk}}; dict order = left to right.",
+   "type": "object",
+   "minProperties": 1,
+   "additionalProperties": {
+    "description": "A presenter mark.",
+    "type": "object",
+    "required": [
+     "position"
+    ],
+    "properties": {
+     "position": {
+      "description": "[x,y,z] feet position (z = floor or riser top).",
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3
+     },
+     "facing_deg": {
+      "description": "0 faces +Y; positive turns toward -X.",
+      "type": "number"
+     },
+     "seat": {
+      "description": "Stance.",
+      "enum": [
+       "stand",
+       "stool",
+       "desk"
+      ]
+     },
+     "notes": {
+      "description": "Free text.",
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "screens": {
+   "description": "{name: {module: <id of a monitor/led_wall/window/logo_plane>, primary?, image?, fit?, content?, brightness?}}.",
+   "type": "object",
+   "additionalProperties": {
+    "description": "A named, swappable screen on a module.",
+    "type": "object",
+    "required": [
+     "module"
+    ],
+    "properties": {
+     "module": {
+      "description": "Module id.",
+      "type": "string"
+     },
+     "primary": {
+      "description": "The 'monitor' look target.",
+      "type": "boolean"
+     },
+     "notes": {
+      "description": "Free text.",
+      "type": "string"
+     },
+     "content": {
+      "enum": [
+       "brand",
+       "grille",
+       "data",
+       "gradient",
+       "black",
+       "image"
+      ],
+      "description": "Procedural content when no image is shown.",
+      "default": "gradient"
+     },
+     "colors": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 4
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kelvin": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "kelvin"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      },
+      "minItems": 1,
+      "description": "Content palette (2+ colours).",
+      "default": [
+       [
+        0.01,
+        0.03,
+        0.08
+       ],
+       [
+        0,
+        0.3,
+        0.42
+       ]
+      ]
+     },
+     "image": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Project-relative image shown on the screen (swappable at render time).",
+      "default": null
+     },
+     "fit": {
+      "enum": [
+       "cover",
+       "contain",
+       "stretch"
+      ],
+      "description": "How the image fills the screen.",
+      "default": "cover"
+     },
+     "image_crop": {
+      "type": "array",
+      "description": "Image region shown, [left, top, right, bottom] fractions of the image (e.g. drop a tagline that would sit behind a presenter).",
+      "default": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ]
+     },
+     "image_offset": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Shift of the shown image on the screen, [right, up] in fractions of the screen (e.g. lift a logo's date line above the presenters' heads).",
+      "default": [
+       0.0,
+       0.0
+      ]
+     },
+     "content_center": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Centre (u, v from the bottom-left) of centred procedural content (grille), so a graphic can sit off a presenter's head.",
+      "default": [
+       0.5,
+       0.5
+      ]
+     },
+     "content_scale": {
+      "type": "number",
+      "description": "Size multiplier of centred procedural content (grille).",
+      "default": 1.0
+     },
+     "brightness": {
+      "type": "number",
+      "description": "Emission multiplier of the screen content.",
+      "default": 1.2
+     }
+    }
+   }
+  },
+  "practicals": {
+   "description": "Module ids that are practical light sources (default: every pendant/light_panel/led_strip).",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "camera_zone": {
+   "description": "{min:[x,y,z], max:[x,y,z]} where cameras may stand.",
+   "type": "object",
+   "required": [
+    "min",
+    "max"
+   ],
+   "properties": {
+    "min": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "Lower corner."
+    },
+    "max": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "Upper corner."
+    }
+   }
+  },
+  "camera_main": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 3,
+   "maxItems": 3,
+   "description": "[x,y,z] of the main (centre) camera position."
+  },
+  "lighting_preset": {
+   "description": "Default light preset name.",
+   "type": "string"
+  },
+  "materials": {
+   "description": "{name: {preset, ...overrides}} named materials modules refer to.",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/material"
+   }
+  },
+  "anchors": {
+   "description": "{name: {position:[x,y,z], surface?: module id}} prop/demo anchors.",
+   "type": "object"
+  },
+  "look_targets": {
+   "description": "{name: [x,y,z]} extra gaze/camera targets.",
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "type": "number"
+    },
+    "minItems": 3,
+    "maxItems": 3
+   }
+  },
+  "notes": {
+   "description": "Free text.",
+   "type": "string"
+  }
+ },
+ "$defs": {
+  "module_floor": {
+   "description": "Studio floor slab; origin at its centre, top surface at the module z. Parts: ['surface', 'inlay'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Width (X) and depth (Y) in metres.",
+     "default": [
+      24.0,
+      20.0
+     ]
+    },
+    "thickness": {
+     "type": "number",
+     "description": "Slab thickness below the top surface.",
+     "default": 0.1
+    },
+    "inlays": {
+     "type": "array",
+     "description": "Floor graphics: {shape: ring|disc|rect|line, center:[x,y], radius, width, size:[w,d], angle_deg, material}.",
+     "default": []
+    }
+   }
+  },
+  "module_cyclorama": {
+   "description": "Curved wall with a floor cove; origin at the arc centre on the floor, wall at -Y. Parts: ['surface', 'rib'].",
+   "type": "object",
+   "properties": {
+    "radius": {
+     "type": "number",
+     "description": "Arc radius.",
+     "default": 7.0
+    },
+    "arc_deg": {
+     "type": "number",
+     "description": "Arc span, centred on -Y.",
+     "default": 140.0
+    },
+    "height": {
+     "type": "number",
+     "description": "Wall height.",
+     "default": 5.0
+    },
+    "cove_radius": {
+     "type": "number",
+     "description": "Floor cove radius (0 = none).",
+     "default": 0.5
+    },
+    "thickness": {
+     "type": "number",
+     "description": "Wall thickness.",
+     "default": 0.1
+    },
+    "ribs": {
+     "type": "integer",
+     "description": "Vertical ribs on the inner face (0 = none).",
+     "default": 0
+    },
+    "rib_width": {
+     "type": "number",
+     "description": "Rib width.",
+     "default": 0.12
+    },
+    "rib_depth": {
+     "type": "number",
+     "description": "Rib depth.",
+     "default": 0.08
+    },
+    "segments": {
+     "type": "integer",
+     "description": "Arc segments.",
+     "default": 64
+    }
+   }
+  },
+  "module_back_wall": {
+   "description": "Layered wall of raised, bevelled panels; origin bottom centre, face toward +Y. The 'wall' part shows in the gaps (make it emissive for light lines). Parts: ['wall', 'panel'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Width and height.",
+     "default": [
+      8.0,
+      4.0
+     ]
+    },
+    "thickness": {
+     "type": "number",
+     "description": "Base thickness.",
+     "default": 0.15
+    },
+    "panels": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Panel columns and rows.",
+     "default": [
+      4,
+      2
+     ]
+    },
+    "panel_gap": {
+     "type": "number",
+     "description": "Gap between panels.",
+     "default": 0.03
+    },
+    "panel_depth": {
+     "type": "number",
+     "description": "How far panels stand off the base.",
+     "default": 0.05
+    },
+    "panel_bevel": {
+     "type": "number",
+     "description": "Panel edge bevel.",
+     "default": 0.012
+    },
+    "curve_radius": {
+     "type": "number",
+     "description": "Plan curvature radius (0 = flat; positive = ends come toward +Y).",
+     "default": 0.0
+    }
+   }
+  },
+  "module_led_wall": {
+   "description": "LED video wall; origin at the bottom centre of the screen surface, screen faces +Y. Parts: ['frame'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Screen width and height.",
+     "default": [
+      6.0,
+      2.5
+     ]
+    },
+    "curve_radius": {
+     "type": "number",
+     "description": "Plan curvature radius (0 = flat; positive = ends come toward +Y).",
+     "default": 0.0
+    },
+    "bezel": {
+     "type": "number",
+     "description": "Frame border.",
+     "default": 0.05
+    },
+    "depth": {
+     "type": "number",
+     "description": "Cabinet depth.",
+     "default": 0.15
+    },
+    "pixel_pitch_mm": {
+     "type": "number",
+     "description": "LED pixel pitch for the subtle pixel grid.",
+     "default": 6.0
+    },
+    "cabinet_mm": {
+     "type": "number",
+     "description": "LED cabinet size (faint seams).",
+     "default": 500.0
+    },
+    "to_floor": {
+     "type": "boolean",
+     "description": "Add a plinth from the screen bottom to the floor.",
+     "default": false
+    },
+    "segments": {
+     "type": "integer",
+     "description": "Segments when curved.",
+     "default": 48
+    },
+    "content": {
+     "enum": [
+      "brand",
+      "grille",
+      "data",
+      "gradient",
+      "black",
+      "image"
+     ],
+     "description": "Procedural content when no image is shown.",
+     "default": "brand"
+    },
+    "colors": {
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 4
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kelvin": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kelvin"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "minItems": 1,
+     "description": "Content palette (2+ colours).",
+     "default": [
+      [
+       0.01,
+       0.03,
+       0.08
+      ],
+      [
+       0,
+       0.3,
+       0.42
+      ]
+     ]
+    },
+    "image": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Project-relative image shown on the screen (swappable at render time).",
+     "default": null
+    },
+    "fit": {
+     "enum": [
+      "cover",
+      "contain",
+      "stretch"
+     ],
+     "description": "How the image fills the screen.",
+     "default": "cover"
+    },
+    "image_crop": {
+     "type": "array",
+     "description": "Image region shown, [left, top, right, bottom] fractions of the image (e.g. drop a tagline that would sit behind a presenter).",
+     "default": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    },
+    "image_offset": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Shift of the shown image on the screen, [right, up] in fractions of the screen (e.g. lift a logo's date line above the presenters' heads).",
+     "default": [
+      0.0,
+      0.0
+     ]
+    },
+    "content_center": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Centre (u, v from the bottom-left) of centred procedural content (grille), so a graphic can sit off a presenter's head.",
+     "default": [
+      0.5,
+      0.5
+     ]
+    },
+    "content_scale": {
+     "type": "number",
+     "description": "Size multiplier of centred procedural content (grille).",
+     "default": 1.0
+    },
+    "brightness": {
+     "type": "number",
+     "description": "Emission multiplier of the screen content.",
+     "default": 1.2
+    }
+   }
+  },
+  "module_monitor": {
+   "description": "Flat display; origin at the screen centre, screen faces +Y. Parts: ['housing', 'mount'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Screen width and height.",
+     "default": [
+      1.6,
+      0.9
+     ]
+    },
+    "bezel": {
+     "type": "number",
+     "description": "Bezel width.",
+     "default": 0.025
+    },
+    "depth": {
+     "type": "number",
+     "description": "Housing depth.",
+     "default": 0.06
+    },
+    "mount": {
+     "enum": [
+      "none",
+      "wall",
+      "floor",
+      "ceiling"
+     ],
+     "description": "Support: wall bracket, floor stand, ceiling drop or none.",
+     "default": "none"
+    },
+    "mount_length": {
+     "type": "number",
+     "description": "Ceiling drop length (floor stands reach the floor).",
+     "default": 1.0
+    },
+    "content": {
+     "enum": [
+      "brand",
+      "grille",
+      "data",
+      "gradient",
+      "black",
+      "image"
+     ],
+     "description": "Procedural content when no image is shown.",
+     "default": "gradient"
+    },
+    "colors": {
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 4
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kelvin": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kelvin"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "minItems": 1,
+     "description": "Content palette (2+ colours).",
+     "default": [
+      [
+       0.01,
+       0.03,
+       0.08
+      ],
+      [
+       0,
+       0.3,
+       0.42
+      ]
+     ]
+    },
+    "image": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Project-relative image shown on the screen (swappable at render time).",
+     "default": null
+    },
+    "fit": {
+     "enum": [
+      "cover",
+      "contain",
+      "stretch"
+     ],
+     "description": "How the image fills the screen.",
+     "default": "cover"
+    },
+    "image_crop": {
+     "type": "array",
+     "description": "Image region shown, [left, top, right, bottom] fractions of the image (e.g. drop a tagline that would sit behind a presenter).",
+     "default": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    },
+    "image_offset": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Shift of the shown image on the screen, [right, up] in fractions of the screen (e.g. lift a logo's date line above the presenters' heads).",
+     "default": [
+      0.0,
+      0.0
+     ]
+    },
+    "content_center": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Centre (u, v from the bottom-left) of centred procedural content (grille), so a graphic can sit off a presenter's head.",
+     "default": [
+      0.5,
+      0.5
+     ]
+    },
+    "content_scale": {
+     "type": "number",
+     "description": "Size multiplier of centred procedural content (grille).",
+     "default": 1.0
+    },
+    "brightness": {
+     "type": "number",
+     "description": "Emission multiplier of the screen content.",
+     "default": 1.2
+    }
+   }
+  },
+  "module_desk": {
+   "description": "Anchor desk; origin at the middle of the desk on the floor, presenters stand at local -Y, front (camera side) at +Y. Parts: ['top', 'front', 'kick', 'band', 'trim'].",
+   "type": "object",
+   "properties": {
+    "shape": {
+     "enum": [
+      "curved",
+      "straight"
+     ],
+     "description": "Plan shape.",
+     "default": "curved"
+    },
+    "width": {
+     "type": "number",
+     "description": "Width of a straight desk.",
+     "default": 4.0
+    },
+    "radius": {
+     "type": "number",
+     "description": "Centre-line radius of a curved desk; positive = ends toward the camera.",
+     "default": 3.6
+    },
+    "arc_deg": {
+     "type": "number",
+     "description": "Arc span of a curved desk.",
+     "default": 70.0
+    },
+    "depth": {
+     "type": "number",
+     "description": "Front-to-back depth.",
+     "default": 0.7
+    },
+    "height": {
+     "type": "number",
+     "description": "Top surface height.",
+     "default": 1.05
+    },
+    "top_thickness": {
+     "type": "number",
+     "description": "Desktop thickness.",
+     "default": 0.05
+    },
+    "overhang": {
+     "type": "number",
+     "description": "Top overhang.",
+     "default": 0.05
+    },
+    "kick_height": {
+     "type": "number",
+     "description": "Recessed base height.",
+     "default": 0.12
+    },
+    "kick_inset": {
+     "type": "number",
+     "description": "Base recess.",
+     "default": 0.1
+    },
+    "band_height": {
+     "type": "number",
+     "description": "Emissive band height under the top (0 = none).",
+     "default": 0.025
+    },
+    "fascia_panels": {
+     "type": "integer",
+     "description": "Vertical front panels (reveals between them).",
+     "default": 5
+    },
+    "logo": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Project-relative image on the front centre.",
+     "default": null
+    },
+    "logo_size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Logo plate width and height.",
+     "default": [
+      0.9,
+      0.5
+     ]
+    },
+    "segments": {
+     "type": "integer",
+     "description": "Segments when curved.",
+     "default": 48
+    }
+   }
+  },
+  "module_riser": {
+   "description": "Low platform; origin bottom centre, the top is at module z + height. Parts: ['surface', 'side', 'edge'].",
+   "type": "object",
+   "properties": {
+    "shape": {
+     "enum": [
+      "rect",
+      "round"
+     ],
+     "description": "Plan shape.",
+     "default": "rect"
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Rect width and depth.",
+     "default": [
+      4.0,
+      2.0
+     ]
+    },
+    "radius": {
+     "type": "number",
+     "description": "Round radius.",
+     "default": 2.0
+    },
+    "height": {
+     "type": "number",
+     "description": "Platform height.",
+     "default": 0.15
+    },
+    "edge_light": {
+     "type": "boolean",
+     "description": "Emissive edge strip.",
+     "default": true
+    }
+   }
+  },
+  "module_truss": {
+   "description": "Box truss along local X; origin at its centre. Parts: ['metal'].",
+   "type": "object",
+   "properties": {
+    "length": {
+     "type": "number",
+     "description": "Length along X.",
+     "default": 8.0
+    },
+    "section": {
+     "type": "number",
+     "description": "Square section size.",
+     "default": 0.3
+    },
+    "segment": {
+     "type": "number",
+     "description": "Lacing segment length.",
+     "default": 0.5
+    },
+    "chord_radius": {
+     "type": "number",
+     "description": "Chord tube radius.",
+     "default": 0.024
+    },
+    "lace_radius": {
+     "type": "number",
+     "description": "Diagonal tube radius.",
+     "default": 0.01
+    }
+   }
+  },
+  "module_column": {
+   "description": "Architectural column with base and cap; origin bottom centre. Parts: ['body', 'trim', 'strip'].",
+   "type": "object",
+   "properties": {
+    "shape": {
+     "enum": [
+      "square",
+      "round"
+     ],
+     "description": "Section.",
+     "default": "square"
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Square section.",
+     "default": [
+      0.5,
+      0.5
+     ]
+    },
+    "radius": {
+     "type": "number",
+     "description": "Round radius.",
+     "default": 0.25
+    },
+    "height": {
+     "type": "number",
+     "description": "Height.",
+     "default": 4.0
+    },
+    "base_height": {
+     "type": "number",
+     "description": "Base trim height.",
+     "default": 0.08
+    },
+    "cap_height": {
+     "type": "number",
+     "description": "Cap trim height.",
+     "default": 0.08
+    },
+    "strip": {
+     "type": "boolean",
+     "description": "Vertical LED strip on the +Y face.",
+     "default": false
+    },
+    "strip_width": {
+     "type": "number",
+     "description": "LED strip width.",
+     "default": 0.03
+    }
+   }
+  },
+  "module_light_panel": {
+   "description": "Visible soft LED panel fixture; origin at its centre, light faces +Y (rotate to aim). Parts: ['housing'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Width and height.",
+     "default": [
+      1.2,
+      0.6
+     ]
+    },
+    "depth": {
+     "type": "number",
+     "description": "Housing depth.",
+     "default": 0.06
+    },
+    "strength": {
+     "type": "number",
+     "description": "Emission strength of the diffuser.",
+     "default": 6.0
+    },
+    "color": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 4
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kelvin": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "kelvin"
+       ],
+       "additionalProperties": false
+      }
+     ],
+     "description": "Diffuser colour.",
+     "default": {
+      "kelvin": 4300
+     }
+    },
+    "yoke": {
+     "type": "boolean",
+     "description": "Add a hanging yoke.",
+     "default": true
+    }
+   }
+  },
+  "module_pendant": {
+   "description": "Hanging pendant lamp; origin at the ceiling attach point, hangs down by 'drop'. Parts: ['shade', 'cord'].",
+   "type": "object",
+   "properties": {
+    "drop": {
+     "type": "number",
+     "description": "Cord length.",
+     "default": 1.2
+    },
+    "shade": {
+     "enum": [
+      "cone",
+      "dome",
+      "cylinder"
+     ],
+     "description": "Shade shape.",
+     "default": "cone"
+    },
+    "shade_size": {
+     "type": "number",
+     "description": "Shade diameter.",
+     "default": 0.35
+    },
+    "strength": {
+     "type": "number",
+     "description": "Bulb emission strength.",
+     "default": 15.0
+    },
+    "color": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 4
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kelvin": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "kelvin"
+       ],
+       "additionalProperties": false
+      }
+     ],
+     "description": "Bulb colour.",
+     "default": {
+      "kelvin": 2700
+     }
+    }
+   }
+  },
+  "module_led_strip": {
+   "description": "Emissive LED strip in an aluminium channel; origin at its start, runs along local X (or through local 'points'). Parts: ['channel'].",
+   "type": "object",
+   "properties": {
+    "length": {
+     "type": "number",
+     "description": "Length along local X.",
+     "default": 2.0
+    },
+    "width": {
+     "type": "number",
+     "description": "Strip width.",
+     "default": 0.03
+    },
+    "depth": {
+     "type": "number",
+     "description": "Channel depth.",
+     "default": 0.012
+    },
+    "points": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "description": "Local polyline [[x,y,z],...].",
+     "default": null
+    },
+    "strength": {
+     "type": "number",
+     "description": "Emission strength.",
+     "default": 8.0
+    },
+    "color": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 4
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kelvin": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "kelvin"
+       ],
+       "additionalProperties": false
+      }
+     ],
+     "description": "Strip colour.",
+     "default": [
+      0,
+      0.8,
+      0.9
+     ]
+    },
+    "channel": {
+     "type": "boolean",
+     "description": "Add the channel housing.",
+     "default": true
+    },
+    "facing": {
+     "enum": [
+      "y",
+      "z",
+      "-z",
+      "-y"
+     ],
+     "description": "Which local axis the lit face points along.",
+     "default": "y"
+    }
+   }
+  },
+  "module_signage": {
+   "description": "Extruded, bevelled 3D text; origin at the text centre, letters face +Y. Parts: ['letters'].",
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "Text (\\n for new lines).",
+     "default": "SIGN"
+    },
+    "font": {
+     "enum": [
+      "builtin",
+      "sans",
+      "sans_bold",
+      "sans_black",
+      "sans_bold_italic",
+      "condensed",
+      "serif",
+      "mono"
+     ],
+     "description": "Font family.",
+     "default": "sans_bold"
+    },
+    "size": {
+     "type": "number",
+     "description": "Font size (about cap height x 1.4).",
+     "default": 0.5
+    },
+    "extrude": {
+     "type": "number",
+     "description": "Letter depth.",
+     "default": 0.04
+    },
+    "bevel": {
+     "type": "number",
+     "description": "Edge bevel.",
+     "default": 0.006
+    },
+    "align": {
+     "enum": [
+      "center",
+      "left",
+      "right"
+     ],
+     "description": "Alignment.",
+     "default": "center"
+    },
+    "spacing": {
+     "type": "number",
+     "description": "Letter spacing factor.",
+     "default": 1.0
+    },
+    "italic_deg": {
+     "type": "number",
+     "description": "Shear (fake italic).",
+     "default": 0.0
+    },
+    "backlight": {
+     "type": "number",
+     "description": "Halo glow strength behind the letters (0 = none).",
+     "default": 0.0
+    },
+    "backlight_color": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 4
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kelvin": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "kelvin"
+       ],
+       "additionalProperties": false
+      }
+     ],
+     "description": "Halo colour.",
+     "default": [
+      1,
+      0.6,
+      0.2
+     ]
+    },
+    "face_glow": {
+     "type": "number",
+     "description": "Emission of the letters themselves (0 = none).",
+     "default": 0.0
+    }
+   }
+  },
+  "module_logo_plane": {
+   "description": "Image plate (logo, poster); origin at its centre, faces +Y. Parts: ['frame', 'backing'].",
+   "type": "object",
+   "properties": {
+    "image": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Project-relative image (required).",
+     "default": null
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Width and height (height 0 = from the image aspect).",
+     "default": [
+      1.0,
+      0.0
+     ]
+    },
+    "strength": {
+     "type": "number",
+     "description": "Emission strength (0 = lit like paper).",
+     "default": 1.0
+    },
+    "frame": {
+     "type": "number",
+     "description": "Frame border width (0 = none).",
+     "default": 0.0
+    },
+    "backing": {
+     "type": "boolean",
+     "description": "Add a backing box.",
+     "default": false
+    },
+    "fit": {
+     "enum": [
+      "cover",
+      "contain",
+      "stretch"
+     ],
+     "description": "Image fit.",
+     "default": "stretch"
+    }
+   }
+  },
+  "module_window": {
+   "description": "Window with mullions and a procedural night skyline; origin at its centre, faces +Y. Parts: ['frame'].",
+   "type": "object",
+   "properties": {
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Width and height.",
+     "default": [
+      4.0,
+      2.5
+     ]
+    },
+    "mullions": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Columns and rows.",
+     "default": [
+      4,
+      2
+     ]
+    },
+    "frame": {
+     "type": "number",
+     "description": "Frame width.",
+     "default": 0.06
+    },
+    "depth": {
+     "type": "number",
+     "description": "Frame depth.",
+     "default": 0.12
+    },
+    "city": {
+     "type": "boolean",
+     "description": "Procedural skyline behind the glass.",
+     "default": true
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Skyline seed.",
+     "default": 7
+    },
+    "colors": {
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 4
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kelvin": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kelvin"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "minItems": 1,
+     "description": "Sky top and horizon colours.",
+     "default": [
+      [
+       0.005,
+       0.01,
+       0.03
+      ],
+      [
+       0.05,
+       0.08,
+       0.16
+      ]
+     ]
+    },
+    "brightness": {
+     "type": "number",
+     "description": "Sky emission multiplier.",
+     "default": 1.0
+    }
+   }
+  },
+  "module_plant": {
+   "description": "Potted plant (simple procedural); origin bottom centre. Parts: ['pot', 'leaf', 'soil'].",
+   "type": "object",
+   "properties": {
+    "style": {
+     "enum": [
+      "snake",
+      "leafy",
+      "grass"
+     ],
+     "description": "Leaf style.",
+     "default": "snake"
+    },
+    "height": {
+     "type": "number",
+     "description": "Overall height.",
+     "default": 1.2
+    },
+    "pot_radius": {
+     "type": "number",
+     "description": "Pot radius.",
+     "default": 0.2
+    },
+    "pot_height": {
+     "type": "number",
+     "description": "Pot height.",
+     "default": 0.4
+    },
+    "leaves": {
+     "type": "integer",
+     "description": "Leaf count.",
+     "default": 14
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Seed.",
+     "default": 1
+    }
+   }
+  },
+  "module_set_dressing": {
+   "description": "Simple procedural dressing (shelf with items, desk fan, wall fan, crate, pedestal, trophy, speaker, turntable, dial: a rotary control box whose knob points at one of 'labels' by 'setting'); origin bottom centre (wall_fan: the fan centre, mounted on a wall behind it). Parts: ['body', 'metal', 'accent', 'blade', 'glow'].",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "shelf",
+      "fan",
+      "wall_fan",
+      "crate",
+      "pedestal",
+      "trophy",
+      "speaker",
+      "turntable",
+      "dial"
+     ],
+     "description": "What to build.",
+     "default": "shelf"
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "Bounding width, depth, height.",
+     "default": [
+      1.2,
+      0.35,
+      2.0
+     ]
+    },
+    "shelves": {
+     "type": "integer",
+     "description": "Shelf count (shelf).",
+     "default": 4
+    },
+    "items": {
+     "enum": [
+      "fan",
+      "boxes",
+      "trophies",
+      "mixed",
+      "none"
+     ],
+     "description": "Shelf items.",
+     "default": "mixed"
+    },
+    "fan_size": {
+     "type": "number",
+     "description": "Desk-fan height for fan items.",
+     "default": 0.3
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Seed.",
+     "default": 3
+    },
+    "spin_deg": {
+     "type": "number",
+     "description": "Blade rotation in degrees (fan kinds).",
+     "default": 0.0
+    },
+    "labels": {
+     "type": "array",
+     "description": "Dial positions, left to right over the top (dial).",
+     "default": [
+      "OFF",
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    "setting": {
+     "type": "integer",
+     "description": "Index into labels the dial knob points at (dial).",
+     "default": 0
+    }
+   }
+  },
+  "module_stool": {
+   "description": "Bar stool; origin bottom centre. Parts: ['seat', 'metal'].",
+   "type": "object",
+   "properties": {
+    "seat_height": {
+     "type": "number",
+     "description": "Seat height.",
+     "default": 0.76
+    },
+    "seat_radius": {
+     "type": "number",
+     "description": "Seat radius.",
+     "default": 0.2
+    },
+    "base_radius": {
+     "type": "number",
+     "description": "Base radius.",
+     "default": 0.26
+    },
+    "back": {
+     "type": "boolean",
+     "description": "Add a backrest.",
+     "default": false
+    }
+   }
+  },
+  "module_bench": {
+   "description": "Demonstration bench (standing height); origin at the middle on the floor, presenters at -Y. Parts: ['top', 'frame', 'front', 'band'].",
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "number",
+     "description": "Width.",
+     "default": 4.0
+    },
+    "depth": {
+     "type": "number",
+     "description": "Depth.",
+     "default": 0.7
+    },
+    "height": {
+     "type": "number",
+     "description": "Top height.",
+     "default": 0.96
+    },
+    "top_thickness": {
+     "type": "number",
+     "description": "Top thickness.",
+     "default": 0.05
+    },
+    "shelf": {
+     "type": "boolean",
+     "description": "Lower shelf.",
+     "default": true
+    },
+    "front_panel": {
+     "type": "boolean",
+     "description": "Closed front (camera side).",
+     "default": true
+    },
+    "band": {
+     "type": "boolean",
+     "description": "Emissive band.",
+     "default": true
+    },
+    "label": {
+     "type": "string",
+     "description": "Text on the front band.",
+     "default": ""
+    },
+    "label_size": {
+     "type": "number",
+     "description": "Label size.",
+     "default": 0.07
+    },
+    "label_font": {
+     "enum": [
+      "builtin",
+      "sans",
+      "sans_bold",
+      "sans_black",
+      "sans_bold_italic",
+      "condensed",
+      "serif",
+      "mono"
+     ],
+     "description": "Label font.",
+     "default": "sans_bold"
+    }
+   }
+  },
+  "material": {
+   "description": "A named material: a preset plus overrides.",
+   "type": "object",
+   "properties": {
+    "preset": {
+     "description": "Procedural preset.",
+     "enum": [
+      "acrylic",
+      "brushed_metal",
+      "concrete",
+      "emissive",
+      "epoxy_floor",
+      "fabric",
+      "glass",
+      "leaf",
+      "led_wall",
+      "painted_wall",
+      "plastic",
+      "polished_metal",
+      "rubber",
+      "screen",
+      "wood"
+     ]
+    },
+    "notes": {
+     "description": "Free text.",
+     "type": "string"
+    },
+    "color": {
+     "description": "Override (epoxy_floor: default [0.02, 0.028, 0.045])."
+    },
+    "roughness": {
+     "description": "Override (epoxy_floor: default 0.16)."
+    },
+    "roughness_variation": {
+     "description": "Override (epoxy_floor: default 0.12)."
+    },
+    "scale": {
+     "description": "Override (epoxy_floor: default 1.0)."
+    },
+    "bump": {
+     "description": "Override (epoxy_floor: default 0.015)."
+    },
+    "tile": {
+     "description": "Override (epoxy_floor: default 0.0)."
+    },
+    "variation": {
+     "description": "Override (painted_wall: default 0.08)."
+    },
+    "metallic": {
+     "description": "Override (brushed_metal: default 1.0)."
+    },
+    "coat": {
+     "description": "Override (acrylic: default 1.0)."
+    },
+    "alpha": {
+     "description": "Override (acrylic: default 1.0)."
+    },
+    "color2": {
+     "description": "Override (wood: default [0.12, 0.055, 0.025])."
+    },
+    "sheen": {
+     "description": "Override (fabric: default 0.6)."
+    },
+    "strength": {
+     "description": "Override (emissive: default 5.0)."
+    },
+    "pixel_pitch_mm": {
+     "description": "Override (led_wall: default 6.0)."
+    },
+    "cabinet_mm": {
+     "description": "Override (led_wall: default 500.0)."
+    },
+    "grid": {
+     "description": "Override (led_wall: default 0.35)."
+    },
+    "glass_roughness": {
+     "description": "Override (screen: default 0.06)."
+    },
+    "image": {
+     "description": "Override."
+    },
+    "emission": {
+     "description": "Override."
+    }
+   },
+   "required": [
+    "preset"
+   ]
+  },
+  "module": {
+   "description": "A typed parametric building block.",
+   "type": "object",
+   "properties": {
+    "type": {
+     "description": "Module type.",
+     "enum": [
+      "back_wall",
+      "bench",
+      "chair",
+      "column",
+      "cyclorama",
+      "desk",
+      "floor",
+      "led_strip",
+      "led_wall",
+      "light_panel",
+      "logo_plane",
+      "monitor",
+      "pendant",
+      "plant",
+      "riser",
+      "set_dressing",
+      "signage",
+      "skyline",
+      "stool",
+      "truss",
+      "window"
+     ]
+    },
+    "id": {
+     "description": "Unique module id.",
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+    },
+    "position": {
+     "description": "[x,y,z] of the module origin (world).",
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 3
+    },
+    "rotation_deg": {
+     "description": "XYZ Euler degrees, or a number = yaw about Z.",
+     "oneOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 3
+      }
+     ]
+    },
+    "material": {
+     "description": "Material of the main part.",
+     "type": "string"
+    },
+    "materials": {
+     "description": "{part: material} overrides.",
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "visible": {
+     "description": "false skips the module.",
+     "type": "boolean"
+    },
+    "tags": {
+     "description": "Free labels.",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "notes": {
+     "description": "Free text.",
+     "type": "string"
+    },
+    "params": {
+     "description": "Type parameters (may also be given at the top level of the module).",
+     "type": "object"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ],
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "back_wall"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_back_wall"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "bench"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_bench"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "chair"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_stool"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "column"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_column"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "cyclorama"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_cyclorama"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "desk"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_desk"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "floor"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_floor"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "led_strip"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_led_strip"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "led_wall"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_led_wall"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "light_panel"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_light_panel"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "logo_plane"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_logo_plane"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "monitor"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_monitor"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "pendant"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_pendant"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "plant"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_plant"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "riser"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_riser"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "set_dressing"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_set_dressing"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "signage"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_signage"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "skyline"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_window"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "stool"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_stool"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "truss"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_truss"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "window"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/module_window"
+     }
+    }
+   ]
+  }
+ }
+}

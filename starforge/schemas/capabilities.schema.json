@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "starforge://schema/capabilities",
+  "title": "starforge.capabilities/1",
+  "description": "Everything an agent may use in the studio: shows, presenters, avatars, voices, vocabularies, lighting, replay events, components and tools. Produced by starforge.registry.describe(); a document with 'section' holds only that section.",
+  "type": "object",
+  "required": ["schema", "engine_version", "show", "issues", "notes"],
+  "properties": {
+    "schema": {"const": "starforge.capabilities/1"},
+    "engine_version": {"type": "string", "examples": ["0.3.0"]},
+    "show": {"type": ["string", "null"], "description": "Show filter used for this document, or null for all shows"},
+    "section": {"enum": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
+    "shows": {"type": "array", "items": {"$ref": "#/$defs/show"}},
+    "presenters": {"type": "array", "items": {"$ref": "#/$defs/presenter"}},
+    "avatars": {"type": "array", "items": {"$ref": "#/$defs/avatar"}},
+    "voices": {"type": "array", "items": {"$ref": "#/$defs/voice"}},
+    "gestures": {"type": "array", "items": {"$ref": "#/$defs/gesture"}},
+    "expressions": {"type": "array", "items": {"$ref": "#/$defs/expression"}},
+    "lighting_presets": {"type": "array", "items": {"$ref": "#/$defs/lighting_preset"}},
+    "replay": {"$ref": "#/$defs/replay"},
+    "graphics": {"type": "array", "items": {"$ref": "#/$defs/described"}},
+    "transitions": {"type": "array", "items": {"$ref": "#/$defs/described"}},
+    "sets": {"type": "array", "items": {"$ref": "#/$defs/set"}},
+    "marks": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "cameras": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "camera_shot_types": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "props": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "sfx": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "motion_clips": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "layouts": {"type": "array", "items": {"$ref": "#/$defs/layout"}},
+    "qa_gates": {"type": "array", "items": {"$ref": "#/$defs/qa_gate"}},
+    "components": {"type": "array", "items": {"$ref": "#/$defs/component"}},
+    "tools": {"type": "array", "items": {"$ref": "#/$defs/tool"}},
+    "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}, "description": "Problems found in the studio's own data while building this document"},
+    "notes": {"type": "array", "items": {"type": "string"}}
+  },
+  "if": {"not": {"required": ["section"]}},
+  "then": {"required": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "named": {
+      "type": "object", "required": ["id"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "desc": {"type": "string"}, "source": {"type": "string"}}
+    },
+    "described": {
+      "type": "object", "required": ["id", "desc", "fields"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "desc": {"type": "string"}, "fields": {"type": "object", "additionalProperties": {"type": "string"}}}
+    },
+    "issue": {
+      "type": "object",
+      "description": "Machine-readable problem: stable code, JSON Pointer path, human message, optional did_you_mean and RFC 6902 fix.",
+      "required": ["code", "severity", "path", "message", "auto_fixable"],
+      "properties": {
+        "code": {"type": "string", "pattern": "^[EWI]_[A-Z0-9_]+$"},
+        "severity": {"enum": ["error", "warning", "info"]},
+        "path": {"type": "string", "description": "JSON Pointer (RFC 6901)", "pattern": "^(/.*)?$"},
+        "message": {"type": "string"},
+        "got": {},
+        "did_you_mean": {"type": "array", "items": {"type": "string"}},
+        "fix": {"type": "array", "items": {"type": "object", "required": ["op", "path"], "properties": {"op": {"enum": ["add", "remove", "replace", "move", "copy", "test"]}, "path": {"type": "string"}}}},
+        "auto_fixable": {"type": "boolean"}
+      }
+    },
+    "layout": {
+      "type": "object", "required": ["id", "show", "width", "height", "aspect", "orientation"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "show": {"type": "string"},
+        "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1},
+        "fps": {"type": ["number", "null"]}, "aspect": {"type": "string", "pattern": "^[0-9]+:[0-9]+$"},
+        "orientation": {"enum": ["landscape", "portrait"]}
+      }
+    },
+    "show": {
+      "type": "object", "required": ["id", "name", "status", "config", "presenters", "outputs", "layouts"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "status": {"type": "string"},
+        "config": {"type": "string"},
+        "presenters": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "role": {"type": ["string", "null"]}}}},
+        "outputs": {"type": "object"},
+        "layouts": {"type": "array", "items": {"$ref": "#/$defs/layout"}},
+        "publication": {"type": "object"},
+        "lighting_preset": {"type": "string"},
+        "replay_speeds": {"type": "array", "items": {"type": "number"}},
+        "vocab": {"type": "string"}
+      }
+    },
+    "presenter": {
+      "type": "object", "required": ["id", "name", "avatar_variants", "show_roles"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+        "avatar": {"type": "string", "description": "Default avatar id, e.g. '<presenter>@v1'"},
+        "avatar_variants": {"type": "object", "additionalProperties": {"type": "string"}},
+        "variants": {"type": "object", "description": "Avatar variants from the profile (profile.schema.json), keyed by variant id. Only status 'approved' may be used at validate level 'final'.",
+          "additionalProperties": {"type": "object", "required": ["avatar", "vrm", "status", "default"], "properties": {
+            "avatar": {"type": "string", "description": "Avatar id to write in a scene: '<presenter>@<variant>'"},
+            "vrm": {"type": "string"}, "licence": {"type": ["string", "null"]},
+            "status": {"enum": ["unverified", "candidate", "approved", "rejected"]},
+            "default": {"type": "boolean"},
+            "publish_ok": {"type": "boolean", "description": "Same rule as validate level 'final' and avatars[].publish_ok for this variant's avatar"},
+            "publish_blockers": {"type": "array", "items": {"type": "string"}, "description": "Why publish_ok is false"},
+            "publish_warnings": {"type": "array", "items": {"type": "string"}, "description": "Advisory notes that do not block publication"}}}},
+        "voice": {"type": "string", "description": "Voice id (see voices[]); scenes may write voice:'profile'"},
+        "show_roles": {"type": "object"}, "role": {"type": ["string", "null"]}
+      }
+    },
+    "avatar": {
+      "type": "object",
+      "required": ["id", "file_id", "path", "registered", "exists", "status", "publish_ok"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "file_id": {"type": "string"}, "path": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "presenter": {"type": ["string", "null"]}, "variant": {"type": ["string", "null"]},
+        "registered": {"type": "boolean", "description": "Referenced by a presenter profile"},
+        "exists": {"type": "boolean"},
+        "status": {"enum": ["unverified", "candidate", "approved", "rejected", "missing", "invalid"]},
+        "publish_ok": {"type": "boolean", "description": "The publish gate validate level 'final' enforces (same rule, same codes): VRM meta allows commercial use AND the conformance sidecar status is 'approved' (audited licence) AND the registering profile variant is 'approved' (set by a human). publish_blockers names each failing condition with its validator code."},
+        "publish_warnings": {"type": "array", "items": {"type": "string"}, "description": "Advisory notes that do not block publication"},
+        "profile_status": {"enum": ["unverified", "candidate", "approved", "rejected", null], "description": "Status of the presenter profile variant that registers this file (null when unregistered)"},
+        "publish_blockers": {"type": "array", "items": {"type": "string"}},
+        "vrm_version": {"enum": ["0.x", "1.0"]},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "bytes": {"type": "integer"},
+        "bones": {"type": "array", "items": {"type": "string"}},
+        "fingers": {"type": "boolean"},
+        "finger_chains": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+        "native_expressions": {"type": "array", "items": {"type": "object", "required": ["name", "binds"], "properties": {"name": {"type": "string"}, "canonical": {"type": ["string", "null"]}, "binds": {"type": "integer", "minimum": 0}, "is_binary": {"type": "boolean"}}}},
+        "canonical_map": {"type": "object", "additionalProperties": {"type": "string"}},
+        "expressions": {"type": "array", "items": {"type": "string"}, "description": "Canonical expressions with at least one bind"},
+        "missing_expressions": {"type": "array", "items": {"type": "string"}},
+        "look_at": {"type": "object", "required": ["type"], "properties": {"type": {"enum": ["bone", "expression"]}}},
+        "spring_groups": {"type": "array", "items": {"type": "object", "required": ["name", "joints"]}},
+        "spring_group_count": {"type": "integer", "minimum": 0},
+        "meta": {"type": "object"},
+        "licence": {"type": "object", "required": ["name", "commercial_ok", "source"], "properties": {"commercial_ok": {"type": "boolean"}}},
+        "validation": {"type": "object"}
+      },
+      "if": {"properties": {"exists": {"const": true}, "status": {"not": {"const": "invalid"}}}},
+      "then": {"required": ["vrm_version", "sha256", "bones", "fingers", "native_expressions", "canonical_map", "expressions", "look_at", "spring_groups", "meta", "licence"]}
+    },
+    "voice": {
+      "type": "object", "required": ["id", "presenter", "engine", "requires_fetch"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "presenter": {"type": "string"}, "engine": {"type": ["string", "null"]}, "prompt": {"type": ["string", "null"]}, "tempo": {"type": "number"}, "licence": {"type": ["string", "null"]}, "requires_fetch": {"type": "boolean"}, "params": {"type": "object"}}
+    },
+    "gesture": {
+      "type": "object", "required": ["id", "desc", "layer", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "desc": {"type": "string"},
+        "layer": {"type": "string", "examples": ["upper_body", "head", "root", "full", "gaze"]},
+        "source": {"type": "string", "description": "engine | show:<id> | renderer:<name>"},
+        "targets": {"type": "array", "items": {"enum": ["actor", "prop", "camera", "monitor"]}},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "backends": {"type": "object", "additionalProperties": {"enum": ["implemented", "partial", "unimplemented"]}},
+        "shows": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "expression": {
+      "type": "object", "required": ["id", "group", "desc", "vrm0"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "group": {"enum": ["neutral", "emotion", "viseme", "blink", "gaze"]}, "desc": {"type": "string"}, "vrm0": {"type": "array", "items": {"type": "string"}}}
+    },
+    "lighting_preset": {
+      "type": "object", "required": ["id", "desc", "source"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "desc": {"type": "string"}, "mood": {"type": ["string", "null"]}, "lights": {"type": "array"}, "key_fill_ratio": {"type": ["number", "null"]}, "source": {"type": "string"}}
+    },
+    "replay": {
+      "type": "object", "required": ["event_types", "speeds", "end_states", "layouts"],
+      "properties": {
+        "schema_version": {"type": "integer"},
+        "event_types": {"type": "object", "additionalProperties": {"type": "object", "required": ["group", "desc", "fields"], "properties": {"group": {"enum": ["playback", "drawing", "control", "graphic", "studio"]}}}},
+        "speeds": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}},
+        "show_speeds": {"type": "object"},
+        "end_states": {"type": "array", "items": {"type": "string"}},
+        "layouts": {"type": "array", "items": {"$ref": "#/$defs/named"}}
+      }
+    },
+    "set": {
+      "type": "object", "required": ["id", "marks", "cameras"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "marks": {"type": "array", "items": {"type": "string"}}, "cameras": {"type": "array", "items": {"type": "string"}}}
+    },
+    "qa_gate": {
+      "type": "object", "required": ["id", "needs", "cost", "threshold", "status"],
+      "properties": {"id": {"type": "string", "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"}, "needs": {"enum": ["audio", "data", "pixels", "vlm"]}, "cost": {"enum": ["cheap", "medium", "expensive"]}, "threshold": {"type": "object"}, "blocking": {"type": "boolean"}, "status": {"enum": ["implemented", "planned"]}}
+    },
+    "component": {
+      "type": "object",
+      "required": ["id", "name", "kind", "registered", "description", "runtime", "network", "writes", "gpu", "licence", "commercial_ok", "status", "reason"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+        "kind": {"enum": ["pkg", "file", "script"]},
+        "target": {"type": ["string", "null"]},
+        "registered": {"type": "boolean", "description": "Loadable through starforge.component(name)"},
+        "available": {"type": ["boolean", "null"]},
+        "description": {"type": "string"},
+        "runtime": {"enum": ["base", "venv-newton", "blender", "embedded-3.13", "venv-hymotion", "unknown"]},
+        "network": {"type": "object", "required": ["required", "what"], "properties": {"required": {"type": "boolean"}, "what": {"type": ["string", "null"]}}},
+        "writes": {"type": "array", "items": {"type": "string"}},
+        "gpu": {"type": "boolean"},
+        "licence": {"type": "string"},
+        "commercial_ok": {"type": "boolean"},
+        "status": {"enum": ["solid", "partial", "stub", "blocked", "unknown"]},
+        "reason": {"type": ["string", "null"]}
+      },
+      "if": {"properties": {"status": {"const": "blocked"}}},
+      "then": {"properties": {"reason": {"type": "string", "minLength": 1}, "commercial_ok": {"const": false}}}
+    },
+    "tool": {
+      "type": "object", "required": ["id", "name", "entry", "sync", "desc", "status"],
+      "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "entry": {"type": "string", "pattern": "^[a-z_.]+:[a-z_]+$"}, "sync": {"type": "boolean"}, "desc": {"type": "string"}, "status": {"enum": ["implemented", "planned"]}}
+    }
+  }
+}

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Her standing life (starforge_live/clipwalk.py, ClipController._alive): breath and weight shifts on a recorded idle,
+"""Her standing life (starforge/live/clipwalk.py, ClipController._alive): breath and weight shifts on a recorded idle,
 on the clip controller over the clips recorded from the coded gait (test_live_clipwalk)."""
 import math
 
 import numpy as np
 from test_live_clipwalk import FPS, ROOM, clips  # noqa: F401  (clips is a fixture)
 
-from starforge_live.clipwalk import BREATHS, SHIFT, SWAY, ClipController
-from starforge_live.retarget import matrices
+from starforge.live.clipwalk import BREATHS, SHIFT, SWAY, ClipController
+from starforge.live.retarget import matrices
 
 DT = 1.0 / FPS
 

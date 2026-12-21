@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import level_heads  # noqa: E402
 import soften_acts  # noqa: E402
 
-from starforge_live.retarget import Clip, joint_positions  # noqa: E402
+from starforge.live.retarget import Clip, joint_positions  # noqa: E402
 
 
 def about(axis, degrees):

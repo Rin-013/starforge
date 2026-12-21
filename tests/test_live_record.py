@@ -5,7 +5,7 @@ import io
 import pytest
 from PIL import Image
 
-from starforge_live.record import adapter_flag, parse_script, sheet
+from starforge.live.record import adapter_flag, parse_script, sheet
 
 
 def test_adapter_flag_splits_the_luid_into_high_and_low_decimal():

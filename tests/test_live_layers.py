@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Body layers (starforge_live/layers.py): acts on the torso, the arms and the head over a walking base, and the head's
+"""Body layers (starforge/live/layers.py): acts on the torso, the arms and the head over a walking base, and the head's
 look. The base is the clip controller on the clips recorded from the coded gait (test_live_clipwalk); the acts are
 synthetic clips made here."""
 import json
@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from test_live_clipwalk import FPS, ROOM, clips  # noqa: F401  (clips is a fixture)
 
-from starforge_live import clipwalk
-from starforge_live.clipwalk import ClipController
-from starforge_live.contract import LiveFrame
-from starforge_live.footik import quats_from_matrices, rot_x, rot_y, rot_z
-from starforge_live.gait import smoothstep
-from starforge_live.layers import AHEAD, CHANNELS, DROP, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
-from starforge_live.locomotion import LocomotionController
-from starforge_live.retarget import Clip, matrices
+from starforge.live import clipwalk
+from starforge.live.clipwalk import ClipController
+from starforge.live.contract import LiveFrame
+from starforge.live.footik import quats_from_matrices, rot_x, rot_y, rot_z
+from starforge.live.gait import smoothstep
+from starforge.live.layers import AHEAD, CHANNELS, DROP, EYES, MAX_YAW, OMEGA, SWAY, Act, Layered, load_acts
+from starforge.live.locomotion import LocomotionController
+from starforge.live.retarget import Clip, matrices
 
 DT = 1.0 / FPS
 KEPT = math.degrees(float(np.linalg.norm(EYES))) + 1.0  # degrees: her head turns toward a point, leaving her eyes no more than they keep
@@ -56,7 +56,7 @@ ACTS = {
 
 
 def test_standing_balance_is_bounded_releases_and_keeps_contacts(her_rig, clips):
-    from starforge_live.retarget import joint_positions
+    from starforge.live.retarget import joint_positions
     act = clip_of(_wave(-1), 2.)
     act.root[:, 0] = .06  # deliberately beyond the local limit
     body = Layered(ClipController(her_rig, ROOM, clips), her_rig, ROOM,
@@ -453,7 +453,7 @@ def test_commands_it_does_not_know_reach_the_base(her_rig):
 def test_walker_wraps_only_where_the_data_folder_holds_acts(her_rig, clips, tmp_path, monkeypatch):
     """(g) Without an acts folder walker() returns what it returned before (the coded gait, or the clip controller
     where clips are); with acts/acts.json it returns that walker inside Layered, the acts loaded from the table."""
-    import starforge_live.server as server
+    import starforge.live.server as server
     monkeypatch.setattr(server, "load_config", lambda: {"avatar": "unused.vrm", "data": str(tmp_path)})
     monkeypatch.setattr(clipwalk, "load_rig", lambda path: her_rig)
     monkeypatch.setattr(clipwalk, "load_room", lambda: ROOM)

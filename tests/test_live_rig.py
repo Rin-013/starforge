@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from conftest import _BODY, glb_bytes, vrm_doc
-from starforge_live.rig import load_rig
+from starforge.live.rig import load_rig
 
 
 @pytest.mark.parametrize("version", [0, 1])

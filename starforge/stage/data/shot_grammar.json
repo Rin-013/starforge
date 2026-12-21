@@ -1,0 +1,404 @@
+{
+  "schema": "starforge.shot_grammar/1",
+  "description": "Broadcast shot grammar for starforge.stage.framing.frame_shot. Fractions are of the frame height, measured from the top edge (0 = top, 1 = bottom). Body cuts are named landmarks derived from the measured eye/head_top/chin/hip (see framing.landmark_heights). The solver fits headroom, eye line and bottom cut by weighted least squares, never lets headroom drop under headroom_min (unless allow_head_crop), moves a cut that lands on a joint, then fits every subject's shoulders inside the side margins. Lenses are mm on a 36x24 sensor with vertical fit.",
+  "sensor_mm": [
+    36.0,
+    24.0
+  ],
+  "defaults": {
+    "lens_mm": 50,
+    "fstop": 4.0,
+    "headroom": 0.08,
+    "headroom_min": 0.04,
+    "headroom_max": 0.3,
+    "eye_line": 0.35,
+    "bottom": "waist",
+    "bottom_frac": 1.0,
+    "weights": {
+      "headroom": 2.0,
+      "eye": 1.0,
+      "bottom": 1.0
+    },
+    "look_room": 0.12,
+    "follow_facing": 0.5,
+    "height_offset_m": 0.0,
+    "side_margin": 0.07,
+    "edge_pad_m": 0.12,
+    "min_width_m": 0.0,
+    "joint_tolerance": 0.07,
+    "allow_head_crop": false,
+    "azimuth_deg": 0.0,
+    "roll_deg": 0.0,
+    "min_line_offset_m": 0.4,
+    "lens_range_mm": [
+      12,
+      300
+    ],
+    "max_face_angle_deg": 45.0
+  },
+  "shots": {
+    "ext_wide": {
+      "description": "Establishing wide: everyone head to toe, floor in front, set visible above. exposure_stops: camera shading, the wide is opened up against the plan exposure (mostly dark set and floor, small faces).",
+      "exposure_stops": 0.4,
+      "lens_mm": 28,
+      "fstop": 8.0,
+      "headroom": 0.24,
+      "headroom_min": 0.12,
+      "headroom_max": 0.45,
+      "eye_line": 0.33,
+      "bottom": "floor",
+      "bottom_frac": 0.88,
+      "weights": {
+        "headroom": 1.0,
+        "eye": 0.2,
+        "bottom": 2.0
+      },
+      "look_room": 0.0,
+      "follow_facing": 0.0,
+      "height_offset_m": 0.35,
+      "min_width_m": 5.2,
+      "edge_pad_m": 0.4,
+      "group": true
+    },
+    "med_wide": {
+      "description": "The whole desk group: eye line near the upper third and the desk top around the lower third (tilted up from the old mid-thigh framing, which put every head in the top 40% of frame over a desk front filling the lower half).",
+      "lens_mm": 35,
+      "fstop": 5.6,
+      "headroom": 0.3,
+      "headroom_min": 0.06,
+      "headroom_max": 0.42,
+      "eye_line": 0.36,
+      "bottom": "waist",
+      "weights": {
+        "headroom": 2.0,
+        "eye": 0.5,
+        "bottom": 0.2
+      },
+      "look_room": 0.0,
+      "follow_facing": 0.0,
+      "height_offset_m": 0.12,
+      "edge_pad_m": 0.25,
+      "group": true
+    },
+    "two_shot": {
+      "description": "Two presenters cut at mid-chest (the desk edge low in frame); the camera sits a little under eye height so a desk top foreshortens instead of filling the lower frame. Both presenters' outer shoulders/elbows stay inside a 4% side margin.",
+      "lens_mm": 40,
+      "fstop": 5.6,
+      "headroom": 0.1,
+      "headroom_min": 0.06,
+      "eye_line": 0.3,
+      "bottom": "chest",
+      "weights": {
+        "headroom": 1.5,
+        "eye": 0.7,
+        "bottom": 1.5
+      },
+      "look_room": 0.0,
+      "follow_facing": 0.25,
+      "height_offset_m": -0.12,
+      "edge_pad_m": 0.03,
+      "group": true,
+      "side_margin": 0.04
+    },
+    "three_shot": {
+      "description": "Three presenters from mid-thigh up.",
+      "lens_mm": 35,
+      "fstop": 5.6,
+      "headroom": 0.1,
+      "headroom_min": 0.06,
+      "eye_line": 0.3,
+      "bottom": "mid_thigh",
+      "weights": {
+        "headroom": 1.5,
+        "eye": 0.5,
+        "bottom": 1.0
+      },
+      "look_room": 0.0,
+      "follow_facing": 0.0,
+      "height_offset_m": 0.08,
+      "edge_pad_m": 0.2,
+      "group": true
+    },
+    "med_single": {
+      "description": "Medium single: waist up, hands visible for gestures.",
+      "lens_mm": 50,
+      "fstop": 4.0,
+      "headroom": 0.1,
+      "headroom_min": 0.06,
+      "eye_line": 0.3,
+      "bottom": "waist",
+      "weights": {
+        "headroom": 2.0,
+        "eye": 1.0,
+        "bottom": 1.0
+      },
+      "look_room": 0.14,
+      "follow_facing": 0.6,
+      "height_offset_m": 0.0
+    },
+    "mcu_single": {
+      "description": "Medium close-up: mid-chest up, the workhorse talking shot.",
+      "lens_mm": 70,
+      "fstop": 4.0,
+      "headroom": 0.085,
+      "headroom_min": 0.05,
+      "eye_line": 0.33,
+      "bottom": "chest",
+      "weights": {
+        "headroom": 2.0,
+        "eye": 1.0,
+        "bottom": 1.0
+      },
+      "look_room": 0.15,
+      "follow_facing": 0.6,
+      "height_offset_m": 0.0
+    },
+    "cu_single": {
+      "description": "Close-up: eyes on the upper third (about 0.34-0.40 from the top), cut through the upper chest; the eye line outweighs headroom, so a tall stylized hair volume loses its top few percent rather than push the eyes to centre. The camera stays within 35 deg of where the face points (max_face_angle_deg) and the face sits on the side away from its gaze (look_room 0.2: eye about 0.40 of the width).",
+      "lens_mm": 85,
+      "fstop": 4.0,
+      "headroom": 0.04,
+      "headroom_min": -0.13,
+      "eye_line": 0.35,
+      "bottom": "upper_chest",
+      "weights": {
+        "headroom": 0.5,
+        "eye": 10.0,
+        "bottom": 0.6
+      },
+      "look_room": 0.2,
+      "follow_facing": 0.6,
+      "height_offset_m": -0.01,
+      "max_face_angle_deg": 35.0
+    },
+    "ecu_reaction": {
+      "description": "Extreme close-up for reactions: eyes on the upper third, forehead may crop, chin just in.",
+      "lens_mm": 100,
+      "fstop": 5.6,
+      "headroom": -0.12,
+      "headroom_min": -0.3,
+      "eye_line": 0.4,
+      "bottom": "under_chin",
+      "bottom_frac": 1.0,
+      "weights": {
+        "headroom": 0.0,
+        "eye": 3.0,
+        "bottom": 2.0
+      },
+      "allow_head_crop": true,
+      "joint_tolerance": 0.0,
+      "look_room": 0.1,
+      "follow_facing": 0.5,
+      "height_offset_m": -0.01
+    },
+    "ots": {
+      "description": "Over the shoulder: subjects[0] in a medium close-up, framed past subjects[1]'s shoulder.",
+      "lens_mm": 60,
+      "fstop": 4.0,
+      "headroom": 0.09,
+      "headroom_min": 0.05,
+      "eye_line": 0.33,
+      "bottom": "chest",
+      "weights": {
+        "headroom": 2.0,
+        "eye": 1.0,
+        "bottom": 1.0
+      },
+      "look_room": 0.3,
+      "height_offset_m": 0.04,
+      "shoulder_offset_m": 0.1,
+      "behind_m": 1.0,
+      "fg_edge_x": 0.45
+    },
+    "insert": {
+      "description": "Insert/cutaway of a prop or screen: {id, center, size} subject, slightly from above on a long lens (shallow focus so presenters behind go soft); heads and arms are kept wholly in or out of frame, and one cut by a frame edge costs background_occluder_weight as much when it is wholly behind the focus plane (soft) as in front (a sharp arm entering from the foreground).",
+      "lens_mm": 85,
+      "fstop": 2.8,
+      "fill": 0.62,
+      "background_occluder_weight": 0.3,
+      "elevation_deg": 14.0,
+      "look_room": 0.0,
+      "screen": {
+        "description": "A set screen (replay wall, monitor) as the insert subject: nearly square-on and filling the frame so the picture on it reads (no tighter variants: a tighter insert would crop the picture).",
+        "lens_mm": 50,
+        "fstop": 5.6,
+        "fill": 0.96,
+        "elevation_deg": 3.0
+      }
+    }
+  },
+  "aliases": {
+    "wide": "ext_wide",
+    "establishing": "ext_wide",
+    "medium": "med_single",
+    "med": "med_single",
+    "mcu": "mcu_single",
+    "cu": "cu_single",
+    "close_up": "cu_single",
+    "closeup": "cu_single",
+    "ecu": "ecu_reaction",
+    "reaction": "ecu_reaction",
+    "two": "two_shot",
+    "three": "three_shot",
+    "insert_prop": "insert",
+    "insert_screen": "insert",
+    "over_shoulder": "ots"
+  },
+  "legacy_prefixes": [
+    [
+      "med_wide",
+      "med_wide"
+    ],
+    [
+      "ext_wide",
+      "ext_wide"
+    ],
+    [
+      "three_",
+      "three_shot"
+    ],
+    [
+      "two_",
+      "two_shot"
+    ],
+    [
+      "ots_",
+      "ots"
+    ],
+    [
+      "mcu_",
+      "mcu_single"
+    ],
+    [
+      "ecu_",
+      "ecu_reaction"
+    ],
+    [
+      "cu_",
+      "cu_single"
+    ],
+    [
+      "med_",
+      "med_single"
+    ],
+    [
+      "insert_",
+      "insert"
+    ]
+  ],
+  "track": {
+    "default_shot": "ext_wide",
+    "min_shot_s": 1.0,
+    "long_shot_s": 4.0,
+    "description": "plan_camera_track: frames before the first camera event use default_shot. A cut closer than min_shot_s to the previous cut is delayed to min_shot_s (dropped if the next event comes first) unless the event has explicit/force true. Each shot type uses default_move, or long_move when the shot lasts at least long_shot_s; an event's own move overrides both ('static' or 'none' for no move).",
+    "default_move": {
+      "ext_wide": [
+        {
+          "type": "broadcast_float",
+          "amplitude_m": 0.02
+        }
+      ],
+      "med_wide": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "two_shot": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "three_shot": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "med_single": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "mcu_single": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "cu_single": [
+        {
+          "type": "broadcast_float",
+          "amplitude_m": 0.008
+        }
+      ],
+      "ecu_reaction": [
+        {
+          "type": "broadcast_float",
+          "amplitude_m": 0.005,
+          "aim_m": 0.003
+        }
+      ],
+      "ots": [
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "insert": [
+        {
+          "type": "static"
+        }
+      ]
+    },
+    "moves": {
+      "description": "Defaults of the broadcast wide moves (moves.fit_moves; an event's own keys win). The move runs min_s..max_s seconds from the cut (a shorter shot keeps only the float layer) with ease-in/out; its amplitude is slowed so the PEAK camera speed stays under max_speed_mps and the peak turn of the view under max_turn_deg_s (deliberate jib/dolly, never a whip), then flipped / shortened / dropped to stay in camera_zone, on the camera side of the line of action, with every framed face in frame. float: a broadcast_float layer added under it.",
+      "pan_wide": {"distance_m": 0.6, "aim_follow": 0.55, "direction": "auto", "ease": "ease_in_out",
+                   "min_s": 3.0, "max_s": 6.0, "max_speed_mps": 0.2, "max_turn_deg_s": 3.0,
+                   "float": {"type": "broadcast_float", "amplitude_m": 0.012}},
+      "arc_wide": {"angle_deg": 7.0, "rise_m": 0.05, "direction": "auto", "ease": "ease_in_out",
+                   "min_s": 3.0, "max_s": 6.0, "max_speed_mps": 0.25, "max_turn_deg_s": 3.0,
+                   "float": {"type": "broadcast_float", "amplitude_m": 0.012}}
+    },
+    "long_move": {
+      "ext_wide": [
+        {
+          "type": "push_in",
+          "amount": 0.06,
+          "ease": "ease_in_out"
+        },
+        {
+          "type": "broadcast_float",
+          "amplitude_m": 0.02
+        }
+      ],
+      "med_single": [
+        {
+          "type": "push_in",
+          "amount": 0.05,
+          "ease": "ease_in_out"
+        },
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "mcu_single": [
+        {
+          "type": "push_in",
+          "amount": 0.05,
+          "ease": "ease_in_out"
+        },
+        {
+          "type": "broadcast_float"
+        }
+      ],
+      "cu_single": [
+        {
+          "type": "push_in",
+          "amount": 0.05,
+          "ease": "ease_in_out"
+        },
+        {
+          "type": "broadcast_float",
+          "amplitude_m": 0.008
+        }
+      ]
+    }
+  }
+}

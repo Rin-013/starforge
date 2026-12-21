@@ -1,0 +1,127 @@
+{
+  "schema": "starforge.vocab.gestures/1",
+  "description": "Generic, show-agnostic gesture vocabulary. Show-specific gestures live in shows/<show_id>/vocab.json and are merged by starforge.registry. Renderer support is taken from the renderer's exported vocabulary (production/v3/studio_vocab.json) when it exists; the 'backends' values below are a static snapshot used until then.",
+  "layers": {
+    "full": "Whole body, replaces the idle layer while active",
+    "upper_body": "Arms, hands and chest over the idle/breathing layer",
+    "head": "Head and neck only",
+    "root": "Hips/root offset (leans), composes with upper_body",
+    "gaze": "Head and eye aim only; no body pose"
+  },
+  "target_kinds": ["actor", "prop", "camera", "monitor"],
+  "gestures": {
+    "idle": {
+      "desc": "Neutral seated rest: breathing, relaxed arms. The default when nothing else is active.",
+      "layer": "full",
+      "backends": {"studio_blender": "implemented"}
+    },
+    "point": {
+      "desc": "Extend the dominant arm toward a target.",
+      "layer": "upper_body",
+      "targets": ["actor", "prop", "camera", "monitor"],
+      "aliases": ["point_right"],
+      "params": {"side": "left|right (default right)", "hold": "seconds"},
+      "backends": {"studio_blender": "partial"},
+      "backend_notes": {"studio_blender": "fixed right-arm direction; 'target' is ignored (expect W_BACKEND_UNSUPPORTED)"}
+    },
+    "lean_in": {
+      "desc": "Lean the torso forward toward the desk or camera for emphasis.",
+      "layer": "root",
+      "backends": {"studio_blender": "implemented"},
+      "backend_notes": {"studio_blender": "implemented as a root lean"}
+    },
+    "nod": {
+      "desc": "One or more small head nods (agreement, beat emphasis).",
+      "layer": "head",
+      "params": {"count": "integer, default 1"},
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "shrug": {
+      "desc": "Raise both shoulders with palms turned up (uncertainty, 'who knows').",
+      "layer": "upper_body",
+      "backends": {"studio_blender": "implemented"}
+    },
+    "open_palm": {
+      "desc": "Present an open palm toward the listener (explaining, offering a point).",
+      "layer": "upper_body",
+      "targets": ["actor", "camera"],
+      "params": {"side": "left|right"},
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "wave": {
+      "desc": "Raise a hand and wave (greeting, sign-off).",
+      "layer": "upper_body",
+      "targets": ["actor", "camera"],
+      "params": {"side": "left|right"},
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "hands_on_desk": {
+      "desc": "Both hands resting flat on the desk; composed, listening.",
+      "layer": "upper_body",
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "cross_arms": {
+      "desc": "Fold both arms across the chest (sceptical, defensive).",
+      "layer": "upper_body",
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "head_tilt": {
+      "desc": "Tilt the head to one side (curious, doubtful).",
+      "layer": "head",
+      "params": {"side": "left|right"},
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "look": {
+      "desc": "Aim head and eyes at a target without a body gesture.",
+      "layer": "gaze",
+      "targets": ["actor", "prop", "camera", "monitor"],
+      "aliases": ["look_at"],
+      "backends": {"studio_blender": "implemented"},
+      "backend_notes": {"studio_blender": "head yaw clamped to about +/-0.48 rad"}
+    },
+    "arms_up": {
+      "desc": "Throw both arms up (exasperation, celebration).",
+      "layer": "upper_body",
+      "backends": {"studio_blender": "implemented"}
+    },
+    "facepalm": {
+      "desc": "Bring a hand to the face (embarrassment, disbelief).",
+      "layer": "upper_body",
+      "params": {"side": "left|right"},
+      "backends": {"studio_blender": "partial"},
+      "backend_notes": {"studio_blender": "right side only"}
+    },
+    "turn_away": {
+      "desc": "Turn the upper body away from the speaker (dismissal).",
+      "layer": "root",
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "slam_desk": {
+      "desc": "Strike the desk with a fist or flat hand (outrage, punchline hit).",
+      "layer": "upper_body",
+      "backends": {"studio_blender": "partial"},
+      "backend_notes": {"studio_blender": "shares the point arm pose; no desk impact"}
+    },
+    "point_screen": {
+      "desc": "Turn toward a set screen (default: the replay screen) and point at it with the arm on its side.",
+      "layer": "upper_body",
+      "targets": ["monitor"],
+      "aliases": ["point_replay"],
+      "backends": {"studio_blender": "unimplemented"},
+      "backend_notes": {"stage_blender": "IK aimed at the screen anchor from the presenter's mark"}
+    },
+    "desk_tap": {
+      "desc": "Tap the desk top with the fingertips a few times (making a point).",
+      "layer": "upper_body",
+      "params": {"count": "taps (default 2)", "side": "left|right (default right)"},
+      "backends": {"studio_blender": "unimplemented"}
+    },
+    "card_reveal": {
+      "desc": "Raise a score card beside the head toward the camera, hold, lower it.",
+      "layer": "upper_body",
+      "params": {"card": "{text, color, text_color}", "hold": "seconds", "side": "left|right (default right)"},
+      "backends": {"studio_blender": "unimplemented"},
+      "backend_notes": {"stage_blender": "card prop held in the hand while the gesture runs"}
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/performance_rules",
+ "title": "starforge.performance_rules/1",
+ "description": "Rules of the auto-performance planner (plan_performance). The defaults live in starforge/plan/performance_rules.json; plan_performance(rules=...) takes a PARTIAL object of the same shape that is deep-merged over them, e.g. {\"nods\": {\"probability\": 0.5}} or {\"beats\": {\"gestures\": {\"default\": {\"lean_in\": 3, \"point\": 1}}}}. The merged result must validate against this schema, else the call fails with E_PLAN_RULES_INVALID at /rules/<pointer>. Gesture choices are weight maps {gesture_name: weight > 0} per word category (default, emphatic, question); names come from describe section=gestures.",
+ "type": "object",
+ "required": ["schema"],
+ "properties": {
+  "schema": {"const": "starforge.performance_rules/1"},
+  "description": {"type": "string"},
+  "density_presets": {
+   "type": "object",
+   "description": "Named values for the density argument (number in (0, 3]).",
+   "properties": {"description": {"type": "string"}},
+   "additionalProperties": {"type": "number", "exclusiveMinimum": 0, "maximum": 3}
+  },
+  "locked": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "default_hold_s": {"$ref": "#/$defs/seconds_pos"},
+    "avoid_any_actor": {"type": "boolean"},
+    "avoid_any_actor_note": {"type": "string"}
+   },
+   "additionalProperties": false
+  },
+  "spacing": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "min_same_actor_s": {"type": "number", "minimum": 0, "maximum": 30}
+   },
+   "additionalProperties": false
+  },
+  "beats": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "max_gap_s": {"type": "number", "minimum": 0.5, "maximum": 120},
+    "min_per_min": {"type": "number", "minimum": 0, "maximum": 120},
+    "max_per_min": {"type": "number", "exclusiveMinimum": 0, "maximum": 120,
+                    "description": "Ceiling: gestures per minute of a speaker's own speech. QA performance.density uses the same value."},
+    "rate_min_speech_s": {"type": "number", "minimum": 0, "maximum": 600},
+    "rate_note": {"type": "string"},
+    "target_interval_s": {"type": "number", "minimum": 0.5, "maximum": 120},
+    "min_score": {"type": "number"},
+    "lead_s": {"$ref": "#/$defs/seconds"},
+    "hold_s": {"$ref": "#/$defs/seconds_pos"},
+    "end_margin_s": {"$ref": "#/$defs/seconds"},
+    "score": {
+     "type": "object",
+     "properties": {
+      "phrase_onset": {"type": "number"}, "caps": {"type": "number"}, "exclaim": {"type": "number"},
+      "long_word": {"type": "number"}, "long_word_ratio": {"type": "number", "exclusiveMinimum": 0},
+      "content_word": {"type": "number"}, "content_min_chars": {"type": "integer", "minimum": 0}
+     },
+     "additionalProperties": false
+    },
+    "intensity": {"type": "object", "additionalProperties": {"$ref": "#/$defs/unit"}},
+    "gestures": {
+     "type": "object",
+     "description": "{category: {gesture_name: weight}}; categories default, emphatic, question.",
+     "additionalProperties": {"$ref": "#/$defs/weights"}
+    },
+    "avoid_repeat": {"type": "boolean"}
+   },
+   "additionalProperties": false
+  },
+  "head_tilt": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"}, "gesture": {"type": "string", "minLength": 1},
+    "lead_s": {"$ref": "#/$defs/seconds"}, "hold_s": {"$ref": "#/$defs/seconds_pos"}
+   },
+   "additionalProperties": false
+  },
+  "nods": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"}, "gesture": {"type": "string", "minLength": 1},
+    "probability": {"$ref": "#/$defs/unit"}, "delay_s": {"$ref": "#/$defs/seconds"},
+    "hold_s": {"$ref": "#/$defs/seconds_pos"}, "intensity": {"$ref": "#/$defs/unit"},
+    "max_listeners_per_sentence": {"type": "integer", "minimum": 0, "maximum": 20},
+    "sentence_end_chars": {"type": "string"}
+   },
+   "additionalProperties": false
+  },
+  "gaze": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "listener_delay_s": {"$ref": "#/$defs/seconds"},
+    "override_min_s": {"$ref": "#/$defs/seconds"},
+    "min_line_left_s": {"$ref": "#/$defs/seconds"},
+    "speaker": {
+     "type": "object",
+     "properties": {
+      "show_config_key": {"type": "string", "minLength": 1},
+      "show_config_values": {"type": "array", "items": {"type": "string"}},
+      "default": {"enum": ["camera", "alternate_listeners"]},
+      "prefer_previous_speaker": {"type": "boolean"}
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false
+  },
+  "blinks": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "expression": {"type": "string", "minLength": 1},
+    "interval_s": {"$ref": "#/$defs/range_pos", "description": "[min, max] seconds between blinks; min >= 0.5."},
+    "first_s": {"$ref": "#/$defs/range"},
+    "duration_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 2},
+    "viseme_peak": {"$ref": "#/$defs/unit"},
+    "peak_pad_s": {"$ref": "#/$defs/seconds"}
+   },
+   "additionalProperties": false
+  },
+  "visemes": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"}, "silence_max_weight": {"$ref": "#/$defs/unit"},
+    "min_pause_s": {"$ref": "#/$defs/seconds"}
+   },
+   "additionalProperties": false
+  },
+  "words": {
+   "type": "object",
+   "properties": {
+    "description": {"type": "string"},
+    "pause_weight": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+    "phrase_break_chars": {"type": "string"}
+   },
+   "additionalProperties": false
+  },
+  "backend": {
+   "type": "object",
+   "description": "Renderer filter used when plan_performance(backend=...) is given.",
+   "properties": {
+    "description": {"type": "string"},
+    "allow_status": {"type": "array", "items": {"enum": ["implemented", "partial", "unimplemented"]}, "minItems": 1}
+   },
+   "additionalProperties": false
+  },
+  "stopwords": {"type": "array", "items": {"type": "string"}}
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "seconds": {"type": "number", "minimum": 0, "maximum": 60},
+  "seconds_pos": {"type": "number", "exclusiveMinimum": 0, "maximum": 60},
+  "unit": {"type": "number", "minimum": 0, "maximum": 1},
+  "range": {"type": "array", "prefixItems": [{"$ref": "#/$defs/seconds"}, {"$ref": "#/$defs/seconds"}], "minItems": 2, "maxItems": 2},
+  "range_pos": {"type": "array", "prefixItems": [{"type": "number", "minimum": 0.5, "maximum": 600}, {"type": "number", "minimum": 0.5, "maximum": 600}], "minItems": 2, "maxItems": 2},
+  "weights": {"type": "object", "description": "{gesture_name: weight > 0}", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}}
+ }
+}

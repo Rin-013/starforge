@@ -1,0 +1,14 @@
+{
+  "schema": "starforge.vocab.cameras/1",
+  "description": "Generic shot types (the cinematographer vocabulary). A renderer maps type + subject to a named camera instance through shot_type_map in its exported vocabulary (e.g. cu_single + actor -> cu_{actor}). insert_screen + screen -> insert_{screen} (stage sets only).",
+  "shot_types": {
+    "ext_wide":     {"desc": "Extreme wide: the whole set", "subject": null},
+    "med_wide":     {"desc": "Medium wide: desk and all seated cast", "subject": null},
+    "two_shot":     {"desc": "Two actors in frame", "subject": "actor pair"},
+    "med_single":   {"desc": "Medium single: one actor, waist up", "subject": "actor"},
+    "cu_single":    {"desc": "Close-up: one actor's head and shoulders", "subject": "actor"},
+    "ecu_reaction": {"desc": "Extreme close-up reaction", "subject": "actor"},
+    "insert_prop":  {"desc": "Insert shot of a prop or detail", "subject": "prop"},
+    "insert_screen": {"desc": "Insert of a set screen (the replay wall, a monitor) filling the frame: the stage renderer frames the screen square-on so its picture reads; subject = a screen id of the scene's stage set", "subject": "screen"}
+  }
+}

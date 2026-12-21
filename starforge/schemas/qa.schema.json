@@ -1,0 +1,264 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/qa",
+ "title": "starforge.qa/1",
+ "description": "Result of run_qa: one entry per quality gate (catalogue: describe section=qa_gates, file starforge/qa/gates.json). ok is false exactly when a gate failed; warnings never block. Every gate names what it measured, the threshold it used, a message, and a fix_hint written for the agent; its issues[] are starforge.issue/1 with JSON Pointers into the scene (or into the run_qa arguments for /assembled, /mix, /gates, /thresholds) and an RFC 6902 fix when one exists. When run_qa returns ok=false because a gate failed, the tool result also carries code E_QA_FAILED, error_kind and message.",
+ "type": "object",
+ "required": [
+  "schema",
+  "ok",
+  "status",
+  "scene_id",
+  "gates",
+  "counts",
+  "issues"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "schema": {
+   "const": "starforge.qa/1"
+  },
+  "ok": {
+   "type": "boolean",
+   "description": "False when any gate status is fail."
+  },
+  "status": {
+   "enum": [
+    "pass",
+    "warn",
+    "fail",
+    "skipped"
+   ],
+   "description": "Worst gate status (skipped gates do not count); 'skipped' when no gate measured anything (issue W_QA_NOTHING_MEASURED): never read that as a pass."
+  },
+  "scene_id": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "Scene id, or null when only audio was checked."
+  },
+  "scene_path": {
+   "type": "string",
+   "description": "Project-relative scene file, when run_qa was given a path."
+  },
+  "fps": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "Scene frames per second used for frame-based thresholds."
+  },
+  "timing": {
+   "enum": [
+    "audio",
+    "estimated",
+    null
+   ],
+   "description": "audio = every line has lines[].timing from the audio stage; estimated = times estimated from the text (timing gates say so)."
+  },
+  "inputs": {
+   "type": "object",
+   "description": "Project-relative inputs actually used.",
+   "properties": {
+    "assembled": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "mix": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "visemes": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "scene_mix": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The scene's own pre-master audio.mix, when the audio gates measured it (no assembled/mix given)."
+    }
+   }
+  },
+  "counts": {
+   "type": "object",
+   "required": [
+    "pass",
+    "warn",
+    "fail",
+    "skipped"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "pass": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "warn": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "fail": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "skipped": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "gates": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/gate"
+   }
+  },
+  "issues": {
+   "type": "array",
+   "description": "Every gate's issues, errors first.",
+   "items": {
+    "$ref": "starforge://schema/issue"
+   }
+  },
+  "next_steps": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "fix_hint of each failing, then warning, gate prefixed with its id."
+  },
+  "code": {
+   "const": "E_QA_FAILED"
+  },
+  "error_kind": {
+   "const": "invalid"
+  },
+  "message": {
+   "type": "string"
+  }
+ },
+ "$defs": {
+  "gate": {
+   "type": "object",
+   "required": [
+    "id",
+    "status",
+    "measured",
+    "threshold",
+    "message",
+    "fix_hint",
+    "issues"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+     "examples": [
+      "lipsync.offset"
+     ]
+    },
+    "status": {
+     "enum": [
+      "pass",
+      "warn",
+      "fail",
+      "skipped"
+     ]
+    },
+    "blocking": {
+     "type": "boolean",
+     "description": "Whether this gate can fail (block render_final / publication)."
+    },
+    "cost": {
+     "enum": [
+      "cheap",
+      "medium",
+      "expensive"
+     ]
+    },
+    "measured": {
+     "description": "What the gate measured (gate-specific object; null when skipped)."
+    },
+    "threshold": {
+     "type": "object",
+     "description": "Threshold actually applied (catalogue, assembler target or run_qa override)."
+    },
+    "message": {
+     "type": "string"
+    },
+    "fix_hint": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "What to do next, naming the line/actor/file concerned."
+    },
+    "path": {
+     "type": "string",
+     "description": "JSON Pointer of the first problem."
+    },
+    "issues": {
+     "type": "array",
+     "items": {
+      "$ref": "starforge://schema/issue"
+     }
+    },
+    "fix_calls": {
+     "type": "array",
+     "description": "Exact tool calls that repair the problem (e.g. lipsync for a line).",
+     "items": {
+      "type": "object",
+      "required": [
+       "tool",
+       "arguments"
+      ],
+      "properties": {
+       "tool": {
+        "type": "string"
+       },
+       "arguments": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "fix_patch": {
+     "type": "array",
+     "description": "One RFC 6902 patch combining this gate's issue fixes that must be applied together (ops ordered so array indices stay valid); pass it to patch_scene.",
+     "items": {
+      "type": "object",
+      "required": [
+       "op",
+       "path"
+      ]
+     }
+    },
+    "planned": {
+     "const": true,
+     "description": "The gate is catalogued but not implemented yet."
+    },
+    "depends_on": {
+     "type": "string",
+     "description": "What a planned gate is waiting for."
+    },
+    "seconds": {
+     "type": "number",
+     "minimum": 0
+    }
+   }
+  }
+ }
+}

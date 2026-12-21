@@ -25,9 +25,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from starforge_live import bvh  # noqa: E402
-from starforge_live.retarget import Clip, despiked, joint_positions, matrices, mirrored, retarget  # noqa: E402
-from starforge_live.rig import Rig, load_rig  # noqa: E402
+from starforge.live import bvh  # noqa: E402
+from starforge.live.retarget import Clip, despiked, joint_positions, matrices, mirrored, retarget  # noqa: E402
+from starforge.live.rig import Rig, load_rig  # noqa: E402
 
 # name, set, file, seconds from and to: a stand, the start, a few steps at her pace
 STARTS = (("start_accad_b16_l70", "accad", "Female1_B16_WalkTurnChangeDirection.bvh", 6.0, 9.0),

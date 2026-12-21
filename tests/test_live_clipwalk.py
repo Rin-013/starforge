@@ -9,11 +9,11 @@ import time
 import numpy as np
 import pytest
 
-from starforge_core.schema import quat_mul
-from starforge_live.clipwalk import MIN_WALK, ClipController, Reel, Track, path_curve, spliced
-from starforge_live.locomotion import MARGIN, LocomotionController
-from starforge_live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, pin, planted_frames, retarget
-from starforge_live.world import World
+from starforge.core.schema import quat_mul
+from starforge.live.clipwalk import MIN_WALK, ClipController, Reel, Track, path_curve, spliced
+from starforge.live.locomotion import MARGIN, LocomotionController
+from starforge.live.retarget import JOINT, TO_ENGINE, Clip, despiked, foot_slide, joint_positions, matrices, mirrored, pin, planted_frames, retarget
+from starforge.live.world import World
 
 FPS = 60.0
 OPEN = {"walkable": {"min": [-6.0, -6.0], "max": [6.0, 6.0]}, "obstacles": [], "spots": {"here": {"pos": [0.0, 0.0], "facing_deg": 90}}}
@@ -779,7 +779,7 @@ def test_a_standing_foot_keeps_one_direction_and_turns_only_in_the_air(her_rig, 
     swing = np.radians(np.linspace(0.0, 40.0, n))  # the foot turns 40 degrees on the floor over the take
     turn = np.stack([np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]) for a in swing])
     local = np.swapaxes(parent, 1, 2) @ turn @ parent @ m[:, foot]
-    from starforge_live.footik import quats_from_matrices
+    from starforge.live.footik import quats_from_matrices
     quats = up.quats.copy()
     quats[:, foot] = quats_from_matrices(local)
     reel = ctl._standing(Track.of(dataclasses.replace(up, quats=quats), her_rig))
@@ -790,7 +790,7 @@ def test_a_standing_foot_keeps_one_direction_and_turns_only_in_the_air(her_rig, 
 
 def _foot_turned(clip, foot_name, angles):
     """`clip` with one foot turned about the vertical by `angles` (T,) radians in the room, its leg kept."""
-    from starforge_live.footik import quats_from_matrices
+    from starforge.live.footik import quats_from_matrices
     m = matrices(clip.quats.astype(float))
     side = foot_name[:-len("Foot")]
     parent = m[:, 0] @ m[:, clip.bones.index(side + "UpperLeg")] @ m[:, clip.bones.index(side + "LowerLeg")]
@@ -873,14 +873,14 @@ def test_a_turn_wider_than_any_clip_is_two_real_turns_chained_and_each_is_logged
     was played, its own turn); a turn no clip of the set fits is logged as a warning."""
     import logging
 
-    from starforge_live.clipwalk import STRETCH
+    from starforge.live.clipwalk import STRETCH
 
     def room(deg):
         return OPEN | {"spots": {"here": {"pos": [0.0, 0.0], "facing_deg": deg}}}
 
     small = recorded(her_rig, [(0.5, {"type": "go", "spot": "here"})], 6.0, room(40))
     more = clips | {"turn_left_small": small, "turn_right_small": mirrored(small)}
-    caplog.set_level(logging.INFO, logger="starforge_live.clipwalk")
+    caplog.set_level(logging.INFO, logger="starforge.live.clipwalk")
     ctl, played = ClipController(her_rig, room(130), more), []
     standing = ctl._standing
     ctl._standing = lambda track, *a, **k: (played.append((track, a)), standing(track, *a, **k))[1]
@@ -893,7 +893,7 @@ def test_a_turn_wider_than_any_clip_is_two_real_turns_chained_and_each_is_logged
         own = abs(ctl.tracks[name].yaw[ctl.tracks[name].last] - ctl.tracks[name].yaw[ctl.tracks[name].first])
         assert 1.0 / STRETCH <= abs(part) / own <= STRETCH, (name, math.degrees(part), math.degrees(own))
     assert abs((math.degrees(ctl.yaw) - 130.0 + 180.0) % 360.0 - 180.0) < 3.0, math.degrees(ctl.yaw)
-    said = [r for r in caplog.records if r.name == "starforge_live.clipwalk" and "turn" in r.getMessage()]
+    said = [r for r in caplog.records if r.name == "starforge.live.clipwalk" and "turn" in r.getMessage()]
     assert len(said) >= 2 and all(r.levelno == logging.INFO for r in said), [r.getMessage() for r in said]
     caplog.clear()
     only = {k: v for k, v in clips.items()}  # one quarter turn each way: a 20 degree turn has no clip that fits

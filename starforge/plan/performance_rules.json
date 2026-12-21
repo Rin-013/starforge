@@ -1,0 +1,102 @@
+{
+  "schema": "starforge.performance_rules/1",
+  "description": "Data rules for the auto-performance planner (starforge.plan.performance, tool plan_performance). Every gesture and expression name here must be a generic registry name (describe -> gestures / expressions); a name the registry does not know is skipped with W_PLAN_UNKNOWN_VOCAB, never emitted. All times are seconds on the program clock. Proposed entries carry \"auto\": true; authored entries (no 'auto' or auto=false) are never changed and always win.",
+  "density_presets": {
+    "description": "Named values accepted for the 'density' argument. density scales the beat-gesture rate and the listener-nod probability; 1.0 meets the >= 1 gesture per 6 s of speech target.",
+    "low": 0.6,
+    "normal": 1.0,
+    "high": 1.5
+  },
+  "locked": {
+    "description": "How authored (locked) gestures block proposals.",
+    "default_hold_s": 0.6,
+    "avoid_any_actor": true,
+    "avoid_any_actor_note": "true: no proposed gesture overlaps ANY actor's authored gesture window [at, at+hold] (nobody upstages a locked gesture). The same-actor spacing rule below also applies to authored gestures."
+  },
+  "spacing": {
+    "description": "No two gestures of the same actor (authored or proposed) start within min_same_actor_s of each other, and their [at, at+hold] windows never overlap.",
+    "min_same_actor_s": 1.2
+  },
+  "beats": {
+    "description": "Speaker beat gestures on stressed or long words and phrase onsets. Each spoken word gets a score; words scoring >= min_score are candidates, best first, capped at one per target_interval_s of line (times density). Names are drawn from gestures[category]; gestures.variety is not a word category: when the renderer filter (strict plan_shots allows only fully implemented gestures) leaves a category with fewer than two names, it is topped up from 'variety' (also filtered) so avoid_repeat alternates instead of repeating one gesture. A fill pass then guarantees no stretch of a speaker's speech longer than max_gap_s / density goes without a gesture (any gesture of that speaker counts, authored ones included).",
+    "max_gap_s": 6.0,
+    "min_per_min": 10,
+    "max_per_min": 30,
+    "rate_min_speech_s": 6.0,
+    "rate_note": "Ceiling and floor in gestures per minute of a speaker's own speech (gestures that start inside their own lines, authored and auto). The planner never leaves a speaker above max_per_min at any density: it drops its own most crowded beats (never authored ones, never opening a gap over max_gap_s). Speakers with less than rate_min_speech_s of speech have no meaningful per-minute rate and are left alone. QA performance.density reads all three values ($plan.beats.*), so plan and QA agree.",
+    "target_interval_s": 3.0,
+    "min_score": 1.5,
+    "lead_s": 0.12,
+    "hold_s": 0.6,
+    "end_margin_s": 0.25,
+    "score": {
+      "phrase_onset": 1.5,
+      "caps": 2.0,
+      "exclaim": 1.0,
+      "long_word": 1.0,
+      "long_word_ratio": 1.35,
+      "content_word": 0.5,
+      "content_min_chars": 5
+    },
+    "intensity": {"default": 0.7, "emphatic": 1.0, "question": 0.6},
+    "gestures": {
+      "default": {"open_palm": 3, "lean_in": 2, "point": 1},
+      "emphatic": {"lean_in": 2, "arms_up": 1, "slam_desk": 1},
+      "question": {"shrug": 2, "open_palm": 1},
+      "variety": {"lean_in": 2, "arms_up": 1, "shrug": 1, "open_palm": 1, "point": 1}
+    },
+    "avoid_repeat": true
+  },
+  "head_tilt": {
+    "description": "The speaker tilts the head on a question: at the start of the last word before each '?'.",
+    "gesture": "head_tilt",
+    "lead_s": 0.1,
+    "hold_s": 0.8
+  },
+  "nods": {
+    "description": "Listeners nod at the speaker's sentence ends. Seeded: the same seed gives the same nods. probability is per listener per sentence end (times density, capped at 1); at most max_listeners_per_sentence listeners nod at one sentence end.",
+    "gesture": "nod",
+    "probability": 0.35,
+    "delay_s": 0.15,
+    "hold_s": 0.5,
+    "intensity": 0.6,
+    "max_listeners_per_sentence": 1,
+    "sentence_end_chars": ".!"
+  },
+  "gaze": {
+    "description": "Listener gaze follows the current speaker; speaker gaze at line starts goes to the camera when the show config asks for it (show config key below), else alternates between listeners. Authored gaze is an override: an entry with 'to' or 'hold' blocks its span; an open-ended authored entry blocks at least override_min_s and, when it is anchored on one of that actor's own lines, until that line ends. An authored rule entry ({rule: speaker}) for an actor or group makes listener gaze proposals for it redundant, so none are made.",
+    "listener_delay_s": 0.2,
+    "override_min_s": 2.0,
+    "min_line_left_s": 0.3,
+    "speaker": {
+      "show_config_key": "performance.speaker_gaze",
+      "show_config_values": ["camera", "alternate_listeners"],
+      "default": "alternate_listeners",
+      "prefer_previous_speaker": true
+    }
+  },
+  "blinks": {
+    "description": "Blinks for every cast member, seeded, one every interval_s[0]..interval_s[1] seconds, as expression spans. A blink that would land on a viseme peak of that actor (any viseme weight >= viseme_peak, padded by peak_pad_s) is moved just past the peak. Skipped for an actor whose avatar lacks the expression.",
+    "expression": "blink",
+    "interval_s": [2.0, 6.0],
+    "first_s": [0.3, 2.0],
+    "duration_s": 0.15,
+    "viseme_peak": 0.6,
+    "peak_pad_s": 0.05
+  },
+  "visemes": {
+    "description": "Reading starforge.visemes/1 files: frames whose largest weight is below silence_max_weight for at least min_pause_s are a pause; the first word after a pause inside a line is a phrase onset.",
+    "silence_max_weight": 0.08,
+    "min_pause_s": 0.15
+  },
+  "words": {
+    "description": "Without word timings, words are estimated by spreading the line duration over the text in proportion to letters, with extra weight after punctuation.",
+    "pause_weight": {",": 2, ";": 3, ":": 3, ".": 4, "!": 4, "?": 4, "-": 2},
+    "phrase_break_chars": ",;:.!?-"
+  },
+  "backend": {
+    "description": "Used only when plan_performance(backend=<renderer id>) is given: gesture names whose describe gestures[].backends[<renderer>] status is not listed here are never proposed, and density (stats.speakers[].renderable, W_PLAN_DENSITY_UNMET) is measured on the gestures that renderer shows.",
+    "allow_status": ["implemented", "partial"]
+  },
+  "stopwords": ["a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "is", "am", "are", "was", "were", "be", "been", "it", "its", "i", "you", "he", "she", "we", "they", "me", "him", "her", "us", "them", "my", "your", "our", "their", "this", "that", "these", "those", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "so", "if", "then", "than", "just", "about", "would", "could", "should", "will", "what", "which", "who", "whom", "because", "really", "very"]
+}

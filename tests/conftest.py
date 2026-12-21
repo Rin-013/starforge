@@ -89,5 +89,5 @@ def glb_bytes(doc: dict) -> bytes:
 
 @pytest.fixture(scope="session")
 def her_rig():
-    from starforge_live.rig import rig_from_gltf
+    from starforge.live.rig import rig_from_gltf
     return rig_from_gltf(vrm_doc(0))

@@ -4,7 +4,7 @@
 
 usage: python -B tools/soften_acts.py IN_ACTS OUT_ACTS IDLE.npz AVATAR.vrm
 
-IN_ACTS is an act table folder (acts.json and its clips, see starforge_live/layers.py); OUT_ACTS, which must not
+IN_ACTS is an act table folder (acts.json and its clips, see starforge/live/layers.py); OUT_ACTS, which must not
 exist yet, gets the new one. IDLE.npz is one of her idle clips: its first frame is the standing body the acts are
 measured on. Acts named in SOFTEN are made calmer from their take; any other act is copied as it is. A take is cut
 into an act table with tools/cut_act.py.
@@ -42,8 +42,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from starforge_live.retarget import Clip, joint_positions, matrices  # noqa: E402
-from starforge_live.rig import Rig, load_rig  # noqa: E402
+from starforge.live.retarget import Clip, joint_positions, matrices  # noqa: E402
+from starforge.live.rig import Rig, load_rig  # noqa: E402
 
 #        reach  elbow  vmax  hand  life (deg)  description (None: keep)  hold (s; None: the take's own)
 SOFTEN = {

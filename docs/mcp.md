@@ -1,0 +1,37 @@
+# Driving Starforge from an AI agent
+
+Everything an agent does goes through one tool table (`starforge/api.py`). Two doors open onto it:
+
+- **MCP**, over stdio, no SDK needed: `python -m starforge mcp`
+- **Command line**: `python -m starforge <tool> ... --json` (same tools, same results)
+
+## Which project
+
+The engine is installed once; a project is a folder with `shows/registry.json`. Starforge uses `STARFORGE_PROJECT`
+if set, else the nearest such folder at or above the working directory. All paths in tool arguments are relative to
+the project, and agents can write only under its `output/` (more folders: `starforge.writable_dirs` in the registry).
+
+## Registering the server
+
+```json
+{
+  "mcpServers": {
+    "starforge": {
+      "command": "python",
+      "args": ["-m", "starforge", "mcp"],
+      "env": { "STARFORGE_PROJECT": "/path/to/project" }
+    }
+  }
+}
+```
+
+Clients configured in TOML take the same command, arguments and environment. Long renders: call `render_final` with
+`wait=false` and poll `job_status`; one job at a time holds a graphics card.
+
+## The usual order
+
+`describe` (what this project offers) → `scaffold_scene` → `patch_scene` / `validate_scene` until it is clean →
+`plan_shots` → `storyboard` → `render_preview` → `inspect_render`, `run_qa` → `render_final` → `assemble_episode`.
+
+Every result has `ok`. A failure carries `issues`: a code, the JSON path it is about, a message and, where one is
+known, a patch that fixes it. `doctor` says what is missing on the machine.

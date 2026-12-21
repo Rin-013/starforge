@@ -1,0 +1,407 @@
+{
+ "schema": "starforge.stage_set/1",
+ "id": "example_talk_show",
+ "title": "Example talk show",
+ "description": "Generic two-presenter talk-show set exercising every module type. Copy it to start a show set.",
+ "lighting_preset": "broadcast_neutral",
+ "materials": {
+  "wall_paint": {
+   "preset": "painted_wall",
+   "color": [
+    0.03,
+    0.035,
+    0.05
+   ]
+  },
+  "accent_glow": {
+   "preset": "emissive",
+   "color": [
+    1.0,
+    0.45,
+    0.12
+   ],
+   "strength": 6.0
+  },
+  "gold": {
+   "preset": "polished_metal",
+   "color": [
+    0.8,
+    0.55,
+    0.22
+   ],
+   "roughness": 0.18
+  }
+ },
+ "modules": [
+  {
+   "type": "floor",
+   "id": "floor",
+   "position": [
+    0,
+    2,
+    0
+   ],
+   "size": [
+    22,
+    18
+   ],
+   "inlays": [
+    {
+     "shape": "ring",
+     "center": [
+      0,
+      0
+     ],
+     "radius": 3.0,
+     "width": 0.05,
+     "start_deg": 110,
+     "end_deg": 250,
+     "material": "gold"
+    }
+   ]
+  },
+  {
+   "type": "cyclorama",
+   "id": "cyc",
+   "position": [
+    0,
+    2,
+    0
+   ],
+   "radius": 7.5,
+   "arc_deg": 140,
+   "height": 5,
+   "ribs": 24,
+   "material": "wall_paint"
+  },
+  {
+   "type": "led_wall",
+   "id": "backdrop",
+   "position": [
+    0,
+    -3.0,
+    0.5
+   ],
+   "size": [
+    6,
+    2.4
+   ],
+   "to_floor": true,
+   "content": "brand",
+   "colors": [
+    [
+     0.01,
+     0.02,
+     0.05
+    ],
+    [
+     0.02,
+     0.12,
+     0.2
+    ],
+    [
+     0.6,
+     0.3,
+     0.08
+    ]
+   ]
+  },
+  {
+   "type": "back_wall",
+   "id": "header",
+   "position": [
+    0,
+    -2.95,
+    3.05
+   ],
+   "size": [
+    7,
+    0.9
+   ],
+   "panels": [
+    1,
+    1
+   ],
+   "material": "accent_glow",
+   "materials": {
+    "panel": "wall_paint"
+   }
+  },
+  {
+   "type": "signage",
+   "id": "title",
+   "position": [
+    0,
+    -2.8,
+    3.5
+   ],
+   "text": "THE SHOW",
+   "size": 0.45,
+   "material": "gold",
+   "backlight": 3.0
+  },
+  {
+   "type": "column",
+   "id": "col_l",
+   "position": [
+    -3.6,
+    -2.7,
+    0
+   ],
+   "height": 4.0,
+   "strip": true,
+   "materials": {
+    "strip": "accent_glow"
+   }
+  },
+  {
+   "type": "column",
+   "id": "col_r",
+   "position": [
+    3.6,
+    -2.7,
+    0
+   ],
+   "height": 4.0,
+   "strip": true,
+   "materials": {
+    "strip": "accent_glow"
+   }
+  },
+  {
+   "type": "riser",
+   "id": "riser",
+   "position": [
+    0,
+    -0.3,
+    0
+   ],
+   "size": [
+    5,
+    2.4
+   ],
+   "height": 0.15
+  },
+  {
+   "type": "desk",
+   "id": "desk",
+   "position": [
+    0,
+    0.35,
+    0.15
+   ],
+   "shape": "straight",
+   "width": 3.2,
+   "height": 1.05
+  },
+  {
+   "type": "monitor",
+   "id": "side_monitor",
+   "position": [
+    -4.6,
+    -1.0,
+    1.7
+   ],
+   "rotation_deg": -55,
+   "size": [
+    2.0,
+    1.125
+   ],
+   "mount": "floor",
+   "content": "data"
+  },
+  {
+   "type": "truss",
+   "id": "truss_back",
+   "position": [
+    0,
+    -1.8,
+    4.6
+   ],
+   "length": 10
+  },
+  {
+   "type": "light_panel",
+   "id": "panel_l",
+   "position": [
+    -2,
+    -1.8,
+    4.2
+   ],
+   "rotation_deg": [
+    -60,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "light_panel",
+   "id": "panel_r",
+   "position": [
+    2,
+    -1.8,
+    4.2
+   ],
+   "rotation_deg": [
+    -60,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "pendant",
+   "id": "pendant_c",
+   "position": [
+    0,
+    -1.8,
+    4.45
+   ],
+   "drop": 1.0
+  },
+  {
+   "type": "led_strip",
+   "id": "riser_glow",
+   "position": [
+    -2.5,
+    0.92,
+    0.02
+   ],
+   "length": 5.0,
+   "color": [
+    1.0,
+    0.5,
+    0.15
+   ]
+  },
+  {
+   "type": "window",
+   "id": "city_window",
+   "position": [
+    5.8,
+    1.0,
+    2.0
+   ],
+   "rotation_deg": 80,
+   "size": [
+    3.0,
+    2.0
+   ]
+  },
+  {
+   "type": "plant",
+   "id": "plant_l",
+   "position": [
+    -3.2,
+    0.8,
+    0
+   ]
+  },
+  {
+   "type": "set_dressing",
+   "id": "shelf_r",
+   "position": [
+    4.2,
+    -2.0,
+    0
+   ],
+   "rotation_deg": 40,
+   "kind": "shelf",
+   "size": [
+    1.4,
+    0.4,
+    2.2
+   ]
+  },
+  {
+   "type": "set_dressing",
+   "id": "demo_pad",
+   "position": [
+    0.6,
+    0.35,
+    1.2
+   ],
+   "kind": "turntable",
+   "size": [
+    0.4,
+    0.4,
+    0.04
+   ]
+  },
+  {
+   "type": "stool",
+   "id": "stool_guest",
+   "position": [
+    2.6,
+    0.2,
+    0.15
+   ]
+  },
+  {
+   "type": "bench",
+   "id": "side_bench",
+   "position": [
+    -2.6,
+    1.6,
+    0
+   ],
+   "width": 1.6,
+   "label": "DEMO"
+  }
+ ],
+ "marks": {
+  "seat_left": {
+   "position": [
+    -0.8,
+    -0.3,
+    0.15
+   ],
+   "facing_deg": -5,
+   "seat": "stand"
+  },
+  "seat_right": {
+   "position": [
+    0.8,
+    -0.3,
+    0.15
+   ],
+   "facing_deg": 5,
+   "seat": "stand"
+  }
+ },
+ "screens": {
+  "backdrop": {
+   "module": "backdrop"
+  },
+  "monitor": {
+   "module": "side_monitor",
+   "primary": true
+  }
+ },
+ "anchors": {
+  "demo": {
+   "position": [
+    0.6,
+    0.35,
+    1.24
+   ],
+   "surface": "desk"
+  }
+ },
+ "camera_zone": {
+  "min": [
+   -6,
+   1.2,
+   0.4
+  ],
+  "max": [
+   6,
+   10,
+   4.0
+  ]
+ },
+ "camera_main": [
+  0,
+  7.0,
+  1.7
+ ]
+}

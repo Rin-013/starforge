@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "starforge"
 version = "0.1.0"
-description = "Open-source Robot <-> VTuber 3D broadcast stage, animation, real-time studio lighting, and visual cinematography engine"
+description = "One animation engine for AI agents to drive: script, storyboard, performance, cameras, lighting, render, edit, and a live avatar stage"
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
@@ -20,14 +20,14 @@ Issues = "https://github.com/Rin-013/starforge/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+studio = ["pydantic>=2", "jsonschema>=4", "soundfile", "av", "opencv-python", "Pillow", "scipy"]
 live = ["aiohttp>=3.9"]
 
 [tool.setuptools.packages.find]
-include = ["starforge_core*", "starforge_live*"]
+include = ["starforge*"]
 
 [tool.setuptools.package-data]
-starforge_core = ["poses.json"]
-starforge_live = ["room.json", "web/**/*"]
+starforge = ["**/*.json", "live/web/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

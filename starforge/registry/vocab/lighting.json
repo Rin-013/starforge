@@ -1,0 +1,11 @@
+{
+  "schema": "starforge.vocab.lighting/1",
+  "description": "Human descriptions for the studio lighting presets. The preset list and light parameters come from starforge.component('studio_lighting') at describe time; this file only adds intent.",
+  "presets": {
+    "broadcast_neutral": {"desc": "Balanced broadcast look: soft key, cool fill, warm rim strip and a desk practical. The default.", "mood": "neutral"},
+    "dramatic_reveal": {"desc": "High key-to-fill contrast, darker world and heavier haze. Reveals, verdicts, cold opens.", "mood": "tension"},
+    "chaos_overdrive": {"desc": "Cool key against hot amber rim and practical, densest haze. Peak chaos and punchlines.", "mood": "chaos"},
+    "warm_archival": {"desc": "Warmer key and rim, lighter haze. Flashbacks, archive and reflective segments.", "mood": "nostalgia"}
+  },
+  "transition": {"param": "transition", "unit": "seconds", "default": 0.35, "desc": "Cross-fade time between presets on the lighting track"}
+}

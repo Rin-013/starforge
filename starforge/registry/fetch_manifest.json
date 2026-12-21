@@ -1,0 +1,39 @@
+{
+  "schema": "starforge.fetch_manifest/1",
+  "description": "Every one-time download the engine may need: url, sha256, licence and size, plus where the fetched file lives. The engine never downloads at run time; doctor checks each entry (pinned or not, present or not, sha256 of the local file). An entry without sha256 is reported as W_FETCH_UNPINNED until someone records the hash of the copy they fetched. The owner may move this file to config/starforge.fetch_manifest.json; doctor reads that location first.",
+  "entries": [
+    {
+      "id": "rhubarb",
+      "component": "lipsync",
+      "what": "Rhubarb Lip Sync 1.14.0 (Windows release zip)",
+      "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip",
+      "sha256": "62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3",
+      "size": 87374842,
+      "licence": "MIT (bundled deps BSD/Boost)",
+      "local": "tools/rhubarb/download/Rhubarb-Lip-Sync-1.14.0-Windows.zip",
+      "required": true
+    },
+    {
+      "id": "faster_whisper_small",
+      "component": "replay.cues.word_timings",
+      "what": "faster-whisper 'small' model (CTranslate2 weights) for word timings",
+      "url": "https://huggingface.co/Systran/faster-whisper-small",
+      "sha256": null,
+      "size": null,
+      "licence": "MIT",
+      "local": "output/.starforge/models/faster-whisper",
+      "required": false
+    },
+    {
+      "id": "trellis_weights",
+      "component": "props_trellis",
+      "what": "TRELLIS image-to-3D weights",
+      "url": "https://huggingface.co/JeffreyXiang/TRELLIS-image-large",
+      "sha256": null,
+      "size": null,
+      "licence": "MIT",
+      "local": null,
+      "required": false
+    }
+  ]
+}

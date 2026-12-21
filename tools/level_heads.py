@@ -31,9 +31,9 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from starforge_live.footik import quats_from_matrices  # noqa: E402
-from starforge_live.retarget import Clip, matrices  # noqa: E402
-from starforge_live.rig import load_rig  # noqa: E402
+from starforge.live.footik import quats_from_matrices  # noqa: E402
+from starforge.live.retarget import Clip, matrices  # noqa: E402
+from starforge.live.rig import load_rig  # noqa: E402
 
 LEVEL = -3.0  # degrees: the slow part of her head pitch is lifted to this, never lowered
 SLOW = 1.0  # seconds: the window of the slow part

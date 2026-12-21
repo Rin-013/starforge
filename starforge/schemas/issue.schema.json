@@ -1,0 +1,182 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/issue",
+ "title": "starforge.issue/1",
+ "$defs": {
+  "PatchOp": {
+   "additionalProperties": false,
+   "description": "One RFC 6902 JSON Patch operation.",
+   "properties": {
+    "op": {
+     "description": "RFC 6902 operation.",
+     "enum": [
+      "add",
+      "remove",
+      "replace",
+      "move",
+      "copy",
+      "test"
+     ],
+     "title": "Op",
+     "type": "string"
+    },
+    "path": {
+     "description": "JSON Pointer.",
+     "title": "Path",
+     "type": "string"
+    },
+    "value": {
+     "anyOf": [
+      {},
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Value for add/replace/test.",
+     "title": "Value"
+    },
+    "from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Source pointer for move/copy.",
+     "title": "From"
+    }
+   },
+   "required": [
+    "op",
+    "path"
+   ],
+   "title": "PatchOp",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "One machine-readable problem. Validators never raise mid-way; they return a list of these.",
+ "properties": {
+  "code": {
+   "description": "Stable code: E_* error, W_* warning, I_* info.",
+   "examples": [
+    "E_UNKNOWN_GESTURE"
+   ],
+   "pattern": "^[EWI]_[A-Z0-9_]+$",
+   "title": "Code",
+   "type": "string"
+  },
+  "severity": {
+   "description": "error blocks the stage; warning and info do not.",
+   "enum": [
+    "error",
+    "warning",
+    "info"
+   ],
+   "title": "Severity",
+   "type": "string"
+  },
+  "path": {
+   "description": "JSON Pointer into the checked document ('' = whole document).",
+   "examples": [
+    "/tracks/gestures/3/gesture"
+   ],
+   "title": "Path",
+   "type": "string"
+  },
+  "message": {
+   "description": "Human-readable explanation.",
+   "title": "Message",
+   "type": "string"
+  },
+  "got": {
+   "anyOf": [
+    {},
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "The offending value.",
+   "title": "Got"
+  },
+  "allowed_ref": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Where the allowed values live.",
+   "examples": [
+    "starforge://capabilities#/gestures"
+   ],
+   "title": "Allowed Ref"
+  },
+  "did_you_mean": {
+   "anyOf": [
+    {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Closest valid values.",
+   "title": "Did You Mean"
+  },
+  "fix": {
+   "anyOf": [
+    {
+     "items": {
+      "$ref": "#/$defs/PatchOp"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "JSON Patch that repairs the problem.",
+   "title": "Fix"
+  },
+  "auto_fixable": {
+   "default": false,
+   "description": "True when 'fix' is safe to apply without review.",
+   "title": "Auto Fixable",
+   "type": "boolean"
+  },
+  "source": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Validator that produced the issue.",
+   "title": "Source"
+  }
+ },
+ "required": [
+  "code",
+  "severity",
+  "path",
+  "message"
+ ],
+ "type": "object"
+}

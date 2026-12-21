@@ -4,7 +4,7 @@
 
     python tools/build_turns.py AVATAR.vrm DATA_IN DATA_OUT KIND=PATH [KIND=PATH ...]
 
-KIND names a family of BVH files (accad, lafan1 or interact, as starforge_live.bvh reads them) and PATH a BVH file or
+KIND names a family of BVH files (accad, lafan1 or interact, as starforge.live.bvh reads them) and PATH a BVH file or
 a folder of them. DATA_OUT (a new folder) gets a copy of DATA_IN's matched/, clips/, acts/ and look.json without the
 turn clips of its matched/, and in their place the recorded turns kept here, each with its mirror image (which turns
 her the other way), and set_turns.json: where every one came from, its numbers and the limits it was held to.
@@ -44,11 +44,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_starts import calm_arms  # noqa: E402
-from starforge_live import bvh  # noqa: E402
-from starforge_live.clipwalk import Track  # noqa: E402
-from starforge_live.retarget import (TO_ENGINE, Clip, despiked, joint_positions, matrices, mirrored, planted_frames,  # noqa: E402
+from starforge.live import bvh  # noqa: E402
+from starforge.live.clipwalk import Track  # noqa: E402
+from starforge.live.retarget import (TO_ENGINE, Clip, despiked, joint_positions, matrices, mirrored, planted_frames,  # noqa: E402
                                      retarget, runs)
-from starforge_live.rig import Rig, load_rig  # noqa: E402
+from starforge.live.rig import Rig, load_rig  # noqa: E402
 
 PROFILES = {"accad": bvh.ACCAD, "lafan1": bvh.LAFAN1, "interact": bvh.INTERACT}
 TURN, REACH, STAND, STILL = math.radians(25.0), 0.45, 0.6, 0.15  # rad, m, s, m/s

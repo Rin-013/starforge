@@ -4,8 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
-from starforge_core.schema import quat_from_axis_angle
-from starforge_live import contract
+from starforge.core.schema import quat_from_axis_angle
+from starforge.live import contract
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,7 +54,7 @@ def test_gaze_names_the_point_she_looks_at_in_the_stage_s_convention():
 
 
 def test_default_room_is_well_formed():
-    room = json.loads((ROOT / "starforge_live" / "room.json").read_text(encoding="utf-8"))
+    room = json.loads((ROOT / "starforge" / "live" / "room.json").read_text(encoding="utf-8"))
     lo, hi = np.array(room["walkable"]["min"]), np.array(room["walkable"]["max"])
     assert np.all(lo < hi)
     for spot in room["spots"].values():

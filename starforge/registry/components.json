@@ -1,0 +1,291 @@
+{
+  "schema": "starforge.components/1",
+  "description": "Static metadata for every Starforge component. Never discovered by importing a component (several need warp, bpy or a GPU venv). Entries with registered=false are not loadable through starforge.component() yet.",
+  "runtimes": {
+    "base": "Base CPython 3.10 (numpy, pydantic, jsonschema, soundfile, PyAV, opencv, Pillow)",
+    "venv-newton": "Newton/warp virtualenv (Python 3.13, CUDA)",
+    "blender": "Blender 4.5 bundled Python (bpy); run as blender -b --python <script> -- ...",
+    "embedded-3.13": "tools/starforge-python embedded CPython 3.13.5 (Pillow only)"
+  },
+  "components": {
+    "replay": {
+      "kind": "pkg",
+      "description": "Deterministic replay clock, frame-accurate clip access, dialogue cues, source-audio policy and program renderer (full-screen, monitor feed, 9:16).",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": "cues.word_timings loads faster-whisper weights; offline once cached (local_files_only)"
+      },
+      "writes": [
+        "<out> program frames and mp4",
+        "word-timing cache"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": "Renderer has no CLI; STUDIO event payloads are passed through unchecked.",
+      "inputs": [
+        "replay program.json"
+      ],
+      "outputs": [
+        "mp4",
+        "<out>.studio_cues.json"
+      ]
+    },
+    "telestrator": {
+      "kind": "pkg",
+      "description": "Animated telestration (circles, arrows, trajectories, freehand, crosses, highlights, labels) in normalized coordinates through crop and letterbox.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null
+    },
+    "broadcast": {
+      "kind": "pkg",
+      "description": "Theme-driven broadcast graphics: replay bug, status/speed/clock, lower thirds, score cards, rankings, title cards.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "partial",
+      "reason": "score_card hard-codes a 0..10 scale; no data-defined graphic templates."
+    },
+    "ingest": {
+      "kind": "pkg",
+      "description": "Clip acquisition (yt-dlp + FFmpeg) with a per-clip rights record.",
+      "runtime": "base",
+      "network": {
+        "required": true,
+        "what": "downloads source clips with yt-dlp"
+      },
+      "writes": [
+        "<show clips dir>/<clip-id>/ (media + rights record)"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0 (yt-dlp: Unlicense; clip rights per rights record)",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": "Each clip's own rights record decides whether it may be published."
+    },
+    "lighting": {
+      "kind": "pkg",
+      "description": "2.5D relighting of sprites and plates from the studio lighting rig (screen-space lights).",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null
+    },
+    "studio_lighting": {
+      "kind": "pkg",
+      "description": "Studio lighting core: Kelvin area lights, principled BRDF, LTC area-light evaluation, presets, timed mood keyframes, inverse lighting solver. numpy only.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [
+        "lighting_rig.json (when saved)"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null,
+      "outputs": [
+        "lighting_rig.json"
+      ]
+    },
+    "captions": {
+      "kind": "pkg",
+      "description": "Caption overlay renderer for spoken captions.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "partial",
+      "reason": "Two word-timing formats."
+    },
+    "edit": {
+      "kind": "pkg",
+      "description": "Frame-accurate episode assembly of a JSON rundown (cut/dip/sting transitions, loudness-normalised audio, chapters) into a finished mp4.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [
+        "<out>.mp4",
+        "<out>.report.json",
+        "<out>.chapters.txt"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0 (FFmpeg on PATH)",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null,
+      "inputs": [
+        "rundown.json"
+      ],
+      "outputs": [
+        "mp4",
+        "report.json",
+        "chapters.txt"
+      ]
+    },
+    "expressions": {
+      "kind": "pkg",
+      "description": "VRM expression evaluation: morph-target weights from expression and viseme channels (pure Python).",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null
+    },
+    "vrm_validation": {
+      "kind": "pkg",
+      "description": "Pure-data VRM 0.x/1.0 ingestion: GLB framing, humanoid bones, normalized expression binds, declared commercial usage.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": "Not a licence clearance tool: usage declaration alone does not clear licence terms."
+    },
+    "cache_validation": {
+      "kind": "pkg",
+      "description": "Motion cache (motion_cache.npz + manifest) loader and validator for the 21-joint motion schema.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": "Motion schema has no fingers, jaw, upperChest or toes."
+    },
+    "lipsync_rhubarb": {
+      "kind": "pkg",
+      "description": "Rhubarb Lip Sync adapter: mouth cues to viseme channels.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [
+        "per-actor viseme cache"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0 (Rhubarb Lip Sync: MIT)",
+      "commercial_ok": true,
+      "status": "partial",
+      "reason": "Per-actor cache only, not per line; superseded by starforge.lipsync (starforge.visemes/1)."
+    },
+    "props_manifest": {
+      "kind": "pkg",
+      "target": "starforge.props.manifest",
+      "registered": false,
+      "description": "Prop asset manifest schema, provenance tracking and binary PLY/GLB header validation.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [
+        "prop manifest JSON"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null
+    },
+    "props_trellis": {
+      "kind": "pkg",
+      "target": "starforge.props.trellis_factory",
+      "registered": false,
+      "description": "TRELLIS image-to-3D prop generator (Gaussian splat .ply + PBR .glb).",
+      "runtime": "base",
+      "requires": [
+        "torch (CUDA)",
+        "trellis package",
+        "nvdiffrast",
+        "diff-gaussian-rasterization"
+      ],
+      "network": {
+        "required": true,
+        "what": "one-time TRELLIS weight download from Hugging Face"
+      },
+      "writes": [
+        "<out>/<prop-id>/ (.ply, .glb, manifest)"
+      ],
+      "gpu": true,
+      "licence": "Weights MIT; runtime deps nvdiffrast (NVIDIA Source Code License, non-commercial) and diff-gaussian-rasterization (Inria, research only)",
+      "commercial_ok": false,
+      "status": "blocked",
+      "reason": "Props generated through the TRELLIS runtime are blocked from published episodes until a clean runtime is audited. local-models/TRELLIS/LICENSE_RECORD.json covers the weights only.",
+      "licence_ref": "local-models/TRELLIS/LICENSE_RECORD.json",
+      "runtime_blocked_deps": [
+        "nvdiffrast (NVIDIA SCL, NC)",
+        "diff-gaussian-rasterization (Inria research)"
+      ]
+    },
+    "unity_bridge": {
+      "kind": "pkg",
+      "target": "starforge.props.unity_bridge",
+      "registered": false,
+      "description": "Portable motion/prop bundle export for the Unity scene player.",
+      "runtime": "base",
+      "network": {
+        "required": false,
+        "what": null
+      },
+      "writes": [
+        "new export bundle directory"
+      ],
+      "gpu": false,
+      "licence": "Apache-2.0",
+      "commercial_ok": true,
+      "status": "partial",
+      "reason": "Unity track frozen: tests kept green, no new work."
+    }
+  }
+}

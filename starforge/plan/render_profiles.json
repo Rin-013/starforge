@@ -1,0 +1,10 @@
+{
+  "schema": "starforge.render_profiles/1",
+  "description": "Render profiles for plan_shots / render_preview / render_final. width/height go into the compiled render doc; renderer_profile is passed to the renderer as --profile. cost is the time model behind plan_shots 'estimate' (seconds = startup_s + per_frame_s * frames), recalibrated 2026-12-02 from real preview renders of the shared desk set through render_preview (3 stills: ~2 s Blender wall time, render_seconds 1.16; 1 still: ~2 s); final is scaled by pixel count and is an estimate until a final render is measured. Preview limits keep agent previews short on the shared GPU.",
+  "profiles": {
+    "preview": {"width": 640, "height": 360, "renderer_profile": "preview", "max_stills": 12, "max_frames": 240,
+                "cost": {"startup_s": 2.0, "per_frame_s": 0.4}, "timeout_s": 1800},
+    "final": {"width": 1920, "height": 1080, "renderer_profile": "final", "chunk_frames": 480,
+              "cost": {"startup_s": 5.0, "per_frame_s": 3.0}, "timeout_s": 21600}
+  }
+}

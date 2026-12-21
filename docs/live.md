@@ -1,7 +1,7 @@
 # Live stage
 
 A Python motion source drives the avatar at 60 Hz; a browser page draws her in her room
-(three.js + three-vrm, all libraries vendored in `starforge_live/web/vendor/`, no network needed).
+(three.js + three-vrm, all libraries vendored in `starforge/live/web/vendor/`, no network needed).
 
 For rehearsal, click the floor to walk and press Space to stop. Keys 1 to 6 select the centre, desk, window,
 bed, shelf and tank. W waves, R raises a hand, H offers a hand and C cycles cameras. Recorder mode ignores keys.
@@ -17,7 +17,7 @@ One git-ignored file at the repo root, `live.local.json`:
 - `avatar`: the VRM to load (served at `/avatar.vrm`, never copied).
 - `data`: a private folder for local data (never committed). A `look.json` in it sets how she is drawn (her shade
   colours, ink lines, rim light, the limit on the room's light, the drawing scale; the keys are listed at the top of
-  `starforge_live/web/look.js`). Without it she is drawn as her model file says.
+  `starforge/live/web/look.js`). Without it she is drawn as her model file says.
 - `port`: the HTTP port; the server binds to 127.0.0.1 only.
 - `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
 - `mind` (optional): who chooses what she does, see "A mind chooses".
@@ -25,13 +25,13 @@ One git-ignored file at the repo root, `live.local.json`:
 ## Start
 
 ```
-python -m starforge_live
+python -m starforge.live
 ```
 
 Then open `http://127.0.0.1:<port>/` (the wide camera). Other cameras: `?cam=follow` (keeps her
 framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `walk_to`.
 
-What drives her is `SOURCE_FACTORY` in `starforge_live/server.py`: `clipwalk.walker`. She idles, and walks
+What drives her is `SOURCE_FACTORY` in `starforge/live/server.py`: `clipwalk.walker`. She idles, and walks
 to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`, `reset`).
 If the `data` folder holds motion clips (`clips/walk.npz`, `turn_left*.npz`, `turn_right*.npz`, `idle*.npz`, each a
 `retarget.Clip`) she moves by playing them along her planned path (`clipwalk.ClipController`); without them the
@@ -91,7 +91,7 @@ second of forward travel at her current speed, up to 0.8 m of clear floor. Repea
 The room acknowledges stand_still immediately and reports completion after a second of observed stillness.
 
 The model is two networks in plain numpy, one for her hips, back, legs and root motion, one for her neck, head and
-arms that reads the first one's next pose; the file's layout is written at the top of `starforge_live/learned.py`.
+arms that reads the first one's next pose; the file's layout is written at the top of `starforge/live/learned.py`.
 Where she goes is the model's root motion; the floor the planner keeps her hips off stops her. A foot the model says
 stands keeps the floor point it landed on, and one that lifts sheds the difference over a quarter second; the legs
 are then solved to the feet as the clip controller solves them (`footlayer.FootLayer`: the leg IK, the hips' sink and
@@ -103,7 +103,7 @@ With `learned/steer.npz` beside `learned/walk.npz` a small policy network sets t
 of the planner's goal numbers going in as they are. It sees her state (the model's own 85 numbers), the way's 15 goal
 numbers, where the way ends in her frame and its own last action, and gives the changes to the 15 goal numbers (held
 within the ranges the file stores) and how much of each style she walks in, a blend. A policy that gives no change
-leaves the planner's numbers as they are. The file's layout is written at the top of `starforge_live/learned.py`;
+leaves the planner's numbers as they are. The file's layout is written at the top of `starforge/live/learned.py`;
 without the file the walker uses its own style.
 The steering policy changes only the lower body's style. The neck, head and arms use its base style and ease
 toward the captured standing pose every 30 Hz update, from 1.5% in stride to 9.5% at rest. That correction feeds
@@ -123,7 +123,7 @@ room; on the stage the way is the planner's curve round the furniture.
 Nobody has to steer her. With `"mind": {"url": "ws://127.0.0.1:<port>", "name": "<what she is called>"}` in
 `live.local.json`, the stage joins that WebSocket as a game speaking the
 [Neuro API](https://github.com/VedalAI/neuro-sdk/blob/main/API/SPECIFICATION.md) and keeps trying while nobody
-listens there (`starforge_live/world.py`):
+listens there (`starforge/live/world.py`):
 
 - on joining it sends `startup`, registers the actions that exist, one silent `context` line saying where she is
   and which places the room has, and one `starforge/state`;
@@ -136,7 +136,7 @@ listens there (`starforge_live/world.py`):
   `"leave"`, seconds: a clip captured on another body starts and ends in that body's rest, so over its first `enter`
   seconds it is faded in from the pose she shows and over its last `leave` seconds faded out into her own, each bone
   along the shortest arc, and the same act sent again while it plays goes on from its hold); `look_at {"spot": ...}`, `look_away` and `stop_act {"name": ...}` when the body
-  has layers (`starforge_live/layers.py`). A description says what she can do as a plain verb phrase that can
+  has layers (`starforge/live/layers.py`). A description says what she can do as a plain verb phrase that can
   follow "I", with the action's parameter in braces (`walk over to the {place}`), so a mind can read each action
   and each of its values as one sentence of hers; an act's description in `acts.json` is best written the same way;
 - the mind may send an `action` whenever it wants and as often as it wants, and gets its `action/result` at once (a
@@ -161,7 +161,7 @@ The page's clicks and the recorder's scripts still work; they are for testing.
 
 ## Recorded motion
 
-Motion capture in BVH files is a source for the same retargeter as everything else (`starforge_live/bvh.py`):
+Motion capture in BVH files is a source for the same retargeter as everything else (`starforge/live/bvh.py`):
 
 ```python
 motion = bvh.read("take.bvh")
@@ -288,7 +288,7 @@ the picture.
 ## Record
 
 ```
-python -m starforge_live.record <seconds> <out.mp4> [script.json]
+python -m starforge.live.record <seconds> <out.mp4> [script.json]
 ```
 
 Starts its own server and headless Chrome on the card named by `gpu` (it refuses any other card), steps

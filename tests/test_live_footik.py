@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from starforge_core.schema import quat_rotate_vec
-from starforge_live.footik import MAX_REACH, aim, basis, max_hips_height, quats_from_matrices, rot_pow, rot_x, rot_y, rot_z, two_bone_ik
+from starforge.core.schema import quat_rotate_vec
+from starforge.live.footik import MAX_REACH, aim, basis, max_hips_height, quats_from_matrices, rot_pow, rot_x, rot_y, rot_z, two_bone_ik
 
 
 def test_two_bone_ik_reaches_bends_toward_the_hint_and_never_locks():

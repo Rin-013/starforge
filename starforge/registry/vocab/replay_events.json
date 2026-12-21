@@ -1,0 +1,47 @@
+{
+  "schema": "starforge.vocab.replay_events/1",
+  "description": "Field reference for replay program events. The set of types and allowed speeds come from starforge.replay.timeline at describe time; this file documents their fields (mirrors timeline.validate_events).",
+  "common": {
+    "id": "string, unique within the program",
+    "type": "event type",
+    "at": "presentation time in seconds >= 0, or a cue reference {cue, edge|word|phrase, offset} resolved by starforge.replay.cues before validation"
+  },
+  "drawing_common": {
+    "color": "#RRGGBB (default #FACC15)",
+    "draw_duration": "seconds 0..30 to animate the stroke on (default 0.5)",
+    "width": "stroke width px 1..64 (default 6)",
+    "duration": "optional seconds 0..3600 before auto-clear",
+    "layer": "string layer name (default 'analysis'), cleared by 'clear'"
+  },
+  "types": {
+    "seek":        {"desc": "Move the source clock to a time (output clock keeps running)", "fields": {"source_time": "seconds >= 0, <= clip duration"}},
+    "pause":       {"desc": "Hold the current source frame", "fields": {}},
+    "play":        {"desc": "Resume playback", "fields": {"speed": "allowed speed (default 1)"}},
+    "replay":      {"desc": "Play a source range again", "fields": {"start": "seconds >= 0", "end": "seconds > start, <= clip duration", "speed": "allowed speed (default 1)", "end_state": "paused|play|loop (default paused)"}},
+    "step":        {"desc": "Step whole source frames while paused", "fields": {"frames": "integer -1000..1000, not 0"}},
+    "speed":       {"desc": "Change playback rate", "fields": {"speed": "allowed speed"}},
+    "circle":      {"desc": "Animated ellipse", "fields": {"center": "[x, y] in 0..1", "radius": "number or [rx, ry] in (0, 1]"}},
+    "arrow":       {"desc": "Animated arrow", "fields": {"from": "[x, y]", "to": "[x, y]", "via": "optional [x, y] control point"}},
+    "trajectory":  {"desc": "Smoothed path through points", "fields": {"points": "2..2000 [x, y] pairs"}},
+    "freehand":    {"desc": "Raw hand-drawn stroke", "fields": {"points": "2..2000 [x, y] pairs"}},
+    "cross":       {"desc": "X mark", "fields": {"center": "[x, y]", "size": "0.005..0.5 (default 0.04)"}},
+    "highlight":   {"desc": "Highlighted rectangle", "fields": {"rect": "[x, y, w, h] inside 0..1"}},
+    "label":       {"desc": "Text label", "fields": {"position": "[x, y]", "text": "1..80 characters"}},
+    "clear":       {"desc": "Fade out drawings", "fields": {"layer": "optional layer name", "fade": "seconds 0..5 (default 0.15)"}},
+    "erase":       {"desc": "Remove specific drawings", "fields": {"target": "event id or list of ids (must exist)"}},
+    "lower_third": {"desc": "Name/role strap", "fields": {"duration": "seconds 0.1..600", "presenter": "presenter id; name and role come from the profile (this or name is required)", "name": "string 1..120, overrides the profile name", "role": "string 1..120, overrides the show role", "tag": "optional string 1..120"}},
+    "score_card":  {"desc": "Score card graphic with animated bars", "fields": {"duration": "seconds 0.1..600", "data": "object: dimensions (1..10 [label, value] pairs; value null or 0..scale_max), scale_max (number > 0, default 10), total (null or 0..total_max), total_max (default 50), title, subtitle, total_label, verdict (strings), bar_thresholds (list of {max, colour}; default [{max: 0.2*scale_max, colour: status_red}]), bar_colour (default gold); colours are theme keys or #RRGGBB"}},
+    "rankings":    {"desc": "Rankings table", "fields": {"duration": "seconds 0.1..600", "title": "optional string 1..120", "rows": "1..12 objects {title (required string), rank (integer >= 1 or short label, default position), score (number >= 0 or null), total_max (number > 0, default 50)}"}},
+    "title_card":  {"desc": "Title card", "fields": {"duration": "seconds 0.1..600", "title": "string 1..120 (required)", "subtitle": "optional string 1..120"}},
+    "hide_graphic":{"desc": "Hide a graphic early", "fields": {"target": "id of a graphic event"}},
+    "reframe":     {"desc": "Animated crop of the source", "fields": {"crop": "[x, y, w, h] inside 0..1", "transition": "seconds 0..10 (default 0.6)"}},
+    "gesture":     {"desc": "Studio pass-through: presenter gesture (see gestures)", "fields": {"presenter": "presenter id (alias: actor; one is required)", "gesture": "gesture id (required)", "target": "optional look/point target", "hold": "optional seconds >= 0"}},
+    "camera":      {"desc": "Studio pass-through: camera cut", "fields": {"shot": "camera shot id (alias: camera; one is required)"}},
+    "look":        {"desc": "Studio pass-through: gaze target", "fields": {"presenter": "presenter id (alias: actor; one is required)", "target": "actor|prop|camera|monitor (required)", "hold": "optional seconds >= 0"}}
+  },
+  "layouts": {
+    "fullscreen": "Program fills the output frame",
+    "portrait": "9:16 vertical output (shorts)",
+    "monitor": "Program shown on the studio monitor feed"
+  }
+}

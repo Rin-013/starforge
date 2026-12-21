@@ -1,0 +1,253 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/visemes",
+ "title": "starforge.visemes/1",
+ "$defs": {
+  "VisemeCue": {
+   "additionalProperties": false,
+   "properties": {
+    "start": {
+     "description": "Cue start, line-relative seconds.",
+     "minimum": 0.0,
+     "title": "Start",
+     "type": "number"
+    },
+    "end": {
+     "description": "Cue end, line-relative seconds.",
+     "minimum": 0.0,
+     "title": "End",
+     "type": "number"
+    },
+    "shape": {
+     "description": "Backend mouth shape (Rhubarb A-H, X).",
+     "examples": [
+      "B"
+     ],
+     "title": "Shape",
+     "type": "string"
+    }
+   },
+   "required": [
+    "start",
+    "end",
+    "shape"
+   ],
+   "title": "VisemeCue",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "starforge.visemes/1: smoothed per-frame viseme weights for one line, line-relative.",
+ "properties": {
+  "schema": {
+   "const": "starforge.visemes/1",
+   "description": "Document type.",
+   "title": "Schema",
+   "type": "string"
+  },
+  "line_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Scene line id this file belongs to.",
+   "title": "Line Id"
+  },
+  "wav_sha256": {
+   "description": "sha256 of the line WAV (cache key part).",
+   "pattern": "^[0-9a-f]{64}$",
+   "title": "Wav Sha256",
+   "type": "string"
+  },
+  "text_sha256": {
+   "anyOf": [
+    {
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "sha256 of the transcript text.",
+   "title": "Text Sha256"
+  },
+  "backend": {
+   "description": "Backend id with its pinned version as actually run.",
+   "examples": [
+    "rhubarb-<version>"
+   ],
+   "title": "Backend",
+   "type": "string"
+  },
+  "text": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Transcript given to the backend (None = backend recognised it).",
+   "title": "Text"
+  },
+  "backend_info": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Pinned backend facts: name, version, version_output, exe, exe_sha256, release_zip_sha256, licence...",
+   "title": "Backend Info"
+  },
+  "map": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Shape->channel mapping table used: {id, sha256}.",
+   "title": "Map"
+  },
+  "smoothing": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Smoothing applied: {method, attack_ms, release_ms}.",
+   "title": "Smoothing"
+  },
+  "frame_count": {
+   "anyOf": [
+    {
+     "minimum": 0,
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Number of weight rows.",
+   "title": "Frame Count"
+  },
+  "cache_key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Content-hash cache key this file was stored under.",
+   "title": "Cache Key"
+  },
+  "warnings": {
+   "description": "Backend warnings (Issue shape).",
+   "items": {
+    "type": "object"
+   },
+   "title": "Warnings",
+   "type": "array"
+  },
+  "timebase": {
+   "const": "line_relative_seconds",
+   "default": "line_relative_seconds",
+   "description": "Times are relative to the line start; the consumer adds the line start.",
+   "title": "Timebase",
+   "type": "string"
+  },
+  "frames_fps": {
+   "description": "Rows in weights per second.",
+   "maximum": 240,
+   "minimum": 1,
+   "title": "Frames Fps",
+   "type": "integer"
+  },
+  "duration": {
+   "anyOf": [
+    {
+     "minimum": 0.0,
+     "type": "number"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Line duration, seconds.",
+   "title": "Duration"
+  },
+  "channels": {
+   "description": "Canonical viseme channel names, one per weights column.",
+   "examples": [
+    [
+     "aa",
+     "ih",
+     "ou",
+     "ee",
+     "oh"
+    ]
+   ],
+   "items": {
+    "type": "string"
+   },
+   "minItems": 1,
+   "title": "Channels",
+   "type": "array"
+  },
+  "weights": {
+   "description": "One row per frame.",
+   "items": {
+    "items": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "type": "array"
+   },
+   "title": "Weights",
+   "type": "array"
+  },
+  "cues": {
+   "description": "Raw backend mouth-shape cues.",
+   "items": {
+    "$ref": "#/$defs/VisemeCue"
+   },
+   "title": "Cues",
+   "type": "array"
+  }
+ },
+ "required": [
+  "schema",
+  "wav_sha256",
+  "backend",
+  "frames_fps",
+  "channels",
+  "weights"
+ ],
+ "type": "object"
+}

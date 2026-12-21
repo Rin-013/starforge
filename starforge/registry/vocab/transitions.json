@@ -1,0 +1,9 @@
+{
+  "schema": "starforge.vocab.transitions/1",
+  "description": "Episode assembly transitions (starforge.edit rundown 'transitions[]'). Transitions never change the program length.",
+  "transitions": {
+    "cut":   {"desc": "Hard cut; the default between adjacent items with no transition listed", "fields": {}},
+    "dip":   {"desc": "Last frames//2 of A fade to a colour, first frames - frames//2 of B fade from it", "fields": {"frames": "integer 2..600", "color": "#RRGGBB (default: rundown background)"}},
+    "sting": {"desc": "Overlay (RGBA PNG directory, alpha video or opaque video) whose frame cut_frame lands on B's first frame; sting audio mixed on top", "fields": {"video": "PNG directory or video path", "audio": "optional audio path or null", "cut_frame": "integer sting frame that lands on B's first frame", "gain_db": "number, sting audio gain"}}
+  }
+}

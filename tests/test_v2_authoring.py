@@ -6,16 +6,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import starforge_core
-from starforge_core.authoring import (
+import starforge.core
+from starforge.core.authoring import (
     POSE_LIBRARY,
     StarforgeSpecError,
     author_from_spec,
     get_pose_catalog,
     list_poses,
 )
-from starforge_core.cache_validation import load_motion_cache
-from starforge_core.schema import JOINT_INDEX, save_motion_cache
+from starforge.core.cache_validation import load_motion_cache
+from starforge.core.schema import JOINT_INDEX, save_motion_cache
 
 
 def test_pose_library_has_at_least_15_poses_and_mirror() -> None:
@@ -80,4 +80,4 @@ def test_author_from_spec_layers_gaze_target_pos_and_determinism(tmp_path) -> No
     save_motion_cache(clip_a, tmp_path)
     manifest, arrays = load_motion_cache(tmp_path, project_root=tmp_path)
     assert manifest["num_frames"] == len(arrays["times"])
-    assert starforge_core.list_poses() == list_poses()
+    assert starforge.core.list_poses() == list_poses()

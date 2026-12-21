@@ -1,0 +1,1592 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/issue_codes",
+ "schema": "starforge.issue_codes/1",
+ "description": "Every stable Issue code a Starforge tool can return. severity: error blocks the stage, warning and info do not. auto_fixable: true when Issues with this code carry a JSON Patch 'fix' that is safe to apply unreviewed whenever there is exactly one did_you_mean candidate (the Issue's own auto_fixable field is authoritative). Codes never change meaning; new codes are only added.",
+ "codes": {
+  "E_AVATAR_CANDIDATE_FINAL": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "validate level 'final' (render_final): the avatar's presenter-profile variant is not 'approved' (candidate, unverified, or not a registered variant). did_you_mean/fix name an approved variant of the same presenter; a human approves variants by setting status 'approved' in the profile."
+  },
+  "E_AVATAR_FILE_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar's VRM file does not exist."
+  },
+  "E_AVATAR_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A VRM file could not be parsed (GLB header or JSON chunk)."
+  },
+  "E_AVATAR_LICENCE_UNAUDITED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "production.v3.studio_data",
+   "description": "Commercial VRM meta is insufficient: the avatar lacks an approved canonical presenter-profile variant. An audited sidecar is additional evidence and cannot grant or override registry approval."
+  },
+  "E_AVATAR_NOT_COMMERCIAL": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar's VRM meta does not allow commercial use; it cannot appear in a published episode."
+  },
+  "E_AVATAR_REJECTED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar is marked rejected, by its conformance sidecar or by its presenter-profile variant status."
+  },
+  "E_AVATAR_UNAPPROVED_FINAL": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "validate level 'final' (render_final): the avatar's conformance sidecar is not 'approved' (no audited licence record). Same rule as describe avatars[].publish_ok and presenters[].variants[].publish_ok. Lower levels report W_AVATAR_UNAPPROVED instead."
+  },
+  "E_BACKEND_UNSUPPORTED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "production.v3.studio_vocab",
+   "description": "Strict renderer preflight rejected a known gesture or operation that this backend cannot fully implement. Non-strict rendering uses W_BACKEND_UNSUPPORTED."
+  },
+  "E_BAD_ARGUMENT": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.api",
+   "description": "A tool argument is missing, unknown, of the wrong type or outside its allowed values. 'path' points at the argument."
+  },
+  "E_CACHE_CORRUPT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.cache",
+   "description": "A plan cache entry is damaged (manifest unreadable or an artifact file missing) and could not be moved aside (e.g. a file in it is open). Damaged entries are normally renamed to .broken-* and rewritten automatically; close whatever holds the folder named in 'got' and plan again."
+  },
+  "E_CAMERA_SUBJECT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A camera lock subject has the wrong shape for its shot type (one actor, an actor pair, one prop, or none for wide shots)."
+  },
+  "E_DRAWING_NEVER_SEEN": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate drawing_visibility: a telestrator drawing of a replay program is never on air - no insert shot, wide or fullscreen window shows it between its draw time and the clear/erase/end that removes it. Put an insert (or a wide) on it, or move the drawing. Blocks the preview/final unless a named override says who and why."
+  },
+  "E_DUPLICATE_ID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "Two cast members, lines or props share an id."
+  },
+  "E_EXISTS": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "The output already exists; Starforge never overwrites outputs. Choose a new path. CLI exit code 3."
+  },
+  "E_FETCH_SHA_MISMATCH": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A fetched file's sha256 differs from the fetch-manifest pin."
+  },
+  "E_FILE_MISSING": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A file the scene points at (lighting rig, b-roll, motion clip path) does not exist."
+  },
+  "E_FILE_NOT_FOUND": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A path argument does not exist; did_you_mean lists similar project files."
+  },
+  "E_FILE_UNREADABLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A file exists but could not be read."
+  },
+  "E_GESTURE_CYCLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.controller",
+   "description": "The stage gesture library has an 'extends' cycle; fix starforge/stage/data/gestures.json."
+  },
+  "E_GPU_BUSY": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.jobs.gpu",
+   "description": "The GPU lock (output/.starforge/gpu.lock) stayed held by another live job, or Blender was running outside the engine, for the whole wait. 'got' names the holder. Retry later or raise gpu_wait; stale locks of dead processes are recovered automatically."
+  },
+  "E_GRAPHICS_COMPOSITE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "render_final(background_composite=true): a chunk's broadcast graphics could not be composited on the background worker. That chunk and every later chunk of the job (their face-safe anchors continue it) are marked not ok and the job fails, so a resume re-renders them instead of shipping frames without graphics. (Between-chunk compositing keeps the older W_GRAPHICS_COMPOSITE warning.)"
+  },
+  "E_IMPORT_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "import_scene: the importer could not convert the source (malformed legacy data); the message names the exception. Nothing was written."
+  },
+  "E_IMPORT_UNKNOWN_FORMAT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "import_scene: the source is not a recognised legacy document (build timeline.json, script_v3.json or replay program.json); pass kind= if it is one."
+  },
+  "E_INTERNAL": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A tool crashed on unexpected input; the message names the exception and source line. Please report it."
+  },
+  "E_JOB_ABANDONED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.jobs",
+   "description": "A running job's process died before it finished (crash or closed terminal). Start it again; cached stages are reused."
+  },
+  "E_JOB_CANCELLED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "Result code of a job that was cancelled before it finished."
+  },
+  "E_JOB_NOT_FOUND": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "No job with this id under output/.starforge/jobs (list_jobs lists them)."
+  },
+  "E_JOB_NOT_READY": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "The job has not produced the output this tool needs yet (still running, failed or cancelled)."
+  },
+  "E_JOB_TIMEOUT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.jobs",
+   "description": "A job subprocess (Blender or TTS) exceeded its time limit and was terminated; logs are in the job folder."
+  },
+  "E_JSON": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge",
+   "description": "The file or argument is not valid JSON (message gives line and column)."
+  },
+  "E_LICENCE_BLOCKED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "An asset comes from a blocked component or carries a non-commercial licence; it cannot be published."
+  },
+  "E_LIPSYNC_BACKEND_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The backend ran but reported an error or produced no result."
+  },
+  "E_LIPSYNC_BACKEND_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The backend executable is not installed in the studio."
+  },
+  "E_LIPSYNC_BAD_FPS": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.lipsync",
+   "description": "frames_fps must be an integer from 1 to 240."
+  },
+  "E_LIPSYNC_BAD_LINE_ID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "line_id must be a non-empty string without whitespace."
+  },
+  "E_LIPSYNC_BAD_OUTPUT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The backend output could not be parsed or failed sanity checks."
+  },
+  "E_LIPSYNC_BAD_TEXT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The transcript is not a string."
+  },
+  "E_LIPSYNC_MAP_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The viseme mapping table is malformed."
+  },
+  "E_LIPSYNC_UNKNOWN_BACKEND": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.lipsync",
+   "description": "The lip-sync backend name is not known."
+  },
+  "E_LIPSYNC_WAV_EMPTY": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The audio file has no samples."
+  },
+  "E_LIPSYNC_WAV_NOT_FOUND": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.lipsync",
+   "description": "The audio file does not exist."
+  },
+  "E_LIPSYNC_WAV_UNREADABLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The audio file exists but is not readable audio (WAV/OGG/FLAC)."
+  },
+  "E_MARKER_CYCLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec.timeref",
+   "description": "Markers refer to each other in a loop."
+  },
+  "E_MODEL_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "production.v3.audio.build_data",
+   "description": "Required TTS, Whisper or voice-prompt weights are absent from the project-local offline model cache. Provision the named cache before synthesis."
+  },
+  "E_NOT_A_SCENE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "The file is not a starforge.scene/1 document (top-level 'schema'); scene tools never edit or auto-fix other files, whatever 'force' says."
+  },
+  "E_NOT_IMPLEMENTED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "The tool or schema is on the roadmap but not built yet (status: planned). CLI exit code 4."
+  },
+  "E_NO_PROFILE_VOICE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "voice 'profile' was requested but the presenter profile has no voice (or the cast member is not a presenter)."
+  },
+  "E_OUTPUT_EXISTS": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "The renderer's --out directory already exists; renders are never overwritten, choose a new directory."
+  },
+  "E_OVERLAP_LIMIT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "More lines overlap at once than captions can show (captions.max_simultaneous, default 3)."
+  },
+  "E_PARAM_VALUE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A gesture parameter value is outside what describe allows (e.g. side must be left|right); the fix proposes the nearest allowed value."
+  },
+  "E_PATCH_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate.jsonpatch",
+   "description": "A JSON Patch operation is malformed (unknown op, missing path/value/from). Path points into the patch: /<op index>/<field>."
+  },
+  "E_PATCH_PATH": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate.jsonpatch",
+   "description": "A JSON Patch operation targets a pointer that does not exist (or an index out of range). Path points into the patch."
+  },
+  "E_PATCH_TEST_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate.jsonpatch",
+   "description": "A JSON Patch 'test' operation found a different value; the patch was not applied."
+  },
+  "E_PATH_OUTSIDE_STUDIO": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge",
+   "description": "A path resolves outside the studio folder; tools only read and write project-relative paths."
+  },
+  "E_PATH_PROTECTED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "Agents may only write under the writable folders (output/ by default, see the result's 'writable'); engine code, show data, presenters, assets, production, external code, tests and top-level dot-files are protected."
+  },
+  "E_PLAN_AUDIO_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots tts='reuse': a line has no existing audio (lines[].timing.audio missing or not a file) and reuse never synthesizes."
+  },
+  "E_PLAN_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "plan_shots did not produce a render doc; the issues say which stage failed."
+  },
+  "E_PLAN_NOT_READY": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "render_preview / render_final got a plan job that is not finished, has no render doc, or is not render-ready."
+  },
+  "E_PLAN_RULES_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "The performance rules (starforge/plan/performance_rules.json merged with the 'rules' argument) are unreadable, have an unknown section or key, or break get_schema name=performance_rules (wrong type, out-of-range value, reversed range). The path points under /rules; the fix restores the default value. Nothing was planned."
+  },
+  "E_PLAN_STALE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "render_preview / render_final with job_id: the scene file the plan job was made from has changed since (its rev differs from the job's scene_rev), so the render would show an old revision. Run plan_shots(path=...) again and render that job (or pass path= instead of job_id)."
+  },
+  "E_PRESENTER_PROFILE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A presenters/<id>/profile.json failed to load."
+  },
+  "E_PREVIEW_OVER_FACE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate preview_report: the preview's report.json lists a graphic over a presenter's face (over_face_issues) for a segment the final would render. Fix the framing or graphic and re-preview, or record a named override (who and why)."
+  },
+  "E_PREVIEW_RENDER_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate preview_report: a preview render of the segment failed (report.json failed_renders), so the preview cannot vouch for the final's picture. Re-run the preview, or record a named override."
+  },
+  "E_PREVIEW_RENDER_ISSUE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate preview_report: the preview's report.json lists a render issue (render_issues; W_VRM_VALIDATION excepted) for a segment the final would render. Fix it and re-preview, or record a named override."
+  },
+  "E_PREVIEW_REPORT_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate preview_report: the preview run has no readable report.json (or it has no segments), so nothing vouches for the picture. Build the preview report first, or record a named override."
+  },
+  "E_PREVIEW_REPORT_NO_SEGMENT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate preview_report: the preview's report.json has no entry for a segment the final would render (not rendered or not reported). Preview and report that segment, or record a named override."
+  },
+  "E_PROFILE_AVATAR": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A presenter profile's avatar block breaks profile.schema.json (variants missing or not objects, a variant without 'vrm', a bad variant id or status, or 'default' not naming a variant)."
+  },
+  "E_QA_AUDIO_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "A line's timing.audio WAV does not exist; re-run the audio stage."
+  },
+  "E_QA_AUDIO_UNREADABLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "An audio file given to or found by run_qa cannot be decoded."
+  },
+  "E_QA_CLIPPING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "audio.clipping: samples over full scale or a run of consecutive full-scale samples; for a line WAV the fix lowers lines[i].gain by 3 dB."
+  },
+  "E_QA_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "run_qa: at least one quality gate failed; the result still carries the full starforge.qa/1 report (gates[], issues[], next_steps)."
+  },
+  "E_QA_GATE_CRASHED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "A quality gate raised internally; it reports fail (never a silent pass) with the exception and source line."
+  },
+  "E_QA_LIPSYNC_OFFSET": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.offset: the mouth-open envelope lags (positive, late) or leads (negative, early) the voice loudness envelope by more than max_lag_frames; the fix_hint names the line and the shift."
+  },
+  "E_QA_LOUDNESS_OFF_TARGET": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "audio.loudness: integrated loudness is outside target +- tolerance (target from run_qa thresholds, the assembler report, the scene audio, or the assembler default), or the file is silent."
+  },
+  "E_QA_MEASUREMENT_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "A measurement tool failed (e.g. FFmpeg ebur128 missing for audio.loudness); see doctor."
+  },
+  "E_QA_TRUE_PEAK_OVER": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "audio.loudness: true peak is over the ceiling (scene audio.true_peak_db / assembler true_peak_db)."
+  },
+  "E_QA_VISEMES_DURATION_MISMATCH": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.coverage: visemes length (frame_count / fps) differs from the WAV duration by more than the threshold (1 frame)."
+  },
+  "E_QA_VISEMES_FPS_MISMATCH": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.coverage: visemes frames_fps differs from the scene fps; regenerate at the scene fps."
+  },
+  "E_QA_VISEMES_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.coverage: a visemes file cannot be read or fails the starforge.visemes/1 schema."
+  },
+  "E_QA_VISEMES_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.coverage: a line has audio but no starforge.visemes/1 (none passed, none in the lip-sync cache for that WAV); the gate's fix_calls hold the lipsync call."
+  },
+  "E_QA_VISEMES_STALE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.coverage: the visemes were made from a different WAV (wav_sha256 differs); regenerate with lipsync(refresh=true)."
+  },
+  "E_RENDER_DUPLICATE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate stale_or_duplicate: another run already finished rendering this segment from the identical render doc (normalized render doc + replay program sha256s). Reuse that render instead of rendering again, or record a named override."
+  },
+  "E_RENDER_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "production.v3.studio_scene",
+   "description": "The Blender renderer failed after creating its output directory. render_manifest.json records the failure and preserves partial outputs."
+  },
+  "E_RENDER_FINAL_BLOCKED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "render_final refused the scene: validate_scene level='final' has errors (e.g. an avatar variant that is not human-approved or lacks an audited licence). Only a human can approve; no tool sets approval."
+  },
+  "E_RENDER_NO_FRAMES": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "inspect_render found no rendered PNG frames in the render folder."
+  },
+  "E_RENDER_STALE_PREVIEW": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate stale_or_duplicate: the final would render a segment from a preview that is older than another rendered preview of the same segment. Point the final at the newest preview, or record a named override."
+  },
+  "E_REPLAY_EVENT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.replay",
+   "description": "A replay program event failed starforge.replay.timeline.validate_events (path points into the embedded program, or the message names the file pointer)."
+  },
+  "E_REPLAY_FRAMES_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "Frames listed in the replay bundle index are missing on disk; re-export the bundle."
+  },
+  "E_REPLAY_INDEX": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "An overlays.replay frame-feed entry does not name an existing project-relative index.json of a frame bundle."
+  },
+  "E_REPLAY_OVERLAY": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "An overlays.replay frame-feed entry has a bad start/end (end exclusive, after start), fps (integer 1..240), screen name or brightness/bounce value."
+  },
+  "E_REPLAY_PROGRAM_MISSING": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A replay program path does not exist."
+  },
+  "E_REPLAY_SCHEMA": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "The replay frame bundle is not a completed starforge.replay_frames/1 bundle (schema, timebase program_seconds, frames/%06d.png from 0, frame records), its fps differs from the overlay's, or the overlay's frames_dir is not the bundle's own frames directory."
+  },
+  "E_REPLAY_SCREEN": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "An overlays.replay frame feed names a screen the stage set does not have."
+  },
+  "E_REV_CONFLICT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "patch_scene if_rev does not match the file's current rev (another agent edited it). The result carries current_rev and the current 'scene': rebase the patch on it and retry. CLI exit code 5."
+  },
+  "E_RUNDOWN_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.edit",
+   "description": "A starforge.edit rundown failed validation; each Issue points into the rundown (e.g. /items/3/in)."
+  },
+  "E_RUNDOWN_UNKNOWN_FIELD": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.api",
+   "description": "A rundown key is not part of the rundown schema (get_schema name='rundown'); did_you_mean names the intended key and the fix renames it when that key is not already set."
+  },
+  "E_RUNTIME": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A runtime step failed (FFmpeg, codec, disk). The message carries the underlying error. CLI exit code 3."
+  },
+  "E_RUNTIME_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A runtime or package this tool needs is not available in this interpreter; run doctor. CLI exit code 3."
+  },
+  "E_SCENE_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "Summary code: the scene has at least one error-severity Issue (see issues[]). patch_scene refuses to save it unless force=true."
+  },
+  "E_SCHEMA": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "The document does not match the JSON Schema (generic)."
+  },
+  "E_SCHEMA_ENUM": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec",
+   "description": "The value is not one of the allowed literals."
+  },
+  "E_SCHEMA_ID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "An id contains characters that would break time refs (only letters, digits and '_')."
+  },
+  "E_SCHEMA_MISSING": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A required field is missing."
+  },
+  "E_SCHEMA_ONE_OF": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "Exactly one of several alternative fields is required (e.g. gaze needs target or rule)."
+  },
+  "E_SCHEMA_PATTERN": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A string does not match its required pattern."
+  },
+  "E_SCHEMA_RANGE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A number or string length is outside its allowed range."
+  },
+  "E_SCHEMA_SHAPE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "An array has the wrong shape (e.g. viseme weight rows vs channels)."
+  },
+  "E_SCHEMA_TYPE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A value has the wrong JSON type."
+  },
+  "E_SCHEMA_UNKNOWN_FIELD": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec",
+   "description": "A field is not part of the schema (often a typo); did_you_mean names the intended field. The fix moves it there only when that field is absent (RFC 6902 move would overwrite it); when the field is already set the fix removes the stray key and is not auto-fixable. Never auto-fixable on documents that are not starforge.scene/1."
+  },
+  "E_SET_BAD_PATH": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set image path is absolute or escapes the project; image paths must be project-relative."
+  },
+  "E_SET_BAD_VALUE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set field or module parameter has the wrong type, shape or enum value (e.g. position not [x,y,z], an unknown seat or shape). 'path' points at the value; enum errors carry did_you_mean."
+  },
+  "E_SET_DUPLICATE_ID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "Two stage set modules share an id; module ids must be unique."
+  },
+  "E_SET_FILE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set file could not be found or parsed as JSON."
+  },
+  "E_SET_MARKS_OVERLAP": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "Two stage set presenter marks are closer than the minimum spacing (0.55 m), so the presenters would intersect."
+  },
+  "E_SET_NO_MARKS": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set has no presenter marks; at least one {position, facing_deg, seat} mark is required."
+  },
+  "E_SET_SCHEMA": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set's 'schema' is not 'starforge.stage_set/1'. did_you_mean/fix carry the right value."
+  },
+  "E_SET_UNKNOWN_MATERIAL": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set module or material refers to a material that is neither defined in the set's 'materials' nor a procedural preset name."
+  },
+  "E_SET_UNKNOWN_MODULE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set module has an unknown 'type'. did_you_mean lists the closest module types (floor, cyclorama, back_wall, led_wall, desk, riser, monitor, truss, column, light_panel, pendant, led_strip, signage, logo_plane, window/skyline, plant, set_dressing, stool/chair, bench)."
+  },
+  "E_SET_UNKNOWN_SCREEN_MODULE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set 'screens' entry names a module that does not exist or cannot show content (monitor, led_wall, window or logo_plane)."
+  },
+  "E_SHOT_RULES_INVALID": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.plan.shots",
+   "description": "Scene plan.shot_rules overrides do not match get_schema name=shot_rules; the fix restores the default value."
+  },
+  "E_SHOW_CONFIG": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A show config listed in shows/registry.json failed to load."
+  },
+  "E_STAGE_LIGHT_QA": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "--light-qa: the stage rig does not model every presenter (face/body on-vs-off ratio or key/fill ratio under the threshold); the run fails. Fix the light preset or the rig."
+  },
+  "E_STAGE_NO_MARK": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "The stage set has fewer presenter marks than the render doc's cast; add marks to the set or shrink the cast."
+  },
+  "E_STORYBOARD_NOTE_SHOT": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "a storyboard note names a shot (number, 'S03' or panel id 'S03b') that is not in the storyboard table; nothing was patched"
+  },
+  "E_TIME_ORDER": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A span ends before it starts (warning while timing is estimated from text)."
+  },
+  "E_TIME_REF": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec.timeref",
+   "description": "A time ref does not follow the grammar: number | <line>.start | <line>.end | <line>.word:<text>[#n] | marker:<id>, optional +/-seconds (word text never contains '+', '-' or '#'). The fix rewrites the whole ref (stray spaces, hyphenated words, edge typos, bare marker ids); auto-fixable only for spacing/hyphen rewrites."
+  },
+  "E_TIME_REF_OCCURRENCE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A '#n' occurrence is larger than the number of times the words occur in the line."
+  },
+  "E_TIME_REF_UNRESOLVED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.spec.timeref",
+   "description": "A time ref cannot be resolved: unknown marker or line, or the word is not in the line's word timings."
+  },
+  "E_TIME_REF_WORD_NOT_FOUND": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A '<line>.word:<text>' ref names words that are not spoken in that line; did_you_mean lists close words from the line."
+  },
+  "E_TTS_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "production.v3.audio.build_v3",
+   "description": "The audio build failed after creating its output directory. result.json records the failure; previous audio and all generated takes remain preserved."
+  },
+  "E_UNKNOWN_ACTOR": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec",
+   "description": "A track entry's actor is not in cast[] (or a group *listeners/*all/*speaker)."
+  },
+  "E_UNKNOWN_AVATAR": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "An avatar ref is not a registry avatar id or alias (or the presenter has no default avatar); did_you_mean gives canonical ids."
+  },
+  "E_UNKNOWN_CAMERA": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A camera lock (or replay camera event) names a camera or shot that the registry does not know; shots are checked against camera_shot_types even when no cameras are listed."
+  },
+  "E_UNKNOWN_EXPRESSION": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "An expression is not a canonical VRM 1.0 name (VRM 0.x names like 'joy' get a fix to 'happy')."
+  },
+  "E_UNKNOWN_GESTURE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A gesture id is not in the registry (describe -> gestures, including show vocab)."
+  },
+  "E_UNKNOWN_GRAPHIC": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A graphic type is not a known broadcast graphic template."
+  },
+  "E_UNKNOWN_KIND": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.registry",
+   "description": "list_assets kind is not known."
+  },
+  "E_UNKNOWN_LAYOUT": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "stage.layout is not a known output layout."
+  },
+  "E_UNKNOWN_LIGHTING_PRESET": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A lighting preset id is not in the registry (describe -> lighting_presets)."
+  },
+  "E_UNKNOWN_LINE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec",
+   "description": "A time ref or 'interrupts' names a line id that does not exist; did_you_mean matches line ids case-insensitively and never suggests an invalid id. Auto-fixable when only the case differs."
+  },
+  "E_UNKNOWN_MARK": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A stage mark is not on any registry set."
+  },
+  "E_UNKNOWN_MOTION_CLIP": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A 'lib:<id>' motion clip is not in the clip library."
+  },
+  "E_UNKNOWN_OUTPUT": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "An output layout is not defined by the scene's show."
+  },
+  "E_UNKNOWN_PARAM": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A gesture or graphic parameter is not one describe lists for it (gestures[].params, graphics[].fields). The fix renames it only when the intended name is not already set."
+  },
+  "E_UNKNOWN_POSE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A motion cue pose is not in the motion core pose library."
+  },
+  "E_UNKNOWN_PRESENTER": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A presenter id has no presenters/<id>/profile.json."
+  },
+  "E_UNKNOWN_PROP_ASSET": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A prop asset is neither a registry prop nor an existing file."
+  },
+  "E_UNKNOWN_QA_GATE": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.qa",
+   "description": "run_qa gates/thresholds names a gate that is not in the catalogue (describe section=qa_gates); did_you_mean and a replace/move fix are given."
+  },
+  "E_UNKNOWN_REPLAY_LAYOUT": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A replay layout is not fullscreen/monitor/portrait (describe -> replay.layouts)."
+  },
+  "E_UNKNOWN_SCHEMA": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.api",
+   "description": "get_schema was asked for a schema name that is not published."
+  },
+  "E_UNKNOWN_SECTION": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.registry",
+   "description": "describe section is not known."
+  },
+  "E_UNKNOWN_SET": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "stage.set is not a registry set or stage file."
+  },
+  "E_UNKNOWN_SFX": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A sound effect id is not in the registry."
+  },
+  "E_UNKNOWN_SHOW": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "The show id is not in shows/registry.json."
+  },
+  "E_UNKNOWN_SPEAKER": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.spec",
+   "description": "A line's speaker is not in cast[]."
+  },
+  "E_UNKNOWN_SUBJECT": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A camera lock subject is not a cast id (actor shots) or a declared prop id (prop shots)."
+  },
+  "E_UNKNOWN_TARGET": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A gaze/gesture (or replay look) target is not a cast id, a declared prop, 'camera' or a named set target from the registry; the actor would look at nothing. The fix names the closest one."
+  },
+  "E_UNKNOWN_TOOL": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "The tool name is not part of the Starforge tool surface."
+  },
+  "E_UNKNOWN_VISEME_BACKEND": {
+   "severity": "error",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "tracks.visemes.backend is not an available lip-sync backend."
+  },
+  "E_VISEMES_SCHEMA": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "A starforge.visemes/1 document does not match its JSON Schema."
+  },
+  "E_WHISPER_MODEL_NOT_CACHED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.replay.cues",
+   "description": "The Whisper model is not cached locally; the error's 'fetch' gives the one-time download command."
+  },
+  "E_WHISPER_NOT_INSTALLED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.replay.cues",
+   "description": "faster-whisper is not installed in this interpreter (word timings unavailable)."
+  },
+  "I_BACKEND_PARTIAL": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "validate_scene: a gesture the studio renderer implements only partly. Previews show it, but plan_shots / render_preview in strict mode (the default) refuse it with E_BACKEND_UNSUPPORTED; pass strict=false or pick an implemented gesture (describe section=gestures)."
+  },
+  "I_CHECK_SKIPPED": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "One validator stage was skipped because the document was too malformed for it; fix the errors and re-validate."
+  },
+  "I_JOB_CANCELLED": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.jobs",
+   "description": "The job was cancelled with cancel_job; partial outputs are kept."
+  },
+  "I_NETWORK_REQUIRED": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A resource is fetched from the network once if it is not cached yet (e.g. an hf:// voice prompt)."
+  },
+  "I_PLAN_AUTO_REPLACED": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: earlier entries marked \"auto\": true are replaced by the new plan (the patch removes them); authored entries are never touched."
+  },
+  "I_PLAN_BACKEND_FILTERED": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance(backend=...): gesture names that renderer does not show (describe gestures[].backends not in rules backend.allow_status) were left out of the plan; the message lists them."
+  },
+  "I_PLAN_BLINK_UNAVAILABLE": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: an actor's avatar has no blink expression, so no blinks were proposed for that actor."
+  },
+  "I_PLAN_GAZE_RULE_PRESENT": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: an authored {rule: speaker} gaze entry already makes these actors follow the speaker, so no listener gaze was proposed for them."
+  },
+  "I_REGISTRY_UNAVAILABLE": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "Registry checks were skipped because the capability registry could not be built."
+  },
+  "I_TTS_RETAKE_SAME": {
+   "severity": "info",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots tts: a forced re-take (force=['tts:<line>']) came back identical to the cached take, because TTS is deterministic per seed. The fix sets lines[].tts_seed to a new seed (next = seed + 3) to get a different take of the same words."
+  },
+  "W_AVATAR_ALIAS": {
+   "severity": "warning",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "An avatar alias was used; the fix replaces it with the canonical avatar id."
+  },
+  "W_AVATAR_CANDIDATE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar's presenter-profile variant is not 'approved' (candidate, unverified, or unregistered). Previews work; validate level 'final' turns this into E_AVATAR_CANDIDATE_FINAL."
+  },
+  "W_AVATAR_MIRROR_STALE": {
+   "severity": "warning",
+   "auto_fixable": true,
+   "source": "starforge.registry",
+   "description": "A presenter profile's top-level avatar.vrm/licence (kept for old readers) does not mirror the default variant; the fix copies the default variant's value."
+  },
+  "W_AVATAR_PRESENTER_MISMATCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar belongs to a different presenter than the cast member."
+  },
+  "W_AVATAR_UNAPPROVED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The avatar's conformance sidecar is not 'approved' (no audited licence record); previews work, but validate level 'final' (render_final) reports E_AVATAR_UNAPPROVED_FINAL."
+  },
+  "W_AVATAR_UNREGISTERED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A .vrm path has no registry record, so its licence is unaudited."
+  },
+  "W_BACKEND_UNSUPPORTED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The value is valid, but the selected renderer ignores it (unimplemented gesture, or a parameter such as 'target' the renderer drops)."
+  },
+  "W_COMPONENT_UNAVAILABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A component's target file or module is missing."
+  },
+  "W_COMPONENT_UNDOCUMENTED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A registered component has no metadata entry in components.json."
+  },
+  "W_CREDIT_MISSING": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "CC-BY media needs an attribution line in 'credit'."
+  },
+  "W_DATA_UNREADABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A registry data file could not be read."
+  },
+  "W_DRAWING_DRAWN_OFF_AIR": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate drawing_visibility: a telestrator drawing is drawn while no insert or fullscreen shot is on air and is only seen later, already drawn (the draw-on animation is missed). Does not block."
+  },
+  "W_EVENT_PAST_END": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A time ref resolves after the scene's declared duration."
+  },
+  "W_EXPR_UNAVAILABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The actor's avatar has no such expression; it falls back (or nothing shows), never faked."
+  },
+  "W_FETCH_MANIFEST_MISSING": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "No fetch manifest was found (config/starforge.fetch_manifest.json or starforge/registry/fetch_manifest.json)."
+  },
+  "W_FETCH_UNPINNED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A fetch-manifest entry has no sha256 pin, so a re-download cannot be verified."
+  },
+  "W_FPS_MISMATCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "The scene fps differs from the show's output fps; frames would be resampled at assembly."
+  },
+  "W_GESTURE_ALIAS": {
+   "severity": "warning",
+   "auto_fixable": true,
+   "source": "starforge.validate",
+   "description": "A gesture alias was used; the fix replaces it with the canonical id."
+  },
+  "W_GESTURE_OVERLAP": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "An actor starts a gesture while the previous one is still held; the later one cuts it short."
+  },
+  "W_GRAPHICS_COMPOSITE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A render's broadcast graphics (overlays.graphics) could not be composited onto its frames (starforge.broadcast.composite); the clean frames stand."
+  },
+  "W_GRAPHIC_OVER_FACE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.broadcast.composite",
+   "description": "A lower third or title card covers part of a presenter's head box (projected from the render's per-frame cameras and landmarks) at every anchor its type allows in that shot. Frame the shot wider (shot rule graphic_safe) or move the graphic. Full-frame cards (score_card, rankings) are exempt."
+  },
+  "W_LICENCE_UNKNOWN": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "Media has no licence; the licence.assets QA gate will fail it."
+  },
+  "W_LIPSYNC_BACKEND_WARNING": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.lipsync",
+   "description": "The backend logged a warning (for example an unknown dialog word)."
+  },
+  "W_PLAN_AUDIO_STALE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots tts='reuse': what a line should say or sound like (text / tts_text, speaker or the speaker's voice) changed since its audio (lines[].timing.audio) was made - per the build timeline beside the WAV, its TTS cache entry, or this scene's first plan of it - but the old audio is kept; speech and script disagree. Use tts='auto' to re-synthesize only that line."
+  },
+  "W_PLAN_BACKEND_MISMATCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.api",
+   "description": "A plan job compiled its render doc for one render backend and is being rendered with another; the doc lacks what the planned backend cannot play (a legacy plan has no expression/gaze tracks or lighting presets for the stage backend). Plan again with backend= the render backend."
+  },
+  "W_PLAN_DENSITY_OVER": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: a speaker stays above beats.max_per_min gestures per minute of their own speech after the planner dropped every auto gesture it could (authored gestures are never dropped, and none is dropped if that opens a gap over the gap target). Remove or merge authored gestures; run_qa performance.density uses the same ceiling."
+  },
+  "W_PLAN_DENSITY_UNMET": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: a speaker talks longer than the target gap without any gesture because authored gestures and the spacing rules left no free slot. The path points at the line where the gap ends."
+  },
+  "W_PLAN_DROPPED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: a proposed entry was dropped because validate_scene rejected it; the plan never ships an entry with an error."
+  },
+  "W_PLAN_INPUT_UNUSABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: a word-timing or visemes input could not be used (unreadable, wrong shape, outside the studio, or for a line the scene does not have); it was ignored."
+  },
+  "W_PLAN_MIX_TRIMMED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots timing: the scene's audio.mix is longer than the scene (e.g. an import trimmed to a few lines); the plan used the first <duration> seconds of it so previews and run_qa loudness measure this scene. Remove audio.mix for a lines-only mix."
+  },
+  "W_PLAN_MIX_UNAVAILABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots timing: lines changed but no new mix could be built (line WAVs unreadable or at different sample rates); the render doc has no mix."
+  },
+  "W_PLAN_NO_LINES": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: the scene has no timed lines, so there is nothing to perform to."
+  },
+  "W_PLAN_SHOW_CONFIG": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: the show config sets performance.speaker_gaze to an unsupported value; the rules default was used."
+  },
+  "W_PLAN_TIMING_ESTIMATED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: not every line has resolved timing, so speech times were estimated from the text. Re-plan once lines[].timing exists (audio stage, or import_scene of a build timeline). Not emitted for a scene without lines (W_PLAN_NO_LINES)."
+  },
+  "W_PLAN_UNKNOWN_VOCAB": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.performance",
+   "description": "plan_performance: a gesture or expression name in the performance rules is not in the registry (describe); it was skipped and never emitted. The path points into the rules document (/rules/...)."
+  },
+  "W_PLAN_VISEMES_FALLBACK": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots visemes: lip-sync visemes could not be made (e.g. Rhubarb missing); the renderer falls back to loudness-driven mouths for the affected lines."
+  },
+  "W_PLAN_WORDS_UNAVAILABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "plan_shots words: word timings were skipped (faster-whisper or its model is not available offline). Word time refs cannot resolve; auto-performance estimates word positions. The message names the one-time fetch."
+  },
+  "W_PRESENTER_NOT_IN_SHOW": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A presenter is not part of the scene's show."
+  },
+  "W_QA_DEAD_AIR": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "timing.dead_air: silence between lines longer than max_gap_s with no AUTHORED beat in it (entries with \"auto\": true never excuse silence). With estimated timing the fix shortens the next line's pause_before; with resolved audio timing no patch can move the line, so there is no fix: add an authored beat (sfx, cutaway, replay, event) or retime in the audio stage."
+  },
+  "W_QA_FULL_SCALE_SAMPLES": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "audio.clipping: isolated samples touch full scale (no sustained clipping)."
+  },
+  "W_QA_GESTURE_OVERLAP": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "timing.overlap: an actor starts a gesture while their previous one is still held; the fix shortens the earlier hold when the gestures are far enough apart."
+  },
+  "W_QA_LIPSYNC_LOW_CORRELATION": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.offset: mouth and voice envelopes correlate below min_r, so the measured lag is unreliable."
+  },
+  "W_QA_LIPSYNC_UNMEASURABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "lipsync.offset: the best mouth/voice match sits on the edge of the search window, so the offset cannot be measured; no direction or shift is implied. Regenerate the visemes (fix_calls lipsync) or check by eye."
+  },
+  "W_QA_LOUDNESS_PREMASTER": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "audio.loudness measured the scene's own audio.mix, which is the pre-master mix assemble_episode normalises later, so an off-target value or true peak does not block. Check delivery loudness with run_qa(assembled=<assembled file>) or a mastered mix=."
+  },
+  "W_QA_NOTHING_MEASURED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "run_qa: every selected gate was skipped or is only planned, so nothing was measured; the report status is 'skipped', never 'pass'. Each gate's message says what input it needs."
+  },
+  "W_QA_PACING_WPM": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "pacing.words_per_minute: a speaker's speech rate is outside the conversational range."
+  },
+  "W_QA_PERFORMANCE_DENSITY": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa",
+   "description": "performance.density: a speaker starts too few or too many gestures per minute of their own lines (listener gestures are not counted; thresholds are the planner's beats.min_per_min / max_per_min). Over the ceiling, the fix (and the gate's fix_patch) removes the most crowded auto gestures."
+  },
+  "W_RENDERER_PREFLIGHT_UNAVAILABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan.pipeline",
+   "description": "The renderer's pure preflight module (production/v3/studio_vocab.py) is missing, so the render doc was not checked against the renderer vocabulary before rendering."
+  },
+  "W_RENDER_DUPLICATE_IN_FLIGHT": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.qa.rework",
+   "description": "Rework gate stale_or_duplicate: another run started rendering this segment from the identical render doc and has not finished (it may still be running, or it crashed). Does not block; check that run before rendering twice."
+  },
+  "W_REPLAY_FRAME_HASH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "A replay frame shown by this render does not match its index sha256 (the bundle changed after export); the frame is used as found."
+  },
+  "W_REPLAY_LABEL_OVERLAP": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A replay telestrator label overlaps the replay chrome (bug, status tag, transport bar) or a burnt-in HUD region the program declares (clip.hud_regions), so it would be covered or unreadable (starforge.replay.safe_zones)."
+  },
+  "W_REPLAY_OVERLAP": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "Two replay frame feeds overlap on one screen; the later-starting one shows."
+  },
+  "W_REPLAY_TIMING": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.replay_feed",
+   "description": "The overlay window is longer than the replay bundle; the last frame holds until the window ends."
+  },
+  "W_SCHEMA_MISMATCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A data file declares an unexpected schema id."
+  },
+  "W_SET_CAMERA_ZONE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set camera_zone does not reach the audience (+Y) side of the line of action."
+  },
+  "W_SET_IMAGE_MISSING": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set image path does not exist under the project root; the screen falls back to procedural content."
+  },
+  "W_SET_MARK_BLOCKED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set presenter mark stands inside a desk or bench footprint."
+  },
+  "W_SET_MARK_HEIGHT": {
+   "severity": "warning",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set presenter mark is on a riser but its z does not equal the riser top; fix sets it."
+  },
+  "W_SET_UNKNOWN_PARAM": {
+   "severity": "warning",
+   "auto_fixable": true,
+   "source": "starforge.stage.set_spec",
+   "description": "A stage set field, module parameter, part or material override is not recognised and is ignored. did_you_mean suggests the intended name; fix removes it."
+  },
+  "W_SHOT_REPLAY_INSERT": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.plan",
+   "description": "The shot policy's replay_insert rule could not place screen inserts for a replay program (its cue refs did not resolve on the planned timing); the policy kept cutting to the speakers."
+  },
+  "W_SIDECAR_INVALID": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "An avatar capabilities sidecar is malformed."
+  },
+  "W_SIDECAR_STALE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "An avatar capabilities sidecar does not match the VRM's sha256; status falls back to unverified."
+  },
+  "W_STAGE_HEAD_PITCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "A speaking presenter framed in a single points the face more than the QA limit below the horizontal (reads as a broken neck); see report qa.head_pitch."
+  },
+  "W_STAGE_LIGHT_QA": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "The light-response QA (one actor rendered with stage lights on and off) did not show a clear luminance change or a brighter key side; see report qa.light_response."
+  },
+  "W_STAGE_PROP_STATIC": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "A prop event (e.g. a fan speed change) is staged with the prop in place, but the prop itself does not animate yet."
+  },
+  "W_STAGE_SET_BUILD": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "A non-fatal note from building the stage set in Blender (for example a signage font that is not installed and was replaced)."
+  },
+  "W_STAGE_SET_FALLBACK": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "The render doc's stage.set is not a set id under shows/*/stage/; the show's default stage set was used."
+  },
+  "W_STAGE_SUBJECTS_2D": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "The stage renderer could not trace the per-frame head boxes (cameras.json subjects_2d); face-safe graphics placement falls back to the rest landmarks."
+  },
+  "W_STAGE_UNKNOWN_ACTOR": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.controller",
+   "description": "A performance, gaze or expression cue names an actor that is not in the cast; it is ignored."
+  },
+  "W_STAGE_UNKNOWN_GESTURE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.controller",
+   "description": "A performance cue or line names a gesture the stage gesture library does not have; the actor idles instead."
+  },
+  "W_STAGE_UNKNOWN_TARGET": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.stage.controller",
+   "description": "A gaze or gesture target is not an actor, prop, screen or registered look target; the actor looks forward instead."
+  },
+  "W_STORYBOARD_ANIMATIC": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "the storyboard animatic MP4 was not written (no ffmpeg binary, or the encode failed); the table, panels and pages stand"
+  },
+  "W_STORYBOARD_CACHE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "a rendered storyboard panel could not be stored in the panel cache (output/.starforge/cache/storyboard); it is used for this storyboard but will render again next time"
+  },
+  "W_STORYBOARD_CAMERA": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "the planned camera track could not be computed for the storyboard table (no stage set, or the stage camera planner refused the doc); camera moves come from the plan's move names only"
+  },
+  "W_STORYBOARD_CUT_MISMATCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "a storyboard panel rendered a different shot than the table planned at that frame: the renderer's cut list differs from the planner's"
+  },
+  "W_STORYBOARD_GRAPHICS": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "the broadcast graphics' screen rectangles could not be measured from the compositor; the storyboard has no graphic boxes"
+  },
+  "W_STORYBOARD_NO_AUDIO": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "no voice mix or line audio was found for the storyboard animatic; it is silent"
+  },
+  "W_STORYBOARD_NO_RENDER": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "no storyboard panel renderer is available (Blender not found); missing panels are drawn schematically"
+  },
+  "W_STORYBOARD_RENDER": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "the storyboard Blender render failed; missing panels are drawn schematically (see the job's blender-storyboard logs)"
+  },
+  "W_STORYBOARD_SCHEMATIC": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.storyboard",
+   "description": "some storyboard panels are schematic line drawings rather than renders"
+  },
+  "W_TIME_REF_WORD_ALIGNED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.spec.compile",
+   "description": "A '<line>.word:<text>' ref names a script word the speech recognizer misheard (it is not among the line's timed words). It was placed by aligning the line's text/tts_text to the heard words; a retake (lines[].tts_seed) whose words are heard as written resolves it exactly."
+  },
+  "W_UNDECLARED_PROP": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A prop state change names a prop that is not declared in props[] (also when props[] is empty); the fix declares it or renames to the closest declared prop."
+  },
+  "W_UNKNOWN_PRESENTER": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A graphic names someone who is neither in the cast nor a registry presenter."
+  },
+  "W_UNKNOWN_TARGET": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.spec",
+   "description": "A gaze/gesture target is not a cast id, declared prop or 'camera'; it must be a named set target."
+  },
+  "W_UNKNOWN_VOICE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A voice name is not a registry voice id or known prompt; the TTS engine must know it."
+  },
+  "W_UNVERIFIED_REF": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.validate",
+   "description": "A registry name (set, mark, camera, shot instance, sfx, prop asset) cannot be checked because the registry list it belongs to is empty (describe -> notes says why). It may not exist at render time; never a silent pass. A per-subject shot name gets a fix to {shot type, subject}."
+  },
+  "W_V3_LOSSY": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.spec.compile",
+   "description": "Compiling to script v3 kept a feature only approximately."
+  },
+  "W_V3_UNREPRESENTABLE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.spec.compile",
+   "description": "Compiling to script v3 dropped a scene feature that v3 cannot hold (reported, never silent)."
+  },
+  "W_VISEMES_TEXT_UNVERIFIED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "production.v3.studio_visemes",
+   "description": "The viseme document was generated without a transcript. Its WAV hash matches, but transcript provenance cannot be verified."
+  },
+  "W_VOCAB_DRIFT": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "Engine vocabulary and the renderer's exported vocabulary disagree."
+  },
+  "W_VOCAB_UNDOCUMENTED": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.registry",
+   "description": "A renderer vocabulary entry has no engine description."
+  },
+  "W_VRM_VALIDATION": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "production.v3.studio_scene",
+   "description": "A warning from normalized VRM metadata validation, retained in the render manifest with the cast entry pointer."
+  }
+ }
+}

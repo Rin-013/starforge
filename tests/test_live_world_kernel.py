@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The second slice of the action kernel (starforge_live/world.py): the list of actions is built from what her body can
+"""The second slice of the action kernel (starforge/live/world.py): the list of actions is built from what her body can
 play, every action becomes a command at once, what becomes of each is told by its id (starforge/event), and her body is
 told as plain values (starforge/state). Synthetic rigs and clips only."""
 import asyncio
@@ -12,10 +12,10 @@ from aiohttp.test_utils import TestClient, TestServer
 from test_live_layers import ACTS, Recorder, about, clip_of
 from test_live_world import ROOM, action, stand
 
-from starforge_live import server
-from starforge_live.contract import LiveFrame
-from starforge_live.layers import Act, Layered
-from starforge_live.world import Outbox, World, connect
+from starforge.live import server
+from starforge.live.contract import LiveFrame
+from starforge.live.layers import Act, Layered
+from starforge.live.world import Outbox, World, connect
 
 DT = 1.0 / 60.0
 TABLE = [{"name": "wave", "description": "She waves with her left hand.", "channels": ["arm_left"]},

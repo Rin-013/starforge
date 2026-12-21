@@ -1,0 +1,481 @@
+{
+  "schema": "starforge.stage_gestures/1",
+  "description": "Data-driven gesture library for starforge.stage.controller. Every gesture name of the generic registry vocabulary (starforge/registry/vocab/gestures.json) must be defined here (or as an alias).",
+  "conventions": {
+    "arm_vectors": "Arm directions/offsets are written for the RIGHT arm in the actor (or chest) frame with x = OUTWARD (actor's right), y = forward, z = up. The left arm mirrors x. 'upper' = shoulder->elbow direction, 'fore' = elbow->wrist direction.",
+    "frames": "Arm 'frame' is 'chest' (default: directions follow the torso) or 'actor' (gravity/world aligned, e.g. desk contact).",
+    "hand": "Either relative {flex, dev, twist} in degrees (flex > 0 bends toward the palm, twist > 0 turns the palm up/forward = supination, dev > 0 bends toward the thumb) or absolute {palm: dir, fingers: dir} / {point_at: 'target', palm: dir}.",
+    "torso": "Per-bone [pitch, yaw, roll] degrees in the actor frame: pitch > 0 bends forward / looks down, yaw > 0 turns toward the gesture side's opposite... see 'yaw_toward_side'. Written for side=right; side=left negates yaw and roll.",
+    "yaw_toward_side": "In this file a positive torso yaw turns toward the actor's LEFT (counter-clockwise from above). For a right-side gesture, turning toward the gesturing arm is a negative yaw.",
+    "ik": "{at: target|desk|face|chin|chest|hip|midline|belly|thigh, offset: [x,y,z] (x outward), reach: fraction of full arm length (aim mode), contact: true (place the hand exactly; no overshoot), pole: dir (where the elbow goes; default out/back/down)}.",
+    "keys": "anticipation (optional) -> stroke. Timing: anticipation starts 'anticipation' s before the cue time, the stroke reaches its pose 'stroke' s after it, holds for the cue hold (at least min_hold), then recovers over 'recovery' s.",
+    "osc": "Oscillations during the stroke+hold: {channel: torso.<bone>|arm.fore|arm.upper|shoulders|root.z, axis: pitch|yaw|roll or [x,y,z] (arm channels, right-arm coords), amp: deg (m for root.z), freq: Hz, shape: sin|half|abs, count_param: true (cycles = cue 'count', else default_count, else 1)}.",
+    "targets": "default_target: the cue target when the cue names none; fallback_targets: tried in order when the stage has no default_target (e.g. a set without that screen).",
+    "prop": "prop {kind: card, size: [w,h] m, lift_m, forward_m, text, color, text_color}: the renderer puts the prop in the gesture side's hand while the gesture runs (cue 'card' overrides text/colours).",
+    "side": "right|left|both|auto (auto picks the arm on the target's side)."
+  },
+  "finger_shapes": {
+    "description": "Curl degrees per finger [proximal, intermediate, distal]; thumb last. 'splay' degrees spread fingers apart (positive = away from the thumb). 'thumb_in' adducts the thumb toward the index finger (degrees; VRM rest thumbs are abducted).",
+    "relaxed": {"index": [22, 24, 12], "middle": [26, 28, 14], "ring": [30, 30, 15], "little": [34, 32, 16], "thumb": [8, 12, 8], "splay": [3, 0, -3, -6], "thumb_in": 22},
+    "flat": {"index": [2, 3, 2], "middle": [2, 3, 2], "ring": [3, 3, 2], "little": [3, 4, 2], "thumb": [0, 4, 2], "splay": [-3, 0, 2, 4], "thumb_in": 10},
+    "spread": {"index": [0, 2, 2], "middle": [0, 2, 2], "ring": [2, 3, 2], "little": [3, 3, 2], "thumb": [-5, 0, 0], "splay": [-10, 0, 8, 16], "thumb_in": 0},
+    "point": {"index": [0, 0, 0], "middle": [82, 95, 55], "ring": [86, 98, 55], "little": [88, 98, 55], "thumb": [28, 32, 22], "splay": [0, 0, 0, 0], "thumb_in": 30},
+    "fist": {"index": [82, 98, 60], "middle": [86, 100, 60], "ring": [88, 100, 60], "little": [90, 100, 60], "thumb": [34, 40, 30], "splay": [0, 0, 0, 0], "thumb_in": 28},
+    "grip": {"index": [45, 55, 35], "middle": [50, 58, 35], "ring": [52, 60, 35], "little": [55, 62, 35], "thumb": [24, 28, 20], "splay": [0, 0, 0, 0], "thumb_in": 12},
+    "cup": {"index": [22, 28, 18], "middle": [24, 30, 18], "ring": [26, 32, 18], "little": [28, 34, 20], "thumb": [16, 18, 12], "splay": [-2, 0, 2, 4], "thumb_in": 18},
+    "count1": {"index": [0, 0, 0], "middle": [84, 98, 55], "ring": [86, 98, 55], "little": [88, 98, 55], "thumb": [30, 35, 25], "splay": [0, 0, 0, 0], "thumb_in": 30},
+    "count2": {"index": [0, 0, 0], "middle": [0, 0, 0], "ring": [86, 98, 55], "little": [88, 98, 55], "thumb": [30, 35, 25], "splay": [-4, 4, 0, 0], "thumb_in": 30},
+    "count3": {"index": [0, 0, 0], "middle": [0, 0, 0], "ring": [0, 0, 0], "little": [88, 98, 55], "thumb": [30, 35, 25], "splay": [-5, 0, 5, 0], "thumb_in": 30},
+    "count4": {"index": [0, 0, 0], "middle": [0, 0, 0], "ring": [0, 0, 0], "little": [0, 0, 0], "thumb": [30, 35, 25], "splay": [-6, 0, 5, 10], "thumb_in": 30},
+    "count5": {"index": [0, 0, 0], "middle": [0, 0, 0], "ring": [0, 0, 0], "little": [0, 0, 0], "thumb": [-5, 0, 0], "splay": [-8, 0, 6, 12], "thumb_in": 0}
+  },
+  "base_stances": {
+    "stand": {
+      "arm": {"upper": [0.17, 0.02, -1.0], "fore": [0.06, 0.36, -1.0], "hand": {"flex": 8, "dev": 2, "twist": 0}, "fingers": "relaxed", "frame": "actor"},
+      "torso": {"spine": [0.5, 0, 0], "chest": [0.5, 0, 0], "neck": [-0.5, 0, 0], "head": [-0.5, 0, 0]},
+      "shoulders": -2.0
+    },
+    "desk": {
+      "arm": {"upper": [0.17, 0.02, -1.0], "fore": [0.06, 0.36, -1.0], "hand": {"flex": 8, "dev": 2, "twist": 0}, "fingers": "relaxed", "frame": "actor"},
+      "desk_arm": {"ik": {"at": "desk", "offset": [0.0, 0.0, 0.0], "contact": true, "pole": [0.7, -0.4, -0.6]}, "hand": {"palm": [-0.15, 0.0, -1.0], "fingers": [-0.25, 1.0, -0.05]}, "fingers": "cup", "frame": "actor"},
+      "torso": {"hips": [1.0, 0, 0], "spine": [2.0, 0, 0], "chest": [1.5, 0, 0], "neck": [-2.0, 0, 0], "head": [-2.5, 0, 0]},
+      "shoulders": -1.0
+    },
+    "stool": {
+      "arm": {"ik": {"at": "thigh", "offset": [0.0, 0.0, 0.05], "contact": true, "pole": [0.8, -0.3, -0.5]}, "hand": {"palm": [-0.2, 0.0, -1.0], "fingers": [-0.15, 1.0, -0.2]}, "fingers": "relaxed", "frame": "actor"},
+      "torso": {"spine": [3.0, 0, 0], "chest": [2.0, 0, 0], "neck": [-2.5, 0, 0], "head": [-2.5, 0, 0]},
+      "legs": {"upper": [-84, -6, 0], "lower": [84, 0, 0]},
+      "shoulders": -1.5
+    }
+  },
+  "gestures": {
+    "idle": {
+      "desc": "No gesture: the idle and base layers continue.",
+      "layer": "full",
+      "side": "right",
+      "keys": {"stroke": {}}
+    },
+    "look": {
+      "desc": "Aim head and eyes at the cue target; no body gesture.",
+      "aliases": ["look_at"],
+      "layer": "gaze",
+      "side": "right",
+      "gaze": "target",
+      "default_target": "camera",
+      "keys": {"stroke": {}}
+    },
+    "point": {
+      "desc": "Extend an arm toward the cue target with a pointing hand (index extended).",
+      "aliases": ["point_right"],
+      "layer": "upper_body",
+      "side": "auto",
+      "default_target": "camera",
+      "gaze": "target",
+      "turn": {"chest_share": 0.25, "root_share": 0.12, "max_deg": 32},
+      "timing": {"anticipation": 0.18, "stroke": 0.26, "recovery": 0.55, "min_hold": 0.4},
+      "keys": {
+        "anticipation": {
+          "arm": {"upper": [0.3, 0.25, -0.92], "fore": [-0.3, 0.75, 0.35], "hand": {"flex": 10, "dev": 0, "twist": 10}, "fingers": "relaxed"},
+          "torso": {"chest": [-1.0, 0, 0], "head": [0, 0, 0]}
+        },
+        "stroke": {
+          "arm": {"ik": {"at": "target", "reach": 0.93, "pole": [0.55, -0.25, -0.8]}, "hand": {"point_at": "target", "palm": [-0.3, 0.0, -1.0]}, "fingers": "point"},
+          "torso": {"spine": [1.0, 0, 0], "chest": [2.0, 0, -1.0]},
+          "shoulders": {"side": 3.0}
+        }
+      }
+    },
+    "point_left": {
+      "desc": "Point with the left arm.",
+      "layer": "upper_body",
+      "like": "point",
+      "side": "left"
+    },
+    "point_monitor": {
+      "desc": "Turn and point at the studio monitor (cue target defaults to 'monitor').",
+      "layer": "upper_body",
+      "like": "point",
+      "side": "auto",
+      "default_target": "monitor",
+      "turn": {"chest_share": 0.25, "root_share": 0.25, "max_deg": 60}
+    },
+    "point_screen": {
+      "desc": "Turn toward a set screen and point at it with the arm on the screen's side (two-bone IK aimed at the screen anchor from wherever the presenter stands); head and eyes follow the hand. Cue target defaults to the 'replay' screen, else the 'monitor' look target.",
+      "aliases": ["point_replay"],
+      "layer": "upper_body",
+      "like": "point",
+      "side": "auto",
+      "default_target": "replay",
+      "fallback_targets": ["monitor"],
+      "turn": {"chest_share": 0.3, "root_share": 0.22, "max_deg": 65}
+    },
+    "desk_tap": {
+      "desc": "Tap the desk top with the fingertips (count = cue 'count', default 2): 'right here', making a point.",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.12, "stroke": 0.22, "recovery": 0.5, "min_hold": 0.7},
+      "keys": {
+        "anticipation": {"arm": {"upper": [0.2, 0.3, -0.93], "fore": [0.05, 0.85, -0.1], "hand": {"flex": 0, "twist": 10}, "fingers": "relaxed"}},
+        "stroke": {
+          "arm": {"ik": {"at": "desk", "offset": [-0.03, 0.08, 0.012], "contact": true, "pole": [0.8, -0.25, -0.55]},
+                  "hand": {"palm": [-0.2, 0.0, -1.0], "fingers": [-0.25, 0.95, -0.25]}, "fingers": "point", "frame": "actor"},
+          "torso": {"spine": [2.5, 0, 0], "chest": [2.0, -1.5, 0], "head": [2.0, 0, 0]}
+        }
+      },
+      "osc": [{"channel": "arm.fore", "axis": [1, 0, 0], "amp": 11.0, "freq": 3.0, "shape": "half", "count_param": true, "default_count": 2, "phase": 0.22}]
+    },
+    "card_reveal": {
+      "desc": "Raise a score card beside the head, face to the camera, hold it, lower it. The card is a prop held in the hand (cue 'card': {text, color, text_color}); it shows only while the gesture runs.",
+      "layer": "upper_body",
+      "side": "right",
+      "gaze": "target_if_given",
+      "timing": {"anticipation": 0.15, "stroke": 0.38, "recovery": 0.55, "min_hold": 1.0},
+      "prop": {"kind": "card", "size": [0.3, 0.22], "lift_m": 0.2, "forward_m": 0.04, "text": "10",
+               "color": [0.92, 0.92, 0.9], "text_color": [0.02, 0.02, 0.025]},
+      "keys": {
+        "anticipation": {"arm": {"upper": [0.25, 0.2, -0.95], "fore": [0.1, 0.8, -0.3], "hand": {"flex": 5, "twist": 20}, "fingers": "grip"}},
+        "stroke": {
+          "arm": {"upper": [0.62, 0.3, -0.45], "fore": [-0.12, 0.22, 1.0], "hand": {"flex": 0, "dev": 0, "twist": 0}, "fingers": "fist"},
+          "torso": {"chest": [0, 0, -1.5], "head": [0, 0, 2.0]},
+          "shoulders": {"side": 4.0}
+        }
+      }
+    },
+    "lean_in": {
+      "desc": "Lean the whole body toward the desk/camera for emphasis: hips, spine and chest pitch forward, the root moves a few cm toward +Y, both hands plant on the desk (IK) and the neck/head counter-rotate so the face stays on the eye line.",
+      "layer": "root",
+      "side": "both",
+      "timing": {"anticipation": 0.2, "stroke": 0.45, "recovery": 0.8, "min_hold": 1.4},
+      "keys": {
+        "anticipation": {"torso": {"spine": [-1.5, 0, 0], "chest": [-1.0, 0, 0]}},
+        "stroke": {
+          "torso": {"hips": [2.0, 0, 0], "spine": [4.0, 0, 0], "chest": [3.5, 0, 0], "upperChest": [1.0, 0, 0], "neck": [-3.0, 0, 0], "head": [-3.5, 0, 0]},
+          "root": {"offset": [0, 0.04, -0.008]},
+          "arms": {"ik": {"at": "desk", "offset": [0.03, 0.09, 0.0], "contact": true, "pole": [0.75, -0.35, -0.55]}, "hand": {"palm": [-0.1, 0.0, -1.0], "fingers": [-0.2, 1.0, -0.02]}, "fingers": "flat", "frame": "actor"},
+          "arm_weight": 1.0
+        }
+      }
+    },
+    "lean_back": {
+      "desc": "Sit/stand back from the conversation (sceptical, relaxed).",
+      "layer": "root",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.45, "recovery": 0.7, "min_hold": 0.3},
+      "keys": {
+        "stroke": {
+          "torso": {"spine": [-3.0, 0, 0], "chest": [-3.0, 0, 0], "neck": [2.5, 0, 0], "head": [2.0, 0, 1.5]},
+          "root": {"offset": [0, -0.012, 0]}
+        }
+      }
+    },
+    "nod": {
+      "desc": "Head nods (count = cue 'count', default 1).",
+      "layer": "head",
+      "side": "right",
+      "timing": {"anticipation": 0.06, "stroke": 0.12, "recovery": 0.3, "min_hold": 0.25},
+      "keys": {
+        "anticipation": {"torso": {"head": [-1.5, 0, 0]}},
+        "stroke": {"torso": {"head": [3.0, 0, 0]}}
+      },
+      "osc": [
+        {"channel": "torso.head", "axis": "pitch", "amp": 7.0, "freq": 2.8, "shape": "half", "count_param": true},
+        {"channel": "torso.neck", "axis": "pitch", "amp": 2.5, "freq": 2.8, "shape": "half", "count_param": true, "phase": -0.05}
+      ]
+    },
+    "head_shake": {
+      "desc": "Shake the head (no, disbelief).",
+      "layer": "head",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.12, "recovery": 0.3, "min_hold": 0.5},
+      "keys": {"stroke": {"torso": {"head": [3.0, 0, 0], "neck": [1.5, 0, 0]}}},
+      "osc": [
+        {"channel": "torso.head", "axis": "yaw", "amp": 11.0, "freq": 2.6, "shape": "sin"},
+        {"channel": "torso.neck", "axis": "yaw", "amp": 4.0, "freq": 2.6, "shape": "sin", "phase": -0.04}
+      ]
+    },
+    "head_tilt": {
+      "desc": "Tilt the head to one side (curious, doubtful).",
+      "layer": "head",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.32, "recovery": 0.5, "min_hold": 0.3},
+      "keys": {"stroke": {"torso": {"neck": [0, -2.0, 3.0], "head": [-1.5, -4.0, 9.0]}}}
+    },
+    "shrug": {
+      "desc": "Raise both shoulders, forearms out, palms up.",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.1, "stroke": 0.26, "recovery": 0.55, "min_hold": 0.35},
+      "keys": {
+        "anticipation": {"shoulders": {"both": -2.0}, "torso": {"head": [1.5, 0, 0]}},
+        "stroke": {
+          "arms": {"upper": [0.3, 0.12, -0.95], "fore": [0.55, 0.82, -0.05], "hand": {"palm": [0.15, 0.25, 1.0], "fingers": [0.5, 0.85, -0.05]}, "fingers": "flat"},
+          "shoulders": {"both": 13.0},
+          "torso": {"spine": [-1.5, 0, 0], "chest": [-1.0, 0, 0], "neck": [-2.0, 0, 0], "head": [-1.5, 0, 6.0]}
+        }
+      }
+    },
+    "open_palm": {
+      "desc": "Present an open palm toward the listener (offering a point).",
+      "layer": "upper_body",
+      "side": "right",
+      "gaze": "target_if_given",
+      "turn": {"chest_share": 0.18, "root_share": 0.0, "max_deg": 15},
+      "timing": {"anticipation": 0.1, "stroke": 0.28, "recovery": 0.55, "min_hold": 0.35},
+      "keys": {
+        "anticipation": {"arm": {"upper": [0.2, 0.2, -0.97], "fore": [0.05, 0.75, -0.6], "hand": {"flex": 12, "twist": 30}, "fingers": "relaxed"}},
+        "stroke": {
+          "arm": {"upper": [0.3, 0.42, -0.86], "fore": [0.4, 0.92, 0.02], "hand": {"palm": [-0.2, 0.35, 1.0], "fingers": [0.35, 0.95, 0.12]}, "fingers": "flat"},
+          "torso": {"chest": [1.0, -2.0, 0], "head": [0, 0, 2.0]}
+        }
+      }
+    },
+    "open_palms": {
+      "desc": "Both palms open in front (explaining).",
+      "aliases": ["explain"],
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.1, "stroke": 0.3, "recovery": 0.55, "min_hold": 0.4},
+      "keys": {
+        "anticipation": {"arms": {"upper": [0.15, 0.2, -0.97], "fore": [0.0, 0.8, -0.55], "hand": {"flex": 10, "twist": 30}, "fingers": "relaxed"}},
+        "stroke": {
+          "arms": {"upper": [0.24, 0.4, -0.88], "fore": [0.18, 0.97, 0.05], "hand": {"palm": [-0.45, 0.25, 0.85], "fingers": [0.25, 0.97, 0.1]}, "fingers": "flat"},
+          "torso": {"chest": [1.5, 0, 0]}
+        }
+      },
+      "osc": [{"channel": "arm.fore", "axis": [1, 0, 0], "amp": 5.0, "freq": 1.6, "shape": "sin"}]
+    },
+    "wave": {
+      "desc": "Raise a hand and wave.",
+      "layer": "upper_body",
+      "side": "right",
+      "gaze": "target_if_given",
+      "timing": {"anticipation": 0.0, "stroke": 0.35, "recovery": 0.6, "min_hold": 0.9},
+      "keys": {
+        "stroke": {
+          "arm": {"upper": [0.85, 0.28, -0.15], "fore": [0.12, 0.25, 1.0], "hand": {"palm": [0.0, 1.0, 0.05], "fingers": [0.05, 0.05, 1.0]}, "fingers": "flat"},
+          "torso": {"chest": [0, 0, -2.0], "head": [0, 0, 3.0]},
+          "shoulders": {"side": 6.0}
+        }
+      },
+      "osc": [{"channel": "arm.fore", "axis": [0, 1, 0], "amp": 17.0, "freq": 2.2, "shape": "sin"}]
+    },
+    "hands_on_desk": {
+      "desc": "Both hands resting flat on the desk; composed.",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.0, "stroke": 0.45, "recovery": 0.6, "min_hold": 0.4},
+      "keys": {
+        "stroke": {
+          "arms": {"ik": {"at": "desk", "offset": [0.03, 0.03, 0.0], "contact": true, "pole": [0.75, -0.4, -0.55]}, "hand": {"palm": [-0.1, 0.0, -1.0], "fingers": [-0.2, 1.0, -0.02]}, "fingers": "flat", "frame": "actor"},
+          "torso": {"spine": [3.0, 0, 0], "chest": [2.0, 0, 0], "neck": [-2.5, 0, 0], "head": [-2.0, 0, 0]}
+        }
+      }
+    },
+    "hand_on_desk": {
+      "desc": "One hand rests on the desk.",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.4, "recovery": 0.6, "min_hold": 0.4},
+      "keys": {
+        "stroke": {
+          "arm": {"ik": {"at": "desk", "offset": [0.04, 0.02, 0.0], "contact": true, "pole": [0.75, -0.4, -0.55]}, "hand": {"palm": [-0.1, 0.0, -1.0], "fingers": [-0.2, 1.0, -0.02]}, "fingers": "flat", "frame": "actor"},
+          "torso": {"spine": [1.5, -1.0, 0], "chest": [1.0, -1.0, -1.0]}
+        }
+      }
+    },
+    "slam_desk": {
+      "desc": "Raise a fist and strike the desk (outrage, punchline hit).",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.32, "stroke": 0.11, "recovery": 0.6, "min_hold": 0.35},
+      "spring": {"freq_scale": 1.5, "damping_scale": 0.75},
+      "keys": {
+        "anticipation": {
+          "arm": {"upper": [0.62, 0.35, 0.05], "fore": [0.0, 0.25, 1.0], "hand": {"flex": 15, "twist": 0}, "fingers": "fist"},
+          "torso": {"spine": [-2.0, -2.0, 0], "chest": [-2.0, -3.0, -2.0], "head": [-2.0, 0, 0]},
+          "shoulders": {"side": 6.0}
+        },
+        "stroke": {
+          "arm": {"ik": {"at": "desk", "offset": [-0.02, 0.05, 0.015], "contact": true, "pole": [0.8, -0.2, -0.55]}, "hand": {"palm": [-0.6, 0.0, -0.8], "fingers": [-0.3, 0.95, 0.0]}, "fingers": "fist", "frame": "actor"},
+          "torso": {"hips": [1.5, 0, 0], "spine": [4.0, -1.0, 0], "chest": [4.0, -2.0, -1.5], "neck": [1.0, 0, 0], "head": [3.0, 0, 0]},
+          "root": {"offset": [0, 0.01, -0.006]}
+        }
+      }
+    },
+    "cross_arms": {
+      "desc": "Fold both arms across the chest (sceptical, defensive).",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.0, "stroke": 0.5, "recovery": 0.65, "min_hold": 0.5},
+      "keys": {
+        "stroke": {
+          "arm_r": {"upper": [0.3, 0.42, -0.86], "fore": [-0.92, 0.3, 0.24], "hand": {"flex": 10, "dev": -8, "twist": -10}, "fingers": "cup"},
+          "arm_l": {"upper": [0.3, 0.5, -0.82], "fore": [-0.9, 0.4, 0.14], "hand": {"flex": 15, "dev": -8, "twist": -10}, "fingers": "cup"},
+          "torso": {"spine": [-1.5, 0, 0], "chest": [-1.0, 0, 0], "head": [-1.0, 0, 2.0]},
+          "shoulders": {"both": 2.0}
+        }
+      }
+    },
+    "arms_up": {
+      "desc": "Throw both arms up (exasperation, celebration).",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.18, "stroke": 0.28, "recovery": 0.7, "min_hold": 0.35},
+      "keys": {
+        "anticipation": {"arms": {"upper": [0.25, 0.25, -0.93], "fore": [0.2, 0.85, -0.3], "hand": {"flex": 10, "twist": 20}, "fingers": "relaxed"}, "torso": {"spine": [2.0, 0, 0], "head": [2.0, 0, 0]}},
+        "stroke": {
+          "arms": {"upper": [0.62, 0.22, 0.72], "fore": [0.28, 0.15, 1.0], "hand": {"palm": [-0.6, 0.4, 0.3], "fingers": [0.2, 0.15, 1.0]}, "fingers": "spread"},
+          "torso": {"spine": [-2.5, 0, 0], "chest": [-2.0, 0, 0], "neck": [-3.0, 0, 0], "head": [-5.0, 0, 0]},
+          "shoulders": {"both": 10.0}
+        }
+      }
+    },
+    "facepalm": {
+      "desc": "Bring a hand to the face (embarrassment, disbelief).",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.08, "stroke": 0.38, "recovery": 0.6, "min_hold": 0.5},
+      "gaze_weight": 0.15,
+      "keys": {
+        "anticipation": {"torso": {"head": [-2.0, 0, 0]}},
+        "stroke": {
+          "arm": {"ik": {"at": "face", "offset": [-0.005, 0.03, 0.055], "contact": true, "pole": [0.55, 0.15, -0.85]}, "hand": {"palm": [-0.05, -1.0, 0.0], "fingers": [-0.35, 0.0, 1.0]}, "fingers": "cup"},
+          "torso": {"spine": [2.5, 0, 0], "chest": [3.0, 0, 0], "neck": [6.0, 0, 0], "head": [8.0, -3.0, -2.0]}
+        }
+      }
+    },
+    "turn_away": {
+      "desc": "Turn the upper body away (dismissal).",
+      "layer": "root",
+      "side": "right",
+      "gaze_weight": 0.25,
+      "timing": {"anticipation": 0.0, "stroke": 0.5, "recovery": 0.7, "min_hold": 0.5},
+      "keys": {
+        "stroke": {
+          "root": {"yaw": -22.0},
+          "torso": {"spine": [0, -4.0, 0], "chest": [0, -6.0, 0], "neck": [0, -6.0, 0], "head": [-2.0, -10.0, 0]}
+        }
+      }
+    },
+    "recoil": {
+      "desc": "Jerk back in surprise, hands up defensively.",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.0, "stroke": 0.14, "recovery": 0.7, "min_hold": 0.3},
+      "spring": {"freq_scale": 1.4, "damping_scale": 0.8},
+      "keys": {
+        "stroke": {
+          "arms": {"upper": [0.28, 0.35, -0.89], "fore": [-0.05, 0.55, 0.83], "hand": {"palm": [0.0, 1.0, 0.1], "fingers": [-0.15, 0.1, 1.0]}, "fingers": "spread"},
+          "torso": {"hips": [-1.0, 0, 0], "spine": [-4.0, 0, 0], "chest": [-4.0, 0, 0], "neck": [-2.0, 0, 0], "head": [-5.0, 0, 0]},
+          "root": {"offset": [0, -0.035, 0]},
+          "shoulders": {"both": 7.0}
+        }
+      }
+    },
+    "laugh": {
+      "desc": "Laugh: shoulders and chest bounce, head tips back, a hand to the belly.",
+      "layer": "upper_body",
+      "side": "right",
+      "expression": {"joy": 0.85},
+      "timing": {"anticipation": 0.0, "stroke": 0.22, "recovery": 0.6, "min_hold": 0.8},
+      "keys": {
+        "stroke": {
+          "arm": {"ik": {"at": "belly", "offset": [-0.04, 0.0, 0.0], "contact": false, "pole": [0.8, -0.3, -0.5]}, "hand": {"palm": [-0.7, -0.6, 0.0], "fingers": [-0.6, 0.5, -0.3]}, "fingers": "relaxed"},
+          "torso": {"spine": [-2.5, 0, 0], "chest": [-2.0, 0, 0], "head": [-6.0, 0, 3.0]}
+        }
+      },
+      "osc": [
+        {"channel": "torso.chest", "axis": "pitch", "amp": 2.5, "freq": 4.5, "shape": "abs"},
+        {"channel": "shoulders", "axis": "raise", "amp": 4.0, "freq": 4.5, "shape": "abs"},
+        {"channel": "torso.head", "axis": "pitch", "amp": 2.0, "freq": 4.5, "shape": "abs", "phase": -0.03}
+      ]
+    },
+    "grab_prop": {
+      "desc": "Reach for and grip a prop (cue target; default 'prop').",
+      "aliases": ["grab"],
+      "layer": "upper_body",
+      "side": "auto",
+      "default_target": "prop",
+      "gaze": "target",
+      "turn": {"chest_share": 0.2, "root_share": 0.0, "max_deg": 20},
+      "timing": {"anticipation": 0.12, "stroke": 0.38, "recovery": 0.6, "min_hold": 0.5},
+      "keys": {
+        "anticipation": {"arm": {"upper": [0.25, 0.2, -0.95], "fore": [0.1, 0.8, -0.3], "hand": {"flex": 5, "twist": 20}, "fingers": "flat"}},
+        "stroke": {
+          "arm": {"ik": {"at": "target", "contact": true, "standoff": 0.04, "pole": [0.7, -0.3, -0.6]}, "hand": {"point_at": "target", "palm": [-0.6, 0.0, -0.8]}, "fingers": "grip"},
+          "torso": {"spine": [3.0, 0, 0], "chest": [3.0, 0, 0]}
+        }
+      }
+    },
+    "grab_dial": {
+      "desc": "Reach for and turn a dial (cue target; default 'dial').",
+      "layer": "upper_body",
+      "like": "grab_prop",
+      "default_target": "dial",
+      "osc": [{"channel": "arm.fore", "axis": [0, 0, 0], "twist": true, "amp": 25.0, "freq": 0.7, "shape": "half"}]
+    },
+    "count_fingers": {
+      "desc": "Count off points on the fingers (count = cue 'count', default 3).",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.3, "recovery": 0.55, "min_hold": 1.2},
+      "fingers_seq": ["count1", "count2", "count3", "count4", "count5"],
+      "keys": {
+        "stroke": {
+          "arm": {"upper": [0.2, 0.32, -0.93], "fore": [-0.12, 0.86, 0.5], "hand": {"palm": [-0.15, 1.0, 0.0], "fingers": [-0.05, 0.1, 1.0]}, "fingers": "count1"},
+          "torso": {"chest": [0.5, -1.0, 0], "head": [0, 0, 2.0]}
+        }
+      }
+    },
+    "steeple": {
+      "desc": "Fingertips together in front of the chest (thoughtful, scheming).",
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.0, "stroke": 0.5, "recovery": 0.6, "min_hold": 0.5},
+      "keys": {
+        "stroke": {
+          "arms": {"ik": {"at": "midline", "offset": [0.045, 0.30, -0.16], "contact": true, "pole": [0.85, -0.15, -0.5]}, "hand": {"palm": [-1.0, 0.0, 0.0], "fingers": [-0.15, 0.55, 0.82]}, "fingers": "flat"},
+          "torso": {"chest": [1.0, 0, 0], "head": [2.0, 0, 0]}
+        }
+      }
+    },
+    "hands_on_hips": {
+      "desc": "Hands on hips, elbows out (assertive, impatient).",
+      "aliases": ["akimbo"],
+      "layer": "upper_body",
+      "side": "both",
+      "timing": {"anticipation": 0.0, "stroke": 0.5, "recovery": 0.6, "min_hold": 0.5},
+      "keys": {
+        "stroke": {
+          "arms": {"ik": {"at": "hip", "offset": [0.1, -0.01, 0.06], "contact": true, "pole": [1.0, -0.45, 0.0]}, "hand": {"palm": [-1.0, 0.0, 0.0], "fingers": [0.0, 0.35, -0.94]}, "fingers": "cup", "frame": "actor"},
+          "torso": {"spine": [-1.0, 0, 0], "chest": [-1.5, 0, 0], "head": [-1.0, 0, 0]},
+          "shoulders": {"both": 2.0}
+        }
+      }
+    },
+    "thinking_chin": {
+      "desc": "Hand to the chin, other arm across the body (pondering).",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.0, "stroke": 0.5, "recovery": 0.6, "min_hold": 0.6},
+      "keys": {
+        "stroke": {
+          "arm": {"ik": {"at": "chin", "offset": [0.0, 0.035, -0.035], "contact": true, "pole": [0.4, 0.1, -0.9]}, "hand": {"palm": [-0.4, -0.3, 0.85], "fingers": [-0.7, 0.6, 0.2]}, "fingers": "fist"},
+          "arm_other": {"upper": [0.22, 0.4, -0.89], "fore": [-0.95, 0.3, 0.1], "hand": {"flex": 10, "twist": -5}, "fingers": "relaxed"},
+          "torso": {"chest": [1.0, 0, 0], "neck": [1.5, 0, 0], "head": [3.0, 3.0, 4.0]}
+        }
+      }
+    },
+    "beat": {
+      "desc": "Small downward hand beat on a stressed word.",
+      "layer": "upper_body",
+      "side": "right",
+      "timing": {"anticipation": 0.08, "stroke": 0.12, "recovery": 0.4, "min_hold": 0.15},
+      "spring": {"freq_scale": 1.3, "damping_scale": 0.8},
+      "keys": {
+        "anticipation": {"arm": {"upper": [0.2, 0.3, -0.93], "fore": [0.05, 0.85, -0.1], "hand": {"flex": 0, "twist": 30}, "fingers": "relaxed"}},
+        "stroke": {"arm": {"upper": [0.2, 0.3, -0.93], "fore": [0.08, 0.92, -0.38], "hand": {"flex": 12, "twist": 30}, "fingers": "relaxed"}, "torso": {"head": [2.0, 0, 0]}}
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The learned walker (starforge_live/learned.py) on the synthetic rig. Its model files are written here with random
+"""The learned walker (starforge/live/learned.py) on the synthetic rig. Its model files are written here with random
 weights in the trained model's layout (the networks' sizes cut down), so no private asset is needed: these tests say
 nothing about how a trained model walks, only that the walker steps it, steers it, keeps it in its room and puts its
 feet down as it says."""
@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 from test_live_clipwalk import FPS, OPEN, ROOM, clips  # noqa: F401  (clips is a fixture)
 
-from starforge_live import clipwalk
-from starforge_live.clipwalk import ClipController
-from starforge_live.layers import Layered
-from starforge_live.learned import LearnedWalker, six
-from starforge_live.locomotion import LocomotionController
-from starforge_live.match import REACH
-from starforge_live.retarget import Clip, joint_positions
+from starforge.live import clipwalk
+from starforge.live.clipwalk import ClipController
+from starforge.live.layers import Layered
+from starforge.live.learned import LearnedWalker, six
+from starforge.live.locomotion import LocomotionController
+from starforge.live.match import REACH
+from starforge.live.retarget import Clip, joint_positions
 
 BONES = ("hips", "spine", "chest", "neck", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "leftToes", "rightUpperLeg",
          "rightLowerLeg", "rightFoot", "rightToes", "leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand",
@@ -162,7 +162,7 @@ def run(ctl, seconds, script=(), rng=None):
 
 def depth(xy, room=ROOM):
     """How far each hips point lies inside the floor the planner keeps her hips off (m; 0 where it is free)."""
-    from starforge_live.locomotion import MARGIN
+    from starforge.live.locomotion import MARGIN
     lo, hi = np.array(room["walkable"]["min"]), np.array(room["walkable"]["max"])
     out = np.maximum(np.maximum(lo - xy, xy - hi).max(axis=1), 0.0)
     for o in room["obstacles"]:
@@ -217,7 +217,7 @@ def test_a_way_that_would_swing_out_of_the_room_leaves_toward_the_goal_instead(h
     """Facing a wall a step away, told to walk to a point behind her: a curve from her heading swings out through
     the wall (one did, and she walked into it until the next command), so her way leaves toward the point and the
     model turns her first, as the clip controller turns on the spot."""
-    from starforge_live.clipwalk import CUT
+    from starforge.live.clipwalk import CUT
     ctl = LearnedWalker(her_rig, ROOM, models["still"])
     ctl.pos, ctl.yaw = np.array([-2.3, 1.0]), math.pi / 2  # facing -x, 0.3 m from the wall
     ctl.command({"type": "walk_to", "x": 0.5, "y": 1.0})
@@ -311,7 +311,7 @@ def test_3600_ticks_of_random_commands_stay_finite_in_the_room_and_in_time(her_r
 
 
 def test_walker_plays_the_learned_model_only_where_the_data_folder_holds_one(her_rig, clips, models, tmp_path, monkeypatch):
-    import starforge_live.server as server
+    import starforge.live.server as server
     monkeypatch.setattr(server, "load_config", lambda: {"avatar": "unused.vrm", "data": str(tmp_path)})
     monkeypatch.setattr(clipwalk, "load_rig", lambda path: her_rig)
     monkeypatch.setattr(clipwalk, "load_room", lambda: ROOM)

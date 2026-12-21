@@ -1,0 +1,34 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/storyboard_notes",
+ "title": "starforge.storyboard_notes/1",
+ "description": "Change requests against a storyboard, per shot. Pass the file (or the object) as storyboard(notes=...) / python -m starforge storyboard <scene> --notes <file>. Every note names a shot (number, 'S03' or a panel id 'S03b' from the storyboard table) and says what should change; a note with a 'patch' (RFC 6902 JSON Patch against the SCENE file, not the storyboard) is applied: all patches are concatenated in note order and sent as ONE patch_scene call with if_rev (optimistic concurrency: E_REV_CONFLICT when the scene moved on), then the scene is re-planned and only the panels whose content hash changed are re-rendered (cache output/.starforge/cache/storyboard/). Notes without a patch are recorded in the storyboard's review log for a human or another agent. Useful pointers per shot are in the storyboard table: scene_lock (index into /tracks/camera/locks), graphics[].index (/tracks/graphics/<i>), lines[].id.",
+ "type": "object",
+ "required": ["schema", "notes"],
+ "additionalProperties": false,
+ "properties": {
+  "schema": {"const": "starforge.storyboard_notes/1"},
+  "scene": {"type": "string", "description": "Project-relative scene file the patches apply to (defaults to the storyboard's scene path)."},
+  "if_rev": {"type": "integer", "minimum": 0, "description": "The scene rev the notes were written against (storyboard scene_rev). Required when any note has a patch."},
+  "agent_id": {"type": "string", "description": "Who wrote the notes (provenance.last_editor of the patched scene)."},
+  "storyboard": {"type": "string", "description": "Project-relative storyboard.json the notes refer to (for the review log)."},
+  "notes": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": ["shot", "note"],
+    "additionalProperties": false,
+    "properties": {
+     "shot": {"type": ["integer", "string"], "description": "Shot number (1-based), shot id 'S03' or panel id 'S03b'."},
+     "note": {"type": "string", "minLength": 1, "description": "What should change, in words (kept in the review log)."},
+     "status": {"enum": ["change", "approve", "question"], "default": "change", "description": "approve marks the shot approved for the shot list; change requests a change; question asks the director."},
+     "patch": {"type": "array", "description": "RFC 6902 operations against the scene document (paths like /tracks/camera/locks/3/shot).", "items": {
+      "type": "object", "required": ["op", "path"], "properties": {
+       "op": {"enum": ["add", "remove", "replace", "move", "copy", "test"]},
+       "path": {"type": "string"}, "from": {"type": "string"}, "value": {}}}}
+    }
+   }
+  }
+ }
+}

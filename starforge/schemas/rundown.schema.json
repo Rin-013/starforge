@@ -1,0 +1,64 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/rundown",
+ "title": "starforge.edit rundown (schema_version 1)",
+ "description": "Input of assemble_episode: existing media clips and stills laid end to end, the transitions between them and the audio targets. assemble_episode turns it into a loudness-normalised, chaptered H.264/AAC mp4. It assembles media that already exists; turning a starforge.scene/1 into rendered clips needs the planned plan_shots / render_preview / render_final tools. Relative paths resolve against the rundown's folder (inline rundowns: the studio root) and must stay inside the studio folder. Unknown keys are rejected with did_you_mean.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schema_version", "items"],
+ "properties": {
+  "schema_version": {"const": 1, "description": "Rundown format version; must be 1."},
+  "width": {"type": "integer", "minimum": 16, "maximum": 8192, "multipleOf": 2, "default": 1920, "description": "Output width in pixels (even)."},
+  "height": {"type": "integer", "minimum": 16, "maximum": 8192, "multipleOf": 2, "default": 1080, "description": "Output height in pixels (even)."},
+  "fps": {"type": "number", "minimum": 1, "maximum": 240, "default": 30, "description": "Output frame rate; the timeline is integer frames at this rate."},
+  "background": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "default": "#101B2C", "description": "Letterbox / dip colour, #RRGGBB."},
+  "audio": {
+   "type": "object", "additionalProperties": false, "description": "Mix and loudness targets.",
+   "properties": {
+    "rate": {"type": "integer", "minimum": 8000, "maximum": 192000, "default": 48000, "description": "Mix sample rate, Hz."},
+    "target_lufs": {"type": "number", "minimum": -70, "maximum": -5, "default": -16.0, "description": "Integrated loudness target (EBU R128), LUFS."},
+    "true_peak_db": {"type": "number", "minimum": -20, "maximum": 0, "default": -1.0, "description": "True-peak ceiling, dBTP (checked on the encoded AAC)."},
+    "fade_ms": {"type": "number", "minimum": 0, "maximum": 1000, "default": 6, "description": "Equal-power fade wherever an item's audio starts or stops, ms."}
+   }
+  },
+  "items": {
+   "type": "array", "minItems": 1, "description": "Clips and stills in program order.",
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["id", "type", "path"],
+    "properties": {
+     "id": {"type": "string", "minLength": 1, "description": "Unique item id (transitions refer to it)."},
+     "type": {"enum": ["media", "still"], "description": "media = a video/audio file; still = an image shown for 'duration'."},
+     "path": {"type": "string", "minLength": 1, "description": "Project-relative media path (video, or image for stills)."},
+     "chapter": {"type": ["string", "null"], "minLength": 1, "description": "Chapter title starting at this item (null = none)."},
+     "gain_db": {"type": "number", "minimum": -60, "maximum": 24, "default": 0, "description": "Gain applied to this item's audio, dB."},
+     "in": {"type": ["number", "null"], "minimum": 0, "default": 0, "description": "media only: source start, seconds."},
+     "out": {"type": ["number", "null"], "description": "media only: source end, seconds (null = clip end); must be after 'in'."},
+     "duration": {"type": "number", "exclusiveMinimum": 0, "maximum": 36000, "description": "still only (required there): seconds on screen."},
+     "audio": {"type": ["string", "null"], "minLength": 1, "description": "still only: project-relative audio file played under the still."}
+    }
+   }
+  },
+  "transitions": {
+   "type": "array", "description": "Boundaries between adjacent items (default: hard cut).",
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["between", "type"],
+    "properties": {
+     "between": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2, "description": "[id_a, id_b] of two adjacent items, in rundown order."},
+     "type": {"enum": ["cut", "dip", "sting"], "description": "cut, dip to a colour, or a sting overlay."},
+     "frames": {"type": "integer", "minimum": 2, "maximum": 600, "description": "dip only (required there): total dip length in frames."},
+     "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "dip only: dip colour (default: background)."},
+     "video": {"type": "string", "minLength": 1, "description": "sting only (required there): project-relative PNG directory or video file."},
+     "audio": {"type": ["string", "null"], "minLength": 1, "description": "sting only: project-relative sting audio."},
+     "cut_frame": {"type": "integer", "minimum": 0, "default": 0, "description": "sting only: sting frame that lands on the first frame of item B."},
+     "gain_db": {"type": "number", "minimum": -60, "maximum": 24, "default": 0, "description": "sting only: sting audio gain, dB."}
+    }
+   }
+  }
+ },
+ "examples": [
+  {"schema_version": 1, "width": 1920, "height": 1080, "fps": 30,
+   "items": [{"id": "open", "type": "media", "path": "output/clips/open.mp4", "chapter": "Open"},
+             {"id": "card", "type": "still", "path": "output/cards/title.png", "duration": 2.0}],
+   "transitions": [{"between": ["open", "card"], "type": "dip", "frames": 8}]}
+ ]
+}

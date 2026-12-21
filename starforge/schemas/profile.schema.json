@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "starforge://schema/profile",
+  "title": "Presenter profile (presenters/<id>/profile.json)",
+  "description": "Canonical identity of one presenter, shared by every show. Shows change job titles (show_roles) and wardrobe, never the personality. Read by the registry (describe -> presenters, avatars, voices). Scenes refer to a presenter by 'id' and to an avatar by '<id>@<variant>'. Fields not listed here are allowed and ignored by the engine.",
+  "type": "object",
+  "required": ["schema_version", "id", "name", "avatar"],
+  "properties": {
+    "schema_version": {"const": 1, "description": "Profile format version."},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "description": "Presenter id; equals the folder name.", "examples": ["host_a"]},
+    "name": {"type": "string", "minLength": 1, "description": "Display name used by lower thirds and credits."},
+    "played_by": {"type": "string", "description": "Who performs the presenter (credit line)."},
+    "personality": {"type": "string", "description": "Short character brief for writers and directors."},
+    "avatar": {"$ref": "#/$defs/avatar"},
+    "voice": {
+      "type": "object", "required": ["engine", "prompt"],
+      "description": "TTS voice used when a scene writes voice:'profile'. Extra keys are engine parameters.",
+      "properties": {
+        "engine": {"type": "string"}, "prompt": {"type": "string"},
+        "tempo": {"type": "number", "exclusiveMinimum": 0}, "licence": {"type": "string"}
+      }
+    },
+    "canon": {"type": "array", "items": {"type": "string"}, "description": "Project-relative docs that define the character."},
+    "show_roles": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Job title per show id."},
+    "notes": {"type": "string"}
+  },
+  "$defs": {
+    "variant_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", "description": "Variant id, e.g. 'v1'. No '@'.", "examples": ["v1", "v2"]},
+    "variant": {
+      "type": "object", "required": ["vrm", "licence"],
+      "properties": {
+        "vrm": {"type": "string", "minLength": 1, "pattern": "\\.vrm$", "description": "Project-relative VRM path.", "examples": ["shared_assets/avatars/vrm/model.vrm"]},
+        "licence": {"type": "string", "minLength": 1, "description": "Human-readable licence of the model."},
+        "status": {"enum": ["candidate", "approved", "rejected"], "description": "Approval of this variant. 'candidate' (or no status = unverified) works in previews; validate level 'final' (render_final) refuses it with E_AVATAR_CANDIDATE_FINAL. Only a human flips it to 'approved'."}
+      }
+    },
+    "avatar": {
+      "description": "Avatar variants. Current form: {vrm, licence, default, variants}. 'vrm' and 'licence' at the top level mirror the default variant so older readers keep working (W_AVATAR_MIRROR_STALE when they drift). The legacy flat form {vrm, licence} is still read as variant 'v1' with no status (unverified).",
+      "oneOf": [
+        {
+          "type": "object", "required": ["default", "variants", "vrm"],
+          "properties": {
+            "vrm": {"type": "string", "description": "Mirror of variants[default].vrm."},
+            "licence": {"type": "string", "description": "Mirror of variants[default].licence."},
+            "default": {"$ref": "#/$defs/variant_id", "description": "Variant used when a scene names only the presenter. Flipping it is a data change."},
+            "variants": {
+              "type": "object", "minProperties": 1,
+              "propertyNames": {"$ref": "#/$defs/variant_id"},
+              "additionalProperties": {"$ref": "#/$defs/variant"}
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["vrm"], "not": {"anyOf": [{"required": ["variants"]}, {"required": ["default"]}]},
+          "properties": {"vrm": {"type": "string", "minLength": 1}, "licence": {"type": "string"}}
+        }
+      ]
+    }
+  },
+  "examples": [{
+    "schema_version": 1, "id": "host_a", "name": "Host A",
+    "avatar": {"vrm": "shared_assets/avatars/vrm/model_a.vrm", "licence": "CC0", "default": "v1",
+               "variants": {"v1": {"vrm": "shared_assets/avatars/vrm/model_a.vrm", "licence": "CC0", "status": "approved"},
+                            "v2": {"vrm": "shared_assets/avatars/vrm_v2/host_a.vrm", "licence": "studio original", "status": "candidate"}}},
+    "voice": {"engine": "pocket-tts", "prompt": "voice_name", "tempo": 1.0},
+    "show_roles": {"show_id": "Co-host"}
+  }]
+}

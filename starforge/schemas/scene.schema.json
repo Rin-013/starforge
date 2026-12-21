@@ -1,0 +1,3837 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/scene",
+ "title": "starforge.scene/1",
+ "$defs": {
+  "Audio": {
+   "additionalProperties": false,
+   "description": "Mix targets. target_lufs defaults to -16, matching starforge.edit.",
+   "properties": {
+    "target_lufs": {
+     "default": -16.0,
+     "description": "Integrated loudness target, LUFS.",
+     "maximum": -5.0,
+     "minimum": -70.0,
+     "title": "Target Lufs",
+     "type": "number"
+    },
+    "true_peak_db": {
+     "default": -1.0,
+     "description": "True-peak ceiling, dBTP.",
+     "maximum": 0.0,
+     "minimum": -20.0,
+     "title": "True Peak Db",
+     "type": "number"
+    },
+    "mix": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Derived: project-relative mix WAV from the audio stage.",
+     "title": "Mix"
+    },
+    "music": {
+     "description": "Music beds [{from, to, path, gain}] passed through to the mixer; from/to are seconds (numbers), not time refs.",
+     "items": {
+      "type": "object"
+     },
+     "title": "Music",
+     "type": "array"
+    }
+   },
+   "title": "Audio",
+   "type": "object"
+  },
+  "Broll": {
+   "additionalProperties": false,
+   "description": "Cutaway footage or still over a span.",
+   "properties": {
+    "from": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "From"
+    },
+    "to": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "To"
+    },
+    "path": {
+     "description": "Project-relative media path.",
+     "minLength": 1,
+     "title": "Path",
+     "type": "string"
+    },
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Attribution line (required for CC-BY).",
+     "title": "Credit"
+    },
+    "licence": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Licence of the media.",
+     "examples": [
+      "CC-BY-4.0",
+      "PD"
+     ],
+     "title": "Licence"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "path"
+   ],
+   "title": "Broll",
+   "type": "object"
+  },
+  "Camera": {
+   "additionalProperties": false,
+   "description": "Camera direction: automatic planning plus hard locks.",
+   "properties": {
+    "auto": {
+     "anyOf": [
+      {
+       "enum": [
+        "cinematographer",
+        "none"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Planner for unlocked time: 'cinematographer' (automatic shot planning) or 'none' (only the locks; the last lock holds). None = engine default.",
+     "examples": [
+      "cinematographer",
+      "none"
+     ],
+     "title": "Auto"
+    },
+    "locks": {
+     "description": "Shots that must be used.",
+     "items": {
+      "$ref": "#/$defs/CameraLock"
+     },
+     "title": "Locks",
+     "type": "array"
+    }
+   },
+   "title": "Camera",
+   "type": "object"
+  },
+  "CameraLock": {
+   "additionalProperties": false,
+   "description": "A shot the planner must use at this time; locks are never overridden.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "to": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+         "type": "string"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "cue": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "edge": {
+           "enum": [
+            "start",
+            "end"
+           ]
+          },
+          "word": {
+           "type": "integer"
+          },
+          "phrase": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "occurrence": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "cue"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "marker": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "marker"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+       "examples": [
+        3.5,
+        "L2.start",
+        "L2.end+0.25",
+        "L2.word:manual",
+        "L2.word:the wall#2",
+        "marker:punch-0.2",
+        {
+         "cue": "L2",
+         "edge": "end",
+         "phrase": "the wall"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Lock end (time ref); None = until the next cut.",
+     "title": "To"
+    },
+    "camera": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Named camera instance from describe -> cameras (the set's physical cameras).",
+     "examples": [
+      "wide"
+     ],
+     "title": "Camera"
+    },
+    "shot": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Shot type from describe -> camera_shot_types (or a camera instance). Shot types whose 'subject' is 'actor', 'actor pair' or 'prop' say who or what is framed through 'subject'.",
+     "examples": [
+      "cu_single",
+      "insert_prop"
+     ],
+     "title": "Shot"
+    },
+    "subject": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Who or what the shot frames: a cast id for subject 'actor', two cast ids for 'actor pair', a prop id for 'prop'. None = the planner chooses (e.g. the current speaker).",
+     "examples": [
+      "host_a",
+      [
+       "host_a",
+       "host_b"
+      ],
+      "desk_lamp"
+     ],
+     "title": "Subject"
+    },
+    "min_hold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Minimum seconds before the planner may cut away.",
+     "title": "Min Hold"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at"
+   ],
+   "title": "CameraLock",
+   "type": "object"
+  },
+  "Captions": {
+   "additionalProperties": false,
+   "description": "Caption rendering.",
+   "properties": {
+    "mode": {
+     "anyOf": [
+      {
+       "enum": [
+        "spoken",
+        "off",
+        "custom"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "None = 'spoken'.",
+     "title": "Mode"
+    },
+    "style": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "'show' = the show theme.",
+     "examples": [
+      "show"
+     ],
+     "title": "Style"
+    },
+    "max_simultaneous": {
+     "anyOf": [
+      {
+       "maximum": 6,
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "None = 3.",
+     "title": "Max Simultaneous"
+    },
+    "word_level": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Highlight words as they are spoken.",
+     "title": "Word Level"
+    }
+   },
+   "title": "Captions",
+   "type": "object"
+  },
+  "CastMember": {
+   "additionalProperties": false,
+   "description": "One performer in the scene.",
+   "properties": {
+    "id": {
+     "description": "Cast member id (usually the presenter id).",
+     "examples": [
+      "host_a"
+     ],
+     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+     "title": "Id",
+     "type": "string"
+    },
+    "presenter": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Registry presenter id (presenters/<id>/profile.json). None = same as id.",
+     "examples": [
+      "host_a"
+     ],
+     "title": "Presenter"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Display name override (captions, lower thirds).",
+     "title": "Name"
+    },
+    "avatar": {
+     "anyOf": [
+      {
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "An avatar id exactly as describe -> avatars[].id lists it (usually '<presenter>@<variant>'), one of its aliases (validation suggests the canonical id), or a project-relative path to a .vrm. None = the presenter's default variant.",
+     "examples": [
+      "host_a@v1",
+      "shared_assets/avatars/vrm/model.vrm"
+     ],
+     "title": "Avatar"
+    },
+    "voice": {
+     "anyOf": [
+      {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "$ref": "#/$defs/Voice"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "'profile' (use the presenter profile), a voice prompt name, or an explicit Voice object.",
+     "examples": [
+      "profile"
+     ],
+     "title": "Voice"
+    },
+    "mark": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Stage mark from the set (registry sets[].marks).",
+     "examples": [
+      "seat_left"
+     ],
+     "title": "Mark"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "title": "CastMember",
+   "type": "object"
+  },
+  "Event": {
+   "additionalProperties": false,
+   "description": "A generic timed event for things without a first-class track (renderer-specific).",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "type": {
+     "description": "Event type understood by the renderer.",
+     "minLength": 1,
+     "title": "Type",
+     "type": "string"
+    },
+    "params": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Event parameters.",
+     "title": "Params"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at",
+    "type"
+   ],
+   "title": "Event",
+   "type": "object"
+  },
+  "Expression": {
+   "additionalProperties": false,
+   "description": "A facial expression over a time span. Names are canonical VRM 1.0 presets.",
+   "properties": {
+    "actor": {
+     "description": "A cast id, or a group: '*listeners' (everyone not speaking), '*all', '*speaker'.",
+     "examples": [
+      "host_a",
+      "*listeners"
+     ],
+     "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|\\*listeners|\\*all|\\*speaker)$",
+     "title": "Actor",
+     "type": "string"
+    },
+    "from": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Span start (time ref).",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "From"
+    },
+    "to": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+         "type": "string"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "cue": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "edge": {
+           "enum": [
+            "start",
+            "end"
+           ]
+          },
+          "word": {
+           "type": "integer"
+          },
+          "phrase": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "occurrence": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "cue"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "marker": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "marker"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+       "examples": [
+        3.5,
+        "L2.start",
+        "L2.end+0.25",
+        "L2.word:manual",
+        "L2.word:the wall#2",
+        "marker:punch-0.2",
+        {
+         "cue": "L2",
+         "edge": "end",
+         "phrase": "the wall"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Span end (time ref); None = until the next expression.",
+     "title": "To"
+    },
+    "expression": {
+     "description": "Canonical expression.",
+     "examples": [
+      "happy",
+      "angry"
+     ],
+     "minLength": 1,
+     "title": "Expression",
+     "type": "string"
+    },
+    "weight": {
+     "anyOf": [
+      {
+       "maximum": 1.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "0..1 (None = 1).",
+     "title": "Weight"
+    },
+    "auto": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True when the auto-performance planner (plan_performance) proposed this entry. Authored entries omit it (or set false) and always win: re-planning replaces only auto entries and never moves, removes or overlaps an authored one. Delete the flag to adopt an entry as authored.",
+     "title": "Auto"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "actor",
+    "from",
+    "expression"
+   ],
+   "title": "Expression",
+   "type": "object"
+  },
+  "Gaze": {
+   "additionalProperties": false,
+   "description": "Where an actor looks: an explicit target from 'at', or a rule such as following the speaker.",
+   "properties": {
+    "actor": {
+     "description": "A cast id, or a group: '*listeners' (everyone not speaking), '*all', '*speaker'.",
+     "examples": [
+      "host_a",
+      "*listeners"
+     ],
+     "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|\\*listeners|\\*all|\\*speaker)$",
+     "title": "Actor",
+     "type": "string"
+    },
+    "at": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+         "type": "string"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "cue": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "edge": {
+           "enum": [
+            "start",
+            "end"
+           ]
+          },
+          "word": {
+           "type": "integer"
+          },
+          "phrase": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "occurrence": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "cue"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "marker": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "marker"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+       "examples": [
+        3.5,
+        "L2.start",
+        "L2.end+0.25",
+        "L2.word:manual",
+        "L2.word:the wall#2",
+        "marker:punch-0.2",
+        {
+         "cue": "L2",
+         "edge": "end",
+         "phrase": "the wall"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Start (time ref); None = whole scene (rules).",
+     "title": "At"
+    },
+    "to": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+         "type": "string"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "cue": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "edge": {
+           "enum": [
+            "start",
+            "end"
+           ]
+          },
+          "word": {
+           "type": "integer"
+          },
+          "phrase": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "occurrence": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "cue"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "marker": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "marker"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+       "examples": [
+        3.5,
+        "L2.start",
+        "L2.end+0.25",
+        "L2.word:manual",
+        "L2.word:the wall#2",
+        "marker:punch-0.2",
+        {
+         "cue": "L2",
+         "edge": "end",
+         "phrase": "the wall"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "End (time ref); None = until the next gaze entry.",
+     "title": "To"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "items": {
+          "type": "number"
+         },
+         "maxItems": 3,
+         "minItems": 3,
+         "type": "array"
+        }
+       ],
+       "description": "What to look/point at: a cast id, a prop id, 'camera', a named set target, or a world position [x, y, z] in metres.",
+       "examples": [
+        "camera",
+        "host_b",
+        "desk_lamp",
+        [
+         0.0,
+         1.4,
+         2.0
+        ]
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "What to look at (cast id, prop id, 'camera' or [x, y, z]).",
+     "title": "Target"
+    },
+    "rule": {
+     "anyOf": [
+      {
+       "const": "speaker",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "'speaker' = look at whoever is talking.",
+     "title": "Rule"
+    },
+    "hold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to hold before returning to the rule.",
+     "title": "Hold"
+    },
+    "auto": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True when the auto-performance planner (plan_performance) proposed this entry. Authored entries omit it (or set false) and always win: re-planning replaces only auto entries and never moves, removes or overlaps an authored one. Delete the flag to adopt an entry as authored.",
+     "title": "Auto"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "actor"
+   ],
+   "title": "Gaze",
+   "type": "object"
+  },
+  "Gesture": {
+   "additionalProperties": false,
+   "description": "A body gesture. Names come from the registry (describe -> gestures).",
+   "properties": {
+    "actor": {
+     "description": "A cast id, or a group: '*listeners' (everyone not speaking), '*all', '*speaker'.",
+     "examples": [
+      "host_a",
+      "*listeners"
+     ],
+     "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|\\*listeners|\\*all|\\*speaker)$",
+     "title": "Actor",
+     "type": "string"
+    },
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "gesture": {
+     "description": "Gesture id from the registry.",
+     "examples": [
+      "point",
+      "nod"
+     ],
+     "minLength": 1,
+     "title": "Gesture",
+     "type": "string"
+    },
+    "params": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Gesture parameters exactly as describe -> gestures[].params lists them for this gesture.",
+     "examples": [
+      {
+       "side": "left"
+      },
+      {
+       "count": 2
+      }
+     ],
+     "title": "Params"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "items": {
+          "type": "number"
+         },
+         "maxItems": 3,
+         "minItems": 3,
+         "type": "array"
+        }
+       ],
+       "description": "What to look/point at: a cast id, a prop id, 'camera', a named set target, or a world position [x, y, z] in metres.",
+       "examples": [
+        "camera",
+        "host_b",
+        "desk_lamp",
+        [
+         0.0,
+         1.4,
+         2.0
+        ]
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "What the gesture is aimed at (cast id, prop id, 'camera' or [x, y, z]).",
+     "title": "Target"
+    },
+    "hold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to hold the gesture peak.",
+     "title": "Hold"
+    },
+    "intensity": {
+     "anyOf": [
+      {
+       "maximum": 1.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "0..1 amplitude (None = 1).",
+     "title": "Intensity"
+    },
+    "auto": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True when the auto-performance planner (plan_performance) proposed this entry. Authored entries omit it (or set false) and always win: re-planning replaces only auto entries and never moves, removes or overlaps an authored one. Delete the flag to adopt an entry as authored.",
+     "title": "Auto"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "actor",
+    "at",
+    "gesture"
+   ],
+   "title": "Gesture",
+   "type": "object"
+  },
+  "GraphicCue": {
+   "additionalProperties": false,
+   "description": "A broadcast graphic (lower third, title card, score card...).",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "type": {
+     "description": "Graphic template id.",
+     "examples": [
+      "lower_third",
+      "title_card"
+     ],
+     "minLength": 1,
+     "title": "Type",
+     "type": "string"
+    },
+    "duration": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds on screen (None = template default).",
+     "title": "Duration"
+    },
+    "presenter": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Presenter the graphic is about.",
+     "title": "Presenter"
+    },
+    "params": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Template parameters.",
+     "title": "Params"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at",
+    "type"
+   ],
+   "title": "GraphicCue",
+   "type": "object"
+  },
+  "Lighting": {
+   "additionalProperties": false,
+   "description": "Studio lighting: a base preset plus timed moods.",
+   "properties": {
+    "preset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Base preset id (registry lighting_presets).",
+     "examples": [
+      "broadcast_neutral"
+     ],
+     "title": "Preset"
+    },
+    "rig": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Path to a lighting_rig.json overriding the preset.",
+     "title": "Rig"
+    },
+    "moods": {
+     "description": "Timed preset changes.",
+     "items": {
+      "$ref": "#/$defs/LightingMood"
+     },
+     "title": "Moods",
+     "type": "array"
+    }
+   },
+   "title": "Lighting",
+   "type": "object"
+  },
+  "LightingMood": {
+   "additionalProperties": false,
+   "description": "A timed lighting preset change.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "preset": {
+     "description": "Lighting preset id.",
+     "examples": [
+      "dramatic_reveal"
+     ],
+     "minLength": 1,
+     "title": "Preset",
+     "type": "string"
+    },
+    "transition": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to cross-fade into the preset.",
+     "title": "Transition"
+    },
+    "intensity": {
+     "anyOf": [
+      {
+       "maximum": 4.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Overall intensity multiplier (None = 1).",
+     "title": "Intensity"
+    }
+   },
+   "required": [
+    "at",
+    "preset"
+   ],
+   "title": "LightingMood",
+   "type": "object"
+  },
+  "Line": {
+   "additionalProperties": false,
+   "description": "One line of dialogue.",
+   "properties": {
+    "id": {
+     "description": "Line id; usable in time refs as '<id>.start'.",
+     "examples": [
+      "L1",
+      "s2a1"
+     ],
+     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+     "title": "Id",
+     "type": "string"
+    },
+    "speaker": {
+     "description": "Cast id of the speaker.",
+     "examples": [
+      "host_a"
+     ],
+     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+     "title": "Speaker",
+     "type": "string"
+    },
+    "text": {
+     "description": "What is said (and captioned unless 'caption' is set).",
+     "minLength": 1,
+     "title": "Text",
+     "type": "string"
+    },
+    "tts_text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Pronunciation override sent to TTS instead of text.",
+     "title": "Tts Text"
+    },
+    "tts_seed": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seed for this line's TTS takes (None = plan.tts_seed). Set a new value to request a retake of the same words without touching text; each seed's take is cached separately, so setting an earlier seed again picks that take back up. build_v3 tries seeds seed..seed+takes-1 per take, so retakes step by the take count (3): 3, 6, 9...",
+     "examples": [
+      3
+     ],
+     "title": "Tts Seed"
+    },
+    "segment": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Segment / act label used for grouping and shot logic.",
+     "examples": [
+      1,
+      "P"
+     ],
+     "title": "Segment"
+    },
+    "caption": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Caption text override, e.g. '[inaudible]'.",
+     "title": "Caption"
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "maximum": 4.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Linear voice gain in the mix (None = 1.0).",
+     "title": "Gain"
+    },
+    "pause_before": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Silence before this line (None = engine default).",
+     "title": "Pause Before"
+    },
+    "overlap_prev": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds this line overlaps the previous one.",
+     "title": "Overlap Prev"
+    },
+    "interrupts": {
+     "anyOf": [
+      {
+       "description": "Line id; usable in time refs as '<id>.start'.",
+       "examples": [
+        "L1",
+        "s2a1"
+       ],
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Id of the line this one cuts off.",
+     "title": "Interrupts"
+    },
+    "timing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/LineTiming"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Derived timing from the audio stage."
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "id",
+    "speaker",
+    "text"
+   ],
+   "title": "Line",
+   "type": "object"
+  },
+  "LineTiming": {
+   "additionalProperties": false,
+   "description": "Resolved audio timing (derived by the TTS stage; agents normally leave this out).",
+   "properties": {
+    "start": {
+     "description": "Line start on the program clock, seconds.",
+     "minimum": 0.0,
+     "title": "Start",
+     "type": "number"
+    },
+    "duration": {
+     "description": "Line duration, seconds.",
+     "minimum": 0.0,
+     "title": "Duration",
+     "type": "number"
+    },
+    "audio": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Project-relative path of the line WAV.",
+     "title": "Audio"
+    },
+    "words": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Absolute word timings [{word, start, end}].",
+     "title": "Words"
+    }
+   },
+   "required": [
+    "start",
+    "duration"
+   ],
+   "title": "LineTiming",
+   "type": "object"
+  },
+  "Marker": {
+   "additionalProperties": false,
+   "description": "A named point in time other refs can use as 'marker:<id>'.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Why this marker exists.",
+     "title": "Note"
+    }
+   },
+   "required": [
+    "at"
+   ],
+   "title": "Marker",
+   "type": "object"
+  },
+  "MotionCue": {
+   "additionalProperties": false,
+   "description": "A body-motion cue: a library pose or a motion clip on a layer.",
+   "properties": {
+    "actor": {
+     "description": "A cast id, or a group: '*listeners' (everyone not speaking), '*all', '*speaker'.",
+     "examples": [
+      "host_a",
+      "*listeners"
+     ],
+     "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*|\\*listeners|\\*all|\\*speaker)$",
+     "title": "Actor",
+     "type": "string"
+    },
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "pose": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Pose id from the motion core pose library.",
+     "examples": [
+      "arms_up"
+     ],
+     "title": "Pose"
+    },
+    "clip": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Motion clip 'lib:<id>' or a motion_cache path.",
+     "examples": [
+      "lib:lean_back_laugh"
+     ],
+     "title": "Clip"
+    },
+    "layer": {
+     "anyOf": [
+      {
+       "enum": [
+        "full",
+        "upper_body",
+        "head"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Body layer (None = upper_body).",
+     "title": "Layer"
+    },
+    "hold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to hold the pose/clip end.",
+     "title": "Hold"
+    },
+    "blend_in": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to blend in.",
+     "title": "Blend In"
+    },
+    "blend_out": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to blend out.",
+     "title": "Blend Out"
+    },
+    "mirror": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Mirror left/right.",
+     "title": "Mirror"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "actor",
+    "at"
+   ],
+   "title": "MotionCue",
+   "type": "object"
+  },
+  "PlanOptions": {
+   "additionalProperties": false,
+   "description": "How plan_shots resolves this scene. Everything is optional; None = engine default.",
+   "properties": {
+    "auto_performance": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True: plan_shots runs the auto-performance planner (plan_performance) and adds its 'auto' gestures, nods, gaze and blinks to the RESOLVED scene it renders (this file is never changed). None/false: only authored tracks (unless plan_shots is called with stages including 'performance').",
+     "title": "Auto Performance"
+    },
+    "seed": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seed for auto-performance variation (None = 0). Changing it re-plans gestures only; speech is untouched (see tts_seed).",
+     "title": "Seed"
+    },
+    "tts_seed": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seed for synthesized TTS takes (None = 0). Changing it re-synthesizes every line that has no imported audio.",
+     "title": "Tts Seed"
+    },
+    "tts": {
+     "anyOf": [
+      {
+       "enum": [
+        "auto",
+        "reuse",
+        "synthesize"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "'auto' (default): reuse each line's existing audio (lines[].timing.audio) unless its text changed, synthesize the rest; 'reuse': never synthesize (a line without audio is an error); 'synthesize': run TTS for every line (the TTS line cache still applies).",
+     "title": "Tts"
+    },
+    "shot_rules": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Partial overrides deep-merged into the default shot policy (starforge/plan/shot_rules.json; get_schema name=shot_rules), used when tracks.camera.auto is not 'none'.",
+     "title": "Shot Rules"
+    }
+   },
+   "title": "PlanOptions",
+   "type": "object"
+  },
+  "PropDef": {
+   "additionalProperties": false,
+   "description": "A prop placed in the scene.",
+   "properties": {
+    "id": {
+     "description": "Prop id within this scene.",
+     "examples": [
+      "desk_lamp"
+     ],
+     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+     "title": "Id",
+     "type": "string"
+    },
+    "asset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Registry prop asset id or path.",
+     "examples": [
+      "props/desk_lamp"
+     ],
+     "title": "Asset"
+    },
+    "mark": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Stage mark.",
+     "title": "Mark"
+    },
+    "state": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Initial state.",
+     "title": "State"
+    },
+    "transform": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "{position, rotation_deg, scale} override.",
+     "title": "Transform"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "title": "PropDef",
+   "type": "object"
+  },
+  "PropState": {
+   "additionalProperties": false,
+   "description": "A prop changes state (a lamp turns on, a dial moves).",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "prop": {
+     "description": "Prop id within this scene.",
+     "examples": [
+      "desk_lamp"
+     ],
+     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+     "title": "Prop",
+     "type": "string"
+    },
+    "state": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "boolean"
+      }
+     ],
+     "description": "New state value.",
+     "examples": [
+      "on",
+      3
+     ],
+     "title": "State"
+    },
+    "transition": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Seconds to animate into the new state.",
+     "title": "Transition"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at",
+    "prop",
+    "state"
+   ],
+   "title": "PropState",
+   "type": "object"
+  },
+  "Provenance": {
+   "additionalProperties": false,
+   "description": "Who made this document and who touched it last (multi-agent editing).",
+   "properties": {
+    "created_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Agent or human that created the scene.",
+     "examples": [
+      "agent:1a2b3c4d",
+      "human:producer"
+     ],
+     "title": "Created By"
+    },
+    "created": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Creation time, ISO 8601.",
+     "examples": [
+      "2026-12-01T10:00:00Z"
+     ],
+     "title": "Created"
+    },
+    "last_editor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "agent_id of the last editor (set by patch_scene).",
+     "examples": [
+      "agent:5e6f7a8b"
+     ],
+     "title": "Last Editor"
+    },
+    "updated": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Last update time, ISO 8601.",
+     "title": "Updated"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Path or format this scene was imported from.",
+     "examples": [
+      "script_v3:episodes/ep1/script.json"
+     ],
+     "title": "Source"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Free-text editorial provenance.",
+     "title": "Notes"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "title": "Provenance",
+   "type": "object"
+  },
+  "ReplayCue": {
+   "additionalProperties": false,
+   "description": "Plays a replay program (starforge.replay program.json), embedded or by path.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "program": {
+     "description": "Project-relative path to program.json, or the program object itself.",
+     "oneOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object"
+      }
+     ],
+     "title": "Program"
+    },
+    "layout": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Where it plays.",
+     "examples": [
+      "fullscreen",
+      "monitor",
+      "portrait"
+     ],
+     "title": "Layout"
+    },
+    "frames": {
+     "anyOf": [
+      {
+       "minLength": 1,
+       "pattern": "\\.json$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Project-relative index.json of a starforge.replay_frames/1 bundle exported from this program (starforge.replay.export, events resolved by spec.compile.resolve_replay_program). The stage backend plays replays on a set screen only as such a bundle, from 'at' for the bundle's duration; without it the screen keeps the set's default content (warned).",
+     "examples": [
+      "output/show/ep/preview/seg5/replay_feed/index.json"
+     ],
+     "title": "Frames"
+    },
+    "screen": {
+     "anyOf": [
+      {
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Set screen that shows 'frames' (default 'replay').",
+     "examples": [
+      "replay"
+     ],
+     "title": "Screen"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at",
+    "program"
+   ],
+   "title": "ReplayCue",
+   "type": "object"
+  },
+  "SfxCue": {
+   "additionalProperties": false,
+   "description": "A sound effect: a one-shot hit at 'at', or a bed 'under' a span.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "cue": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "edge": {
+         "enum": [
+          "start",
+          "end"
+         ]
+        },
+        "word": {
+         "type": "integer"
+        },
+        "phrase": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "occurrence": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cue"
+       ],
+       "type": "object"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "marker": {
+         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+         "type": "string"
+        },
+        "offset": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "marker"
+       ],
+       "type": "object"
+      }
+     ],
+     "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+     "examples": [
+      3.5,
+      "L2.start",
+      "L2.end+0.25",
+      "L2.word:manual",
+      "L2.word:the wall#2",
+      "marker:punch-0.2",
+      {
+       "cue": "L2",
+       "edge": "end",
+       "phrase": "the wall"
+      }
+     ],
+     "title": "At"
+    },
+    "to": {
+     "anyOf": [
+      {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "pattern": "^(?:(?:(?:[A-Za-z_][A-Za-z0-9_]*)\\.(?:(?:start|end)|word:(?:[^#+\\-]+?)(?:#(?:[1-9][0-9]*))?)|marker:(?:[A-Za-z_][A-Za-z0-9_]*))(?:(?:[+-])(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)))?|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))$",
+         "type": "string"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "cue": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "edge": {
+           "enum": [
+            "start",
+            "end"
+           ]
+          },
+          "word": {
+           "type": "integer"
+          },
+          "phrase": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "occurrence": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "cue"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "marker": {
+           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+           "type": "string"
+          },
+          "offset": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "marker"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "Time on the program clock. A number is seconds. A string follows the grammar number | <line_id>.start | <line_id>.end | <line_id>.word:<text>[#n] | marker:<marker_id>, optionally followed by +seconds or -seconds. An object is the cues.py form {cue, edge|word|phrase, offset} or {marker, offset}. Line and marker ids never contain '+' or '-'. Word text never contains '+', '-' or '#': write 'L2.word:well known' for the spoken word 'well-known', or use {cue, phrase}.",
+       "examples": [
+        3.5,
+        "L2.start",
+        "L2.end+0.25",
+        "L2.word:manual",
+        "L2.word:the wall#2",
+        "marker:punch-0.2",
+        {
+         "cue": "L2",
+         "edge": "end",
+         "phrase": "the wall"
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "End of an 'under' bed.",
+     "title": "To"
+    },
+    "name": {
+     "description": "Sfx id from the registry.",
+     "examples": [
+      "drumroll"
+     ],
+     "minLength": 1,
+     "title": "Name",
+     "type": "string"
+    },
+    "mode": {
+     "anyOf": [
+      {
+       "enum": [
+        "hit",
+        "under"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "None = hit.",
+     "title": "Mode"
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "maximum": 4.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Linear gain (None = 1.0).",
+     "title": "Gain"
+    },
+    "x_legacy": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+     "title": "X Legacy"
+    }
+   },
+   "required": [
+    "at",
+    "name"
+   ],
+   "title": "SfxCue",
+   "type": "object"
+  },
+  "Stage": {
+   "additionalProperties": false,
+   "description": "Which set to use.",
+   "properties": {
+    "set": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Set id '<show>/<set>' from the registry, or a stage file path.",
+     "examples": [
+      "show_id/panel_desk"
+     ],
+     "title": "Set"
+    },
+    "layout": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Output layout.",
+     "examples": [
+      "episode",
+      "short"
+     ],
+     "title": "Layout"
+    }
+   },
+   "title": "Stage",
+   "type": "object"
+  },
+  "Tracks": {
+   "additionalProperties": false,
+   "description": "Performance and production tracks. Every time is a time ref.",
+   "properties": {
+    "gestures": {
+     "description": "Body gestures.",
+     "items": {
+      "$ref": "#/$defs/Gesture"
+     },
+     "title": "Gestures",
+     "type": "array"
+    },
+    "expressions": {
+     "description": "Facial expressions over spans.",
+     "items": {
+      "$ref": "#/$defs/Expression"
+     },
+     "title": "Expressions",
+     "type": "array"
+    },
+    "gaze": {
+     "description": "Gaze targets and rules.",
+     "items": {
+      "$ref": "#/$defs/Gaze"
+     },
+     "title": "Gaze",
+     "type": "array"
+    },
+    "motion": {
+     "description": "Pose / motion-clip cues.",
+     "items": {
+      "$ref": "#/$defs/MotionCue"
+     },
+     "title": "Motion",
+     "type": "array"
+    },
+    "visemes": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VisemeConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Lip-sync backend choice."
+    },
+    "camera": {
+     "$ref": "#/$defs/Camera",
+     "description": "Camera planning and locks."
+    },
+    "props": {
+     "description": "Prop state changes.",
+     "items": {
+      "$ref": "#/$defs/PropState"
+     },
+     "title": "Props",
+     "type": "array"
+    },
+    "sfx": {
+     "description": "Sound effects.",
+     "items": {
+      "$ref": "#/$defs/SfxCue"
+     },
+     "title": "Sfx",
+     "type": "array"
+    },
+    "graphics": {
+     "description": "Broadcast graphics.",
+     "items": {
+      "$ref": "#/$defs/GraphicCue"
+     },
+     "title": "Graphics",
+     "type": "array"
+    },
+    "replay": {
+     "description": "Replay programs.",
+     "items": {
+      "$ref": "#/$defs/ReplayCue"
+     },
+     "title": "Replay",
+     "type": "array"
+    },
+    "broll": {
+     "description": "Cutaway footage over spans.",
+     "items": {
+      "$ref": "#/$defs/Broll"
+     },
+     "title": "Broll",
+     "type": "array"
+    },
+    "events": {
+     "description": "Generic renderer events.",
+     "items": {
+      "$ref": "#/$defs/Event"
+     },
+     "title": "Events",
+     "type": "array"
+    }
+   },
+   "title": "Tracks",
+   "type": "object"
+  },
+  "VisemeConfig": {
+   "additionalProperties": false,
+   "description": "Lip-sync source.",
+   "properties": {
+    "backend": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Viseme backend (None = 'rhubarb').",
+     "examples": [
+      "rhubarb"
+     ],
+     "title": "Backend"
+    },
+    "fallback": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Used when the backend is unavailable.",
+     "examples": [
+      "rms"
+     ],
+     "title": "Fallback"
+    }
+   },
+   "title": "VisemeConfig",
+   "type": "object"
+  },
+  "Voice": {
+   "additionalProperties": false,
+   "description": "Explicit TTS voice. Omitted fields fall back to the presenter profile.",
+   "properties": {
+    "engine": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "TTS engine id.",
+     "examples": [
+      "pocket-tts"
+     ],
+     "title": "Engine"
+    },
+    "prompt": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Voice prompt: a voice name or an hf:// / file path.",
+     "examples": [
+      "hf://org/voices/voice_a.wav",
+      "voice_b"
+     ],
+     "title": "Prompt"
+    },
+    "tempo": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "maximum": 3.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Speed multiplier (None = 1.0).",
+     "examples": [
+      1.05
+     ],
+     "title": "Tempo"
+    },
+    "licence": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Licence of the voice prompt.",
+     "examples": [
+      "CC0"
+     ],
+     "title": "Licence"
+    },
+    "provisional": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True while the voice is not final.",
+     "title": "Provisional"
+    },
+    "tts": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Backend-specific TTS knobs passed through to the TTS stage (e.g. extra_pause, trim_pad, trim_threshold, frames_after_eos).",
+     "title": "Tts"
+    }
+   },
+   "title": "Voice",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "starforge.scene/1: one scene an agent writes; the engine derives everything else.",
+ "properties": {
+  "schema": {
+   "const": "starforge.scene/1",
+   "description": "Document type.",
+   "title": "Schema",
+   "type": "string"
+  },
+  "id": {
+   "description": "Scene id (hyphens allowed here).",
+   "examples": [
+    "ep002-cold-open"
+   ],
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$",
+   "title": "Id",
+   "type": "string"
+  },
+  "rev": {
+   "default": 0,
+   "description": "Revision; patch_scene(if_rev=...) bumps it (optimistic concurrency).",
+   "minimum": 0,
+   "title": "Rev",
+   "type": "integer"
+  },
+  "title": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Human title.",
+   "title": "Title"
+  },
+  "episode": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Episode id this scene belongs to.",
+   "title": "Episode"
+  },
+  "show": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Registry show id (shows/registry.json).",
+   "title": "Show"
+  },
+  "fps": {
+   "default": 24,
+   "description": "Frames per second; frames are round(t * fps).",
+   "maximum": 120,
+   "minimum": 1,
+   "title": "Fps",
+   "type": "integer"
+  },
+  "outputs": {
+   "anyOf": [
+    {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Output layouts from the show config.",
+   "examples": [
+    [
+     "episode",
+     "short"
+    ]
+   ],
+   "title": "Outputs"
+  },
+  "duration": {
+   "anyOf": [
+    {
+     "minimum": 0.0,
+     "type": "number"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Derived total duration, seconds.",
+   "title": "Duration"
+  },
+  "provenance": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Provenance"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Authorship and last editor."
+  },
+  "stage": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Stage"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Set selection."
+  },
+  "lighting": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Lighting"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Base lighting preset and timed moods."
+  },
+  "cast": {
+   "description": "Performers; line speakers and track actors must be listed here.",
+   "items": {
+    "$ref": "#/$defs/CastMember"
+   },
+   "title": "Cast",
+   "type": "array"
+  },
+  "props": {
+   "description": "Props placed in the scene.",
+   "items": {
+    "$ref": "#/$defs/PropDef"
+   },
+   "title": "Props",
+   "type": "array"
+  },
+  "markers": {
+   "additionalProperties": false,
+   "description": "Named times, e.g. {\"punch\": {\"at\": \"L3.end\"}}.",
+   "patternProperties": {
+    "^[A-Za-z_][A-Za-z0-9_]*$": {
+     "$ref": "#/$defs/Marker"
+    }
+   },
+   "propertyNames": {
+    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+   },
+   "title": "Markers",
+   "type": "object"
+  },
+  "lines": {
+   "description": "Dialogue in performance order.",
+   "items": {
+    "$ref": "#/$defs/Line"
+   },
+   "title": "Lines",
+   "type": "array"
+  },
+  "tracks": {
+   "$ref": "#/$defs/Tracks",
+   "description": "Performance and production tracks."
+  },
+  "captions": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Captions"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Caption rendering options."
+  },
+  "audio": {
+   "$ref": "#/$defs/Audio",
+   "description": "Loudness targets and music."
+  },
+  "plan": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/PlanOptions"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "plan_shots options: auto-performance opt-in, seed, TTS mode and shot-policy overrides."
+  },
+  "x_legacy": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Passthrough bag for fields from older formats that have no first-class home. Preserved verbatim so imports round-trip losslessly; engines ignore it.",
+   "title": "X Legacy"
+  }
+ },
+ "required": [
+  "schema",
+  "id"
+ ],
+ "type": "object"
+}

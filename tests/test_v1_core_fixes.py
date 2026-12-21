@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import sys
 
-from starforge_core.cinematographer import DialogueBeat, VisualCinematographer
-from starforge_core.lighting import (
+from starforge.core.cinematographer import DialogueBeat, VisualCinematographer
+from starforge.core.lighting import (
     LightingMoodKeyframe,
     StudioLight,
     StudioLightingRig,
@@ -17,7 +17,7 @@ from starforge_core.lighting import (
 
 
 def test_starforge_core_imports_without_warp() -> None:
-    import starforge_core  # noqa: F401
+    import starforge.core  # noqa: F401
 
     assert "warp" not in sys.modules
 

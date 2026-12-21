@@ -1,0 +1,120 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "starforge://schema/storyboard",
+ "title": "starforge.storyboard/1",
+ "description": "Storyboard of a planned scene (api.storyboard / python -m starforge storyboard / MCP tool 'storyboard'): one row per shot of the compiled render doc, with its timing, shot type and subjects, the camera move read from the plan (and re-measured on the storyboard render's own camera), dialogue, gestures, broadcast graphics with their measured screen rectangles, replay inserts, and the panels drawn for it. Review a shot by writing a storyboard notes file (schema storyboard_notes): each note names a shot and may carry an RFC 6902 patch against the scene; storyboard(notes=...) applies the patches through patch_scene (if_rev) and regenerates only the panels whose content hash changed.",
+ "type": "object",
+ "required": ["schema", "fps", "duration", "width", "height", "shots"],
+ "additionalProperties": true,
+ "properties": {
+  "schema": {"const": "starforge.storyboard/1"},
+  "scene_id": {"type": ["string", "null"], "description": "Scene id (render doc scene_id)."},
+  "scene_rev": {"type": ["integer", "null"], "description": "Scene revision the plan was made from; pass it as patch_scene if_rev / storyboard notes if_rev."},
+  "scene_path": {"type": ["string", "null"], "description": "Project-relative scene file, when the storyboard came from one."},
+  "title": {"type": ["string", "null"]},
+  "render_doc": {"type": ["string", "null"], "description": "Project-relative starforge.render/1 document the table was built from."},
+  "plan_job": {"type": ["string", "null"], "description": "plan_shots job id."},
+  "fps": {"type": "number", "exclusiveMinimum": 0},
+  "duration": {"type": "number", "minimum": 0},
+  "width": {"type": "integer", "minimum": 1},
+  "height": {"type": "integer", "minimum": 1},
+  "set": {"type": ["string", "null"], "description": "Project-relative stage set JSON."},
+  "cast": {"type": "array", "items": {"type": "string"}},
+  "mix": {"type": ["string", "null"], "description": "The scene's voice mix WAV (muxed into the animatic)."},
+  "camera_source": {"enum": ["render", "planned", "none"], "description": "Where panel cameras come from: render = the storyboard Blender run (the stage backend's camera track framed on the animated performance, as the final render frames it); planned = the stage camera planner on rest landmarks (no render yet); none = no camera (the set could not be loaded)."},
+  "landmarks": {"type": ["string", "null"], "enum": ["nominal", "measured", null], "description": "Presenter landmarks the planned camera used: measured (from an earlier storyboard render of this set and cast) or nominal proportions."},
+  "panel_source": {"type": "string", "enum": ["render", "schematic", "mixed"], "description": "render = Blender storyboard panels (clay + outline); schematic = projected line drawings drawn without Blender; mixed = some panels are schematic because their render failed (see issues W_STORYBOARD_SCHEMATIC)."},
+  "counts": {"type": "object", "additionalProperties": {"type": "integer"}},
+  "outputs": {"type": "object", "description": "Project-relative paths: table, pages[], pdf, animatic, panels_dir, contact."},
+  "issues": {"type": "array", "items": {"type": "object", "description": "starforge.issue/1 (get_schema issue)."}},
+  "shots": {
+   "type": "array",
+   "items": {"$ref": "#/$defs/Shot"}
+  }
+ },
+ "$defs": {
+  "CamSpec": {
+   "type": "object",
+   "description": "Camera spec (starforge/stage/CONTRACT.md): position and target in world metres (Z up), lens in mm on a sensor of sensor_height_mm.",
+   "required": ["position", "target", "lens_mm"],
+   "properties": {
+    "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "lens_mm": {"type": "number"},
+    "sensor_height_mm": {"type": "number"},
+    "focus_distance": {"type": "number"},
+    "fstop": {"type": "number"},
+    "roll_deg": {"type": "number"}
+   }
+  },
+  "Move": {
+   "type": "object",
+   "required": ["kind", "label", "planned", "moving", "arrow"],
+   "properties": {
+    "kind": {"type": "string", "description": "Dominant camera move: static, float (broadcast drift), push_in, pull_out, truck_left, truck_right, crane_up, crane_down, pan_left, pan_right, tilt_up, tilt_down, arc_left, arc_right, zoom_in, zoom_out. Left/right are the camera's own screen directions."},
+    "label": {"type": "string", "description": "Caption text, e.g. 'PUSH IN'."},
+    "planned": {"type": "array", "items": {"type": "string"}, "description": "Move types the stage planner chose for this shot (the event's move, else the shot grammar's default_move / long_move)."},
+    "components": {"type": "array", "items": {"type": "string"}},
+    "moving": {"type": "boolean", "description": "True when the camera visibly moves (two panels: start and end)."},
+    "measured": {"type": "boolean", "description": "True when classified from the start/end CamSpecs."},
+    "source": {"type": "string", "enum": ["render"], "description": "Present when re-measured on the storyboard render's cameras."},
+    "magnitude": {"type": "object", "description": "travel_m, forward_m, side_m, vertical_m, yaw_deg, pitch_deg, lens_ratio, aim_distance_m."},
+    "arrow": {"type": "object", "required": ["style"], "properties": {
+     "style": {"enum": ["straight", "push", "pull", "curve", "none"]},
+     "dx": {"type": "number"}, "dy": {"type": "number"}}}
+   }
+  },
+  "Panel": {
+   "type": "object",
+   "required": ["id", "role", "frame", "time"],
+   "properties": {
+    "id": {"type": "string", "pattern": "^S[0-9]{2,}[a-z]$", "description": "Shot id + letter (S03a, S03b)."},
+    "role": {"enum": ["key", "start", "end"], "description": "key = the one panel of a static shot (mid-shot); start/end = first and last frame of a moving shot."},
+    "frame": {"type": "integer", "minimum": 0},
+    "time": {"type": "number", "minimum": 0},
+    "tc": {"type": "string"},
+    "speaker": {"type": ["string", "null"]},
+    "camera": {"$ref": "#/$defs/CamSpec"},
+    "hash": {"type": "string", "description": "Content hash of everything the panel's render depends on (cache key under output/.starforge/cache/storyboard/)."},
+    "cached": {"type": "boolean", "description": "True when the render came from the panel cache."},
+    "image": {"type": ["string", "null"], "description": "Project-relative clean panel PNG (no overlays)."},
+    "overlay": {"type": ["string", "null"], "description": "Project-relative panel PNG with the planning overlays."}
+   }
+  },
+  "Shot": {
+   "type": "object",
+   "required": ["n", "id", "start", "end", "duration", "shot_type", "subjects", "move", "lines", "gestures", "graphics", "replay", "panels"],
+   "properties": {
+    "n": {"type": "integer", "minimum": 1, "description": "Shot number (1-based); notes address shots by it."},
+    "id": {"type": "string", "pattern": "^S[0-9]{2,}$"},
+    "start": {"type": "number"}, "end": {"type": "number"}, "duration": {"type": "number"},
+    "start_frame": {"type": "integer"}, "end_frame": {"type": "integer"},
+    "tc_in": {"type": "string"}, "tc_out": {"type": "string"},
+    "shot_type": {"type": "string", "description": "Shot grammar type (ext_wide, med_wide, two_shot, three_shot, med_single, mcu_single, cu_single, ecu_reaction, ots, insert)."},
+    "camera_id": {"type": "string"},
+    "subjects": {"type": "array", "items": {"type": "string"}},
+    "resolved": {"type": "boolean", "description": "False when the planner could not resolve the camera event (it shows ext_wide)."},
+    "event": {"type": "object", "description": "The render doc camera event behind the cut."},
+    "source": {"enum": ["lock", "policy", "default"], "description": "lock = an authored camera lock; policy = the automatic shot policy; default = the grammar's opening shot."},
+    "reason": {"type": ["string", "null"]},
+    "scene_lock": {"type": ["integer", "null"], "description": "Index into the scene's tracks.camera.locks this shot came from (best effort), for note patches: /tracks/camera/locks/<i>/shot, .../subject, .../x_legacy/move."},
+    "move": {"$ref": "#/$defs/Move"},
+    "speakers": {"type": "array", "items": {"type": "string"}},
+    "lines": {"type": "array", "items": {"type": "object", "required": ["speaker", "excerpt", "start", "end"], "properties": {
+     "id": {"type": ["string", "null"]}, "speaker": {"type": "string"}, "text": {"type": "string"}, "excerpt": {"type": "string"},
+     "start": {"type": "number"}, "end": {"type": "number"}, "continued": {"type": "boolean"}, "continues": {"type": "boolean"}}}},
+    "gestures": {"type": "array", "items": {"type": "object", "required": ["actor", "gesture", "time"], "properties": {
+     "actor": {"type": "string"}, "gesture": {"type": "string"}, "time": {"type": "number"},
+     "source": {"enum": ["cue", "auto", "line"]}, "target": {}, "line": {"type": ["string", "null"]}}}},
+    "graphics": {"type": "array", "items": {"type": "object", "required": ["type", "start", "end", "rect"], "properties": {
+     "index": {"type": "integer", "description": "Index into overlays.graphics (render doc) / tracks.graphics (scene)."},
+     "type": {"type": "string"}, "start": {"type": "number"}, "end": {"type": "number"}, "label": {"type": "string"},
+     "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x, y, w, h] as fractions of the frame, measured from the broadcast compositor."},
+     "full_frame": {"type": "boolean"}, "measured": {"type": "boolean"}}}},
+    "replay": {"type": "array", "items": {"type": "object", "required": ["kind"], "properties": {
+     "kind": {"enum": ["insert", "program", "broll"], "description": "insert = the shot policy cut to a set screen for a replay; program = a replay program playing during the shot; broll = a cutaway image."}}}},
+    "panels": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/Panel"}}
+   }
+  }
+ }
+}

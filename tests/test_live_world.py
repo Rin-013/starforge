@@ -5,7 +5,7 @@ import json
 import numpy as np
 from aiohttp import WSMsgType, web
 
-from starforge_live.world import World, connect
+from starforge.live.world import World, connect
 
 ROOM = {"walkable": {"min": [-3.0, -2.2], "max": [3.0, 2.2]},
         "spots": {"centre": {"pos": [0.0, 0.4], "facing_deg": 0}, "desk": {"pos": [-2.25, -0.95], "facing_deg": 180},

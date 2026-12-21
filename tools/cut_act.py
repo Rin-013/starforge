@@ -23,9 +23,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from starforge_live import bvh  # noqa: E402
-from starforge_live.retarget import Clip, despiked, mirrored, retarget  # noqa: E402
-from starforge_live.rig import load_rig  # noqa: E402
+from starforge.live import bvh  # noqa: E402
+from starforge.live.retarget import Clip, despiked, mirrored, retarget  # noqa: E402
+from starforge.live.rig import load_rig  # noqa: E402
 
 XFADE = 0.3  # s
 

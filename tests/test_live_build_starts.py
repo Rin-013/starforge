@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from test_live_clipwalk import clips  # noqa: F401  (a fixture)
 
-from starforge_core.schema import quat_mul
+from starforge.core.schema import quat_mul
 
 spec = importlib.util.spec_from_file_location("build_starts", Path(__file__).resolve().parents[1] / "tools" / "build_starts.py")
 build_starts = importlib.util.module_from_spec(spec)

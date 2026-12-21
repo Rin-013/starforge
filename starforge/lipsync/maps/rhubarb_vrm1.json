@@ -1,0 +1,33 @@
+{
+  "schema": "starforge.viseme_map/1",
+  "id": "rhubarb_vrm1",
+  "description": "Rhubarb Lip Sync mouth shapes (A-H, X) -> weights over the five VRM 1.0 viseme expression presets. Five vowel blend shapes cannot reproduce all nine 2D mouth drawings, so this is an artistic approximation; edit the numbers here (data, not code). Any change alters the map hash and therefore the lipsync cache key, so cached viseme files are regenerated automatically.",
+  "source_format": "https://github.com/DanielSWolf/rhubarb-lip-sync#mouth-shapes",
+  "channels": ["aa", "ih", "ou", "ee", "oh"],
+  "channel_notes": {
+    "aa": "VRM 1.0 preset 'aa' (VRM 0.x 'A'): jaw open, wide vowel as in 'father'",
+    "ih": "VRM 1.0 preset 'ih' (VRM 0.x 'I'): lips spread, small opening as in 'bit'",
+    "ou": "VRM 1.0 preset 'ou' (VRM 0.x 'U'): lips rounded and pushed forward as in 'food'",
+    "ee": "VRM 1.0 preset 'ee' (VRM 0.x 'E'): mid-open spread as in 'bed'",
+    "oh": "VRM 1.0 preset 'oh' (VRM 0.x 'O'): rounded mid-open as in 'thought'"
+  },
+  "silent_shapes": ["X"],
+  "closed_shapes": ["A", "X"],
+  "shapes": {
+    "A": { "weights": { "aa": 0.0, "ih": 0.0, "ou": 0.0, "ee": 0.0, "oh": 0.0 }, "phonemes": "M B P", "note": "Closed mouth (lips pressed). Not the VRM 'aa' vowel." },
+    "B": { "weights": { "aa": 0.0, "ih": 0.45, "ou": 0.0, "ee": 0.1, "oh": 0.0 }, "phonemes": "K S T EE and most consonants", "note": "Slightly open, clenched teeth." },
+    "C": { "weights": { "aa": 0.3, "ih": 0.0, "ou": 0.0, "ee": 0.65, "oh": 0.0 }, "phonemes": "EH AE", "note": "Open mouth." },
+    "D": { "weights": { "aa": 1.0, "ih": 0.0, "ou": 0.0, "ee": 0.0, "oh": 0.0 }, "phonemes": "AA", "note": "Wide open mouth." },
+    "E": { "weights": { "aa": 0.15, "ih": 0.0, "ou": 0.0, "ee": 0.0, "oh": 0.75 }, "phonemes": "AO ER", "note": "Slightly rounded." },
+    "F": { "weights": { "aa": 0.0, "ih": 0.0, "ou": 0.9, "ee": 0.0, "oh": 0.0 }, "phonemes": "UW OW W", "note": "Puckered lips." },
+    "G": { "weights": { "aa": 0.0, "ih": 0.3, "ou": 0.0, "ee": 0.0, "oh": 0.0 }, "phonemes": "F V", "note": "Upper teeth on lower lip; approximated as a small spread opening." },
+    "H": { "weights": { "aa": 0.35, "ih": 0.2, "ou": 0.0, "ee": 0.0, "oh": 0.0 }, "phonemes": "L (long)", "note": "Tongue raised behind upper teeth; open jaw." },
+    "X": { "weights": { "aa": 0.0, "ih": 0.0, "ou": 0.0, "ee": 0.0, "oh": 0.0 }, "phonemes": "silence / idle", "note": "Rest position." }
+  },
+  "smoothing": {
+    "method": "piecewise_linear_crossfade",
+    "attack_ms": 50,
+    "release_ms": 70,
+    "description": "Zero-lag crossfade centred on every Rhubarb cue boundary. A channel that rises ramps over attack_ms, one that falls ramps over release_ms; each half-ramp is clamped to half of the neighbouring cue so short cues still reach their shape. Frame k is sampled at k / frames_fps seconds (line-relative)."
+  }
+}

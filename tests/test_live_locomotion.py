@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from starforge_core.schema import forward_kinematics_canonical, quat_rotate_vec
-from starforge_live.locomotion import MARGIN, LocomotionController, Planner
+from starforge.core.schema import forward_kinematics_canonical, quat_rotate_vec
+from starforge.live.locomotion import MARGIN, LocomotionController, Planner
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE_ROOM = {  # a second room shaped like the stage's, so nothing may depend on the default numbers
@@ -293,5 +293,5 @@ def test_bones_and_frame_layout(her_rig):
     assert ctl.bones[0] == "hips" and "leftIndexProximal" in ctl.bones and "leftEye" not in ctl.bones
     assert f.rotations.shape == (len(ctl.bones), 4) and f.root_position.shape == (3,)
     assert abs(f.root_position[2] - 0.952) < 0.02
-    room = json.loads((ROOT / "starforge_live" / "room.json").read_text(encoding="utf-8"))
+    room = json.loads((ROOT / "starforge" / "live" / "room.json").read_text(encoding="utf-8"))
     assert room["spots"]  # the default room the controller reads
