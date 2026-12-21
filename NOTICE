@@ -3,16 +3,48 @@ Copyright 2026 The Starforge Engine Contributors (Rin-013)
 
 This product is licensed under the Apache License, Version 2.0.
 
-Architecture and physics interoperability are designed to work alongside:
-- Newton Physics Engine (https://github.com/newton-physics/newton), Apache-2.0
-- Blender (https://www.blender.org), GPL-3.0 (invoked externally as a renderer)
-- Rhubarb Lip Sync (https://github.com/DanielSWolf/rhubarb-lip-sync), MIT (optional external tool)
-- VRM 0.x / 1.0 Specification (https://github.com/vrm-c/vrm-specification), MIT
+Everything below belongs to its authors and stays under its own licence. Unless a line says "bundled", it is not in
+this repository: the engine calls it, or reads its files, where you have installed it yourself.
 
-Clean-room analytical lighting and motion-rig algorithms are original Apache-2.0
-implementations inspired by published computer graphics research; no proprietary
-studio plugins, non-commercial datasets (SMPL/AMASS/BEAT), or third-party weights
-are included in this repository.
+Programs and simulation
+- Blender (https://www.blender.org), GPL-3.0: runs as a separate program and renders the stage
+- Newton Physics Engine (https://github.com/newton-physics/newton), Apache-2.0
+- FFmpeg (https://ffmpeg.org), LGPL-2.1 or GPL, depending on the build: runs as a separate program
+- Rhubarb Lip Sync (https://github.com/DanielSWolf/rhubarb-lip-sync), MIT: optional
+- yt-dlp (https://github.com/yt-dlp/yt-dlp), Unlicense: optional
+
+Models
+- CorridorKey 2.0 (https://github.com/nikopueringer/CorridorKey2.0) by Niko Pueringer and Corridor Digital, the model
+  designed and trained by Zachary Harris. Corridor Key Licence 2.0, a variation of CC BY-NC-SA 4.0: what you key with it
+  is yours, also in paid work, but the tool may not be sold, repackaged or offered as a paid service, and building it
+  into commercial software needs Corridor Digital's written agreement. It stands on C-RADIOv4 (NVIDIA; licensed by
+  NVIDIA Corporation under the NVIDIA Open Model License), MoGe-2 (Microsoft, MIT) and RVM (Google DeepMind, code
+  Apache-2.0, weights CC BY 4.0).
+- faster-whisper (https://github.com/SYSTRAN/faster-whisper), MIT, with OpenAI's Whisper weights, MIT: word timings
+- Pocket TTS (Kyutai) and Qwen3-TTS (Alibaba's Qwen team): voices, each under the terms on its own page
+- TRELLIS (https://github.com/microsoft/TRELLIS) by Microsoft, MIT: props. Two of the renderers it needs are licensed
+  for non-commercial or research use only, so the engine keeps it switched off.
+
+Formats and interfaces
+- VRM 0.x / 1.0 specification (https://github.com/vrm-c/vrm-specification), MIT
+- Neuro API (https://github.com/VedalAI/neuro-sdk) by Vedal: how a mind is told about the live room and acts in it
+- SOMA body model (https://github.com/NVlabs/SOMA-X) by NVIDIA: the SOMA skeleton profile in starforge/live/bvh.py is
+  read off its bind pose
+
+Motion data the engine can read (none of it is included; each set has its own terms, some of them non-commercial)
+- Bandai Namco Research Motion Dataset (https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset)
+- LAFAN1, Ubisoft La Forge (https://github.com/ubisoft/ubisoft-laforge-animation-dataset)
+- ACCAD motion capture, The Ohio State University (https://accad.osu.edu/research/motion-lab/mocap-system-and-data)
+- 100STYLE (https://zenodo.org/records/8127870)
+- InterAct (https://huggingface.co/datasets/leohocs/interact)
+
+Published work the code follows
+- Heitz, Dupuy, Hill and Neubelt, "Real-Time Polygonal-Light Shading with Linearly Transformed Cosines", 2016:
+  the area lights in starforge/core/lighting.py
+- Clavet, "Motion Matching and The Road to Next-Gen Animation", GDC 2016: starforge/live/match.py
+
+The engine's code is written for this repository and licensed under Apache-2.0. No model weights, motion data or avatars
+are included.
 
 Bundled in starforge/live/web/vendor/ (versions in vendor/VERSIONS.txt, licence files alongside):
 - three.js (https://github.com/mrdoob/three.js), MIT, Copyright 2010-2026 three.js authors

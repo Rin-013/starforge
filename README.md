@@ -77,6 +77,17 @@ python -m starforge doctor
 `pytest tests/studio` runs only the studio pipeline tests, on a small invented project (`tests/studio/project`) that every test process copies to its own temporary folder. They can therefore run at once: `ls -S tests/studio/test_*.py | xargs -P 6 -n 3 python -m pytest -q`.
 
 ## Credits, Hygiene & Licensing
-- **Engine Code:** All code in this repository is **Apache-2.0** clean-room. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full attribution.
+Starforge stands on other people's work. [NOTICE](NOTICE) lists all of it with links and terms; the main ones:
+
+| Part | Made by | Licence |
+|---|---|---|
+| [Blender](https://www.blender.org) | Blender Foundation and contributors | GPL-3.0, run as a separate program |
+| [Newton](https://github.com/newton-physics/newton) | The Newton developers | Apache-2.0 |
+| [CorridorKey 2.0](https://github.com/nikopueringer/CorridorKey2.0) | Niko Pueringer and Corridor Digital; model by Zachary Harris | Corridor Key Licence: free to use, not to sell or repackage |
+| [three.js](https://github.com/mrdoob/three.js), [three-vrm](https://github.com/pixiv/three-vrm) | three.js authors; pixiv Inc. | MIT, bundled |
+| [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) | Daniel S. Wolf | MIT |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | SYSTRAN; Whisper by OpenAI | MIT |
+
+- **Engine Code:** **Apache-2.0**, see [LICENSE](LICENSE).
 - **Demo Avatars:** The VRM characters shown in the studio demo stills and GIF are CC0 1.0 avatars by **[Polygonal Mind](https://www.polygonalmind.com/)** (no avatar binaries are bundled in this repository).
 - **Clean-Room Boundary:** Optional third-party offline models and private show assets (scripts, audio, VRMs, credentials) are **never** bundled in this repository.
