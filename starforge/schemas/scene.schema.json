@@ -2385,7 +2385,7 @@
       }
      ],
      "default": null,
-     "description": "Motion clip 'lib:<id>' or a motion_cache path.",
+     "description": "Motion clip 'lib:<id>', or a project path: a live-stage clip (.npz) or a motion cache folder.",
      "examples": [
       "lib:lean_back_laugh"
      ],

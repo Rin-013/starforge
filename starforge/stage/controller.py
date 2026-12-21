@@ -19,7 +19,7 @@ Layers, in order: base stance (per seat) -> idle (breathing, weight shift, micro
 gestures (``data/gestures.json``: anticipation -> stroke -> hold -> recovery, analytic
 spring-damper overshoot with per-joint lag; two-bone IK for hand targets) -> gaze (eyes fast,
 head/neck/chest slower and partial, limits, micro-saccades) -> talking (speaker beats, listener
-reactions) -> blinks (seeded, plus on large gaze shifts).
+reactions) -> blinks (seeded, plus on large gaze shifts) -> motion clips and poses (``motion.py``).
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from . import ik
+from .motion import MotionLayer
 from .ik import (qconj, qidentity, qmul, qnormalize, qrot, qslerp, quat_align, quat_axis_angle,
                  quat_between, quat_from_rotvec, quat_to_rotvec, normalize, vec, vslerp)
 
@@ -459,6 +460,7 @@ class PerformanceController:
             self._build_talking(r)
             self._build_blinks(r)
             self._build_expressions(r)
+        self.motion = MotionLayer(self.doc.get("motion_cues"), self.by_id)
 
     # -----------------------------------------------------------------------------------------
     # setup
@@ -1142,7 +1144,7 @@ class PerformanceController:
 
     def evaluate(self, t: float) -> dict:
         t = float(t)
-        return {r.id: self._evaluate_actor(r, t) for r in self.rigs}
+        return {r.id: self.motion.apply(r, t, self._evaluate_actor(r, t)) for r in self.rigs}
 
     def head_direction(self, actor_id: str, pose: Mapping) -> np.ndarray:
         """World unit vector the face points along for one evaluated actor pose (``evaluate(t)[id]``):

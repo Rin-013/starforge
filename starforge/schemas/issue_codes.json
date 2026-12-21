@@ -268,6 +268,12 @@
    "source": "production.v3.audio.build_data",
    "description": "Required TTS, Whisper or voice-prompt weights are absent from the project-local offline model cache. Provision the named cache before synthesis."
   },
+  "E_MOTION_UNREADABLE": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.render.stage_blender",
+   "description": "A motion cue's clip or pose cannot be read: not a live-stage clip (.npz), not a motion cache folder, or not in the pose library."
+  },
   "E_NOT_A_SCENE": {
    "severity": "error",
    "auto_fixable": false,

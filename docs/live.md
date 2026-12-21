@@ -8,7 +8,7 @@ bed, shelf and tank. W waves, R raises a hand, H offers a hand and C cycles came
 
 ## Configure
 
-One git-ignored file at the repo root, `live.local.json`:
+One git-ignored file in the project folder (where you start it), `live.local.json`:
 
 ```json
 {"avatar": "<path of the .vrm>", "data": "<private data folder>", "port": 8791, "gpu": "<card name>"}

@@ -30,7 +30,6 @@
       "truth": "starforge/render/stage_blender.py preflight",
       "warn_doc_fields": {},
       "omit_doc_fields": {
-        "motion_cues": {"scene": "/tracks/motion", "why": "motion clips are not played; the stage animates its own gesture library"},
         "lighting.rig": {"scene": "/lighting/rig", "why": "custom light rigs are not played; the stage plans its own motivated rig from the preset"}
       },
       "omit_entry_fields": {},

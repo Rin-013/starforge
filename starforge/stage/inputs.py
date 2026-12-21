@@ -85,7 +85,8 @@ def approved_avatar(root, path, sha256):
     return bool(approved)
 
 
-def load_cast(root, entries):
+def load_cast(root, entries, set_marks=None):
+    """The cast with avatars and positions. ``set_marks`` ({name: position}) are the marks of the set being rendered."""
     if not isinstance(entries, list) or not entries:
         raise StudioInputError("E_BAD_ARGUMENT", "/stage/cast", "Cast must be a nonempty array.")
     result, ids = [], set()
@@ -114,7 +115,7 @@ def load_cast(root, entries):
             raw['vrm']=ref['vrm']
         if 'position' not in raw:
             from starforge.registry.cameras import load_studio_vocab
-            marks=(load_studio_vocab() or {}).get('marks') or {}
+            marks={**((load_studio_vocab() or {}).get('marks') or {}),**(set_marks or {})}
             mark=raw.get('mark')
             if mark is not None and mark not in marks:
                 raise StudioInputError('E_UNKNOWN_MARK',pointer+'/mark','Unknown renderer stage mark.',mark)

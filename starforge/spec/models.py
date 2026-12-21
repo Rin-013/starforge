@@ -282,7 +282,7 @@ class MotionCue(_M):
     at: TimeRef
     pose: Optional[str] = Field(None, description="Pose id from the motion core pose library.",
                                 examples=["arms_up"])
-    clip: Optional[str] = Field(None, description="Motion clip 'lib:<id>' or a motion_cache path.",
+    clip: Optional[str] = Field(None, description="Motion clip 'lib:<id>', or a project path: a live-stage clip (.npz) or a motion cache folder.",
                                 examples=["lib:lean_back_laugh"])
     layer: Optional[Literal["full", "upper_body", "head"]] = Field(None, description="Body layer (None = upper_body).")
     hold: Optional[Seconds] = Field(None, description="Seconds to hold the pose/clip end.")

@@ -301,9 +301,14 @@ def preflight(doc: dict, actor_ids: set, *, strict: bool, props: set = frozenset
                       "dial pointer; the dial's lit label stays on its initial setting.", kind, "warning")
         else:
             unsupported(f"/events/{i}/type", "Event type is not implemented by the stage renderer.", kind)
-    for field in ("motion_cues", "motion"):
-        if doc.get(field):
-            unsupported("/" + field, "Motion clips are not implemented by the stage renderer.", doc[field])
+    from starforge.stage import motion
+    for i, cue in enumerate(doc.get("motion_cues") or []):
+        ref = cue.get("clip")
+        try:
+            motion.load_clip(motion.clip_path(ref)) if ref else motion.load_pose(cue["pose"])
+        except (OSError, KeyError, ValueError, AssertionError, StopIteration) as exc:
+            issue("E_MOTION_UNREADABLE", f"/motion_cues/{i}/{'clip' if ref else 'pose'}",
+                  f"Motion does not load: {type(exc).__name__}: {exc}", ref or cue.get("pose"), "error")
     return out
 
 
@@ -452,7 +457,7 @@ def load_inputs(st: Stage) -> None:
     cast_entries = (doc.get("stage") or {}).get("cast")
     if not cast_entries:
         raise StudioInputError("E_BAD_ARGUMENT", "/stage/cast", "The render doc has no stage.cast.")
-    st.cast = load_cast(ROOT, cast_entries)
+    st.cast = load_cast(ROOT, cast_entries, {m: list(v["position"]) for m, v in (st.anchors.get("marks") or {}).items()})
     for ci, spec in enumerate(st.cast):
         for message in spec["metadata"]["warnings"]:
             _warn(st, "W_VRM_VALIDATION", f"/stage/cast/{ci}/vrm", message)

@@ -24,6 +24,7 @@ from aiohttp import WSMsgType, web
 from starforge.live import contract
 from starforge.live.contract import MotionSource
 from starforge.live.layers import Layered
+from starforge.project import ROOT
 from starforge.live.world import Outbox, World, connect
 
 SOURCE_FACTORY = "starforge.live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
@@ -190,7 +191,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     return app
 
 
-def load_config(path: Path = HERE.parent / "live.local.json") -> dict:
+def load_config(path: Path = ROOT / "live.local.json") -> dict:
     """The local settings: avatar (path of the .vrm), data (private folder), port, and mind if one chooses for her."""
     return json.loads(path.read_text(encoding="utf-8"))
 
