@@ -27,6 +27,7 @@
     {"name": "synthesize_lines", "entry": "starforge.api:synthesize_lines",     "sync": false, "desc": "Audio-only plan stage: TTS for changed lines (plan_shots already runs it as its tts stage)"},
     {"name": "doctor",           "entry": "starforge.api:doctor",               "sync": true,  "desc": "Report runtimes, missing binaries and one-time network fetches"},
     {"name": "make_motion", "entry": "starforge.motion_tools:make_motion", "sync": true, "desc": "Write a motion clip from key poses, or from a recorded .bvh fitted to an avatar"},
-    {"name": "check_motion", "entry": "starforge.motion_tools:check_motion", "sync": true, "desc": "Play a clip on an avatar without rendering: travel, steps, foot slide, glitches, and a sheet of the figure"}
+    {"name": "check_motion", "entry": "starforge.motion_tools:check_motion", "sync": true, "desc": "Play a clip on an avatar without rendering: travel, steps, foot slide, glitches, and a sheet of the figure"},
+    {"name": "key_footage", "entry": "starforge.corridorkey:key_footage", "sync": false, "desc": "Key green- or blue-screen footage with CorridorKey 2.0: alpha, foreground, checkerboard preview and a sheet"}
   ]
 }

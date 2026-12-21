@@ -143,16 +143,6 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--json", action="store_true", help="print the result as JSON")
         return p
 
-    p = cmd("corridorkey", "Key a clip or frame sequence with CorridorKey 2.0")
-    p.add_argument("source")
-    p.add_argument("--out", required=True, help="new output directory")
-    p.add_argument("--format", choices=("video", "exr"), default="video")
-    p.add_argument("--low-vram", action="store_true")
-    p.add_argument("--dry-run", action="store_true")
-    hints = p.add_mutually_exclusive_group()
-    hints.add_argument("--hint-first-frame")
-    hints.add_argument("--hint-video")
-
     p = cmd("call", "call any tool by name with its JSON arguments, as the MCP server does")
     p.add_argument("tool")
     p.add_argument("arguments", nargs="?", default="{}", help="arguments file, inline JSON, or - for stdin")
@@ -338,11 +328,6 @@ def _main(raw: list[str]) -> int:
             except (AttributeError, ValueError):
                 pass
     j = getattr(args, "json", False)
-    if args.cmd == "corridorkey":
-        from .corridorkey import key
-        return _print(key(args.source, args.out, output_format=args.format,
-                          low_vram=args.low_vram, dry_run=args.dry_run,
-                          hint_first_frame=args.hint_first_frame, hint_video=args.hint_video), j)
     if args.cmd == "call":
         given, err = _read_patch(args.arguments, "arguments")
         return _print(err or api.call_tool(args.tool, given), j)

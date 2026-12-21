@@ -2,7 +2,7 @@
 
 A job is ``<state>/jobs/<id>/job.json`` (``output/.starforge/jobs/<id>/``)::
 
-    {schema: "starforge.job/1", id, kind: plan|render_preview|render_final|assemble|storyboard, scene_id, scene_rev,
+    {schema: "starforge.job/1", id, kind: plan|render_preview|render_final|assemble|storyboard|key, scene_id, scene_rev,
      status: queued|running|done|failed|cancelled, stages: [...], created, updated, started?, finished?,
      params, parent?, runner_pid?, children: [{pid, cmd, log}], result, issues: [Issue]}
 
@@ -41,10 +41,10 @@ from .gpu import GpuBusy, GpuLock
 from .procs import KillOnClose, identity, kill_tree, pid_alive, process_start_time, same_process
 
 SCHEMA = "starforge.job/1"
-KINDS = ("plan", "render_preview", "render_final", "assemble", "storyboard")
+KINDS = ("plan", "render_preview", "render_final", "assemble", "storyboard", "key")
 STATUSES = ("queued", "running", "done", "failed", "cancelled")
 TERMINAL = ("done", "failed", "cancelled")
-_ID_RE = re.compile(r"^(plan|render_preview|render_final|assemble|storyboard)-\d{8}-\d{6}-[0-9a-f]{6}$")
+_ID_RE = re.compile(rf"^({'|'.join(KINDS)})-\d{{8}}-\d{{6}}-[0-9a-f]{{6}}$")
 _LOCK = threading.RLock()
 _THREADS: dict[str, threading.Thread] = {}
 _ACTIVE: set[str] = set()          # jobs whose body runs in this process right now (foreground or thread)

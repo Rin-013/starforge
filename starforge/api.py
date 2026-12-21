@@ -35,6 +35,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from starforge.corridorkey import TOOLS as KEY_TOOLS, key_footage
 from starforge.motion_tools import TOOLS as MOTION_TOOLS, check_motion, make_motion
 from starforge.project import ENGINE, ROOT
 SCHEMA_DIR = ENGINE / "schemas"
@@ -2650,10 +2651,10 @@ TOOLS: dict[str, dict] = {
     "list_jobs": {
         "description": (
             "Recent jobs, newest first (id, kind, status, scene_id, scene_rev, created), filtered by kind "
-            "(plan|render_preview|render_final|assemble|storyboard), status and scene_id; also reports the GPU lock holder "
+            "(plan|render_preview|render_final|assemble|storyboard|key), status and scene_id; also reports the GPU lock holder "
             "(gpu.locked, holder, stale, orphan_child). Read-only: never kills anything."),
         "input_schema": {"type": "object", "additionalProperties": False, "properties": {
-            "kind": {"type": "string", "enum": ["plan", "render_preview", "render_final", "assemble", "storyboard"],
+            "kind": {"type": "string", "enum": ["plan", "render_preview", "render_final", "assemble", "storyboard", "key"],
                      "description": "Job kind filter."},
             "status": {"type": "string", "enum": ["queued", "running", "done", "failed", "cancelled"],
                        "description": "Status filter."},
@@ -2680,6 +2681,7 @@ TOOLS: dict[str, dict] = {
         "annotations": {"title": "Studio doctor", "readOnlyHint": True, "idempotentHint": True,
                         "openWorldHint": False}},
     **MOTION_TOOLS,
+    **KEY_TOOLS,
 }
 
 
@@ -2770,5 +2772,5 @@ def call_tool(name: str, arguments: Any = None) -> dict:
 __all__ = ["describe", "list_assets", "get_schema", "get_scene", "list_scenes", "writable_dirs", "validate_scene",
            "patch_scene", "scaffold_scene", "import_scene", "trim_scene", "lipsync", "plan_performance", "run_qa",
            "assemble_episode", "doctor", "plan_shots", "render_preview", "render_final", "inspect_render",
-           "job_status", "list_jobs", "cancel_job", "storyboard", "make_motion", "check_motion", "call_tool", "check_arguments", "exit_code", "TOOLS", "PLANNED",
+           "job_status", "list_jobs", "cancel_job", "storyboard", "make_motion", "check_motion", "key_footage", "call_tool", "check_arguments", "exit_code", "TOOLS", "PLANNED",
            "schema_names"]
