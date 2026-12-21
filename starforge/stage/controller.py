@@ -298,14 +298,14 @@ class _Rig:
             n0 = None
             if ip is not None and lp is not None:
                 across = ip - lp
-                cand = -sgn * np.cross(f0, normalize(across))
+                cand = -sgn * ik.cross(f0, normalize(across))
                 cand = normalize(ik.project_perp(cand, f0))
                 if float(np.dot(cand, [0, 0, -1])) > 0.3:
                     n0 = cand
             if n0 is None:
                 n0 = normalize(ik.project_perp(np.array([0.0, 0, -1]), f0), (0, 0, -1))
-            thumb_side = normalize(np.cross(n0, f0) * sgn)  # toward the thumb
-            h0 = normalize(np.cross(a0, ik.project_perp(np.array([0.0, 1, 0]), a0)), (0, 0, sgn))
+            thumb_side = normalize(ik.cross(n0, f0) * sgn)  # toward the thumb
+            h0 = normalize(ik.cross(a0, ik.project_perp(np.array([0.0, 1, 0]), a0)), (0, 0, sgn))
             fingers = {}
             for fn in ("Index", "Middle", "Ring", "Little"):
                 chain = [b for b in (f"{s}{fn}Proximal", f"{s}{fn}Intermediate", f"{s}{fn}Distal") if b in self.J]
@@ -1390,7 +1390,7 @@ class PerformanceController:
         if n0 < 1e-6:
             return d, elev, 0.0
         u0 /= n0
-        roll = math.degrees(math.atan2(float(np.cross(u0, u) @ d), float(u0 @ u)))
+        roll = math.degrees(math.atan2(float(ik.cross(u0, u) @ d), float(u0 @ u)))
         return d, elev, roll
 
     def _limit_head(self, r: _Rig, q: dict, Q: dict, prop_w: float) -> None:
@@ -1411,7 +1411,7 @@ class PerformanceController:
         Qh2, changed = Qh, False
         if elev < 0:
             e2 = -self._soft_limit(-elev, pmax)
-            axis = np.cross(d, np.array([0.0, 0.0, 1.0]))
+            axis = ik.cross(d, np.array([0.0, 0.0, 1.0]))
             if e2 - elev > 1e-4 and np.linalg.norm(axis) > 1e-6:
                 Qh2, changed = qmul(quat_axis_angle(normalize(axis), math.radians(e2 - elev)), Qh), True
         d2, _, roll2 = self._face_angles(Qh2)
@@ -1742,8 +1742,8 @@ class PerformanceController:
         dev = math.radians(float(hs.get("dev", 0.0)))
         twist = math.radians(float(hs.get("twist", 0.0)))
         q_tw = quat_axis_angle(a["b0"], twist * a["sgn"])
-        q_fx = quat_axis_angle(np.cross(a["f0"], a["n0"]), flex)
-        q_dv = quat_axis_angle(np.cross(a["f0"], a["thumb_side"]), dev)
+        q_fx = quat_axis_angle(ik.cross(a["f0"], a["n0"]), flex)
+        q_dv = quat_axis_angle(ik.cross(a["f0"], a["thumb_side"]), dev)
         return qmul(q_tw, qmul(q_fx, q_dv))
 
     def _hand_abs(self, ctx, hs: Mapping, frame_q, target_actor, wrist) -> np.ndarray | None:
@@ -1756,7 +1756,7 @@ class PerformanceController:
         elif "fingers" in hs:
             fingers = qrot(frame_q, normalize(_mirror_dir(hs["fingers"], side)))
         else:
-            fingers = normalize(np.cross(palm, (1, 0, 0)), (0, 1, 0))
+            fingers = normalize(ik.cross(palm, (1, 0, 0)), (0, 1, 0))
         return quat_align(a["f0"], a["n0"], fingers, palm)
 
     def _hinge_for(self, a, d1, d2):
@@ -1766,14 +1766,14 @@ class PerformanceController:
         pit_perp = ik.project_perp(normalize(pit), d1)
         if np.linalg.norm(pit_perp) < 1e-3:
             pit_perp = ik.project_perp(np.array([0, 0, 1.0]), d1)
-        h_pref = normalize(np.cross(d1, normalize(pit_perp)))
+        h_pref = normalize(ik.cross(d1, normalize(pit_perp)))
         bend = math.acos(_clamp(float(np.dot(normalize(d1), normalize(d2))), -1, 1))
-        cr = np.cross(d1, d2)
+        cr = ik.cross(d1, d2)
         hb = math.radians(armr["hinge_blend_deg"])
         if np.linalg.norm(cr) > 1e-6:
             h_bend = normalize(cr)
             d1n = normalize(d1)
-            phi = math.atan2(float(np.dot(np.cross(h_pref, h_bend), d1n)), float(np.dot(h_pref, h_bend)))
+            phi = math.atan2(float(np.dot(ik.cross(h_pref, h_bend), d1n)), float(np.dot(h_pref, h_bend)))
             w = ik.smoothstep(bend / hb)
             return normalize(qrot(quat_axis_angle(d1n, phi * w), h_pref), h_bend)
         return h_pref
@@ -1813,14 +1813,14 @@ class PerformanceController:
                 ang = math.radians(float(vals[min(i, 2)]))
                 if fname == "thumb":
                     # thumbs fold across the palm toward the little finger
-                    axis = normalize(np.cross(fdir, n0 - 0.5 * a["thumb_side"]), (0, 0, 1))
+                    axis = normalize(ik.cross(fdir, n0 - 0.5 * a["thumb_side"]), (0, 0, 1))
                     if i == 0:
                         tin = math.radians(float(curls.get("thumb_in", [0.0])[0]))
-                        qin = quat_axis_angle(normalize(np.cross(fdir, a["f0"]), (0, 0, 1)), tin)
+                        qin = quat_axis_angle(normalize(ik.cross(fdir, a["f0"]), (0, 0, 1)), tin)
                         q[b] = qnormalize(qmul(quat_axis_angle(axis, ang), qin))
                         continue
                 else:
-                    axis = normalize(np.cross(fdir, n0), (0, 0, 1))
+                    axis = normalize(ik.cross(fdir, n0), (0, 0, 1))
                 qq = quat_axis_angle(axis, ang)
                 if i == 0 and fname in FINGERS:
                     # positive splay spreads the finger away from the thumb (about the palm normal)

@@ -41,6 +41,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from .ik import cross
+
 GRAMMAR_PATH = Path(__file__).resolve().parent / "data" / "shot_grammar.json"
 SENSOR_W_MM = 36.0
 SENSOR_H_MM = 24.0
@@ -185,7 +187,7 @@ def _basis(yaw: float, pitch: float, roll_deg: float = 0.0):
     cp, sp, cy, sy = math.cos(pitch), math.sin(pitch), math.cos(yaw), math.sin(yaw)
     fwd = np.array([cp * cy, cp * sy, sp])
     right = np.array([sy, -cy, 0.0])
-    up = np.cross(right, fwd)
+    up = cross(right, fwd)
     if roll_deg:
         r = math.radians(roll_deg)
         right, up = math.cos(r) * right + math.sin(r) * up, -math.sin(r) * right + math.cos(r) * up
