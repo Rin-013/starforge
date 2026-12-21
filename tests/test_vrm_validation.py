@@ -7,7 +7,7 @@ import pytest
 
 from starforge.core import vrm_validation as vrm
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = vrm.ROOT
 
 
 def glb(document):

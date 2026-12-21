@@ -74,6 +74,8 @@ pytest -v
 python -m starforge doctor
 ```
 
+`pytest tests/studio` runs only the studio pipeline tests, on a small invented project (`tests/studio/project`) that every test process copies to its own temporary folder. They can therefore run at once: `ls -S tests/studio/test_*.py | xargs -P 6 -n 3 python -m pytest -q`.
+
 ## Credits, Hygiene & Licensing
 - **Engine Code:** All code in this repository is **Apache-2.0** clean-room. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full attribution.
 - **Demo Avatars:** The VRM characters shown in the studio demo stills and GIF are CC0 1.0 avatars by **[Polygonal Mind](https://www.polygonalmind.com/)** (no avatar binaries are bundled in this repository).
