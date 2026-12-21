@@ -1037,18 +1037,21 @@ def face_albedo_stats(a, measure: dict) -> tuple:
                 w, h = tex.size
                 if not w or not h:
                     continue
-                px = np.array(tex.pixels[:], dtype=np.float32).reshape(h, w, -1)[..., :3]
-                if tex.colorspace_settings.name.lower().startswith("srgb") and not tex.is_float:
-                    px = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)   # -> linear albedo
-                cache[tex.name] = (px, w, h, tex.colorspace_settings.name)
-            px, w, h, cs = cache[tex.name]
+                px = np.empty(w * h * tex.channels, dtype=np.float32)
+                tex.pixels.foreach_get(px)
+                cache[tex.name] = (px.reshape(h, w, -1), w, h,
+                                   tex.colorspace_settings.name.lower().startswith("srgb") and not tex.is_float)
+            px, w, h, srgb = cache[tex.name]
             # sample the texture at each corner and the centre of the polygon (UV)
             uvs = [uvl[li].uv for li in poly.loop_indices]
             uc = sum(u[0] for u in uvs) / len(uvs)
             vc = sum(u[1] for u in uvs) / len(uvs)
             samples = [(uc, vc)] + [(0.5 * (u[0] + uc), 0.5 * (u[1] + vc)) for u in uvs]
-            for su, sv in samples:
-                rgb = px[int((sv % 1.0) * (h - 1)), int((su % 1.0) * (w - 1)), :3]
+            texels = px[[int((sv % 1.0) * (h - 1)) for _, sv in samples],
+                        [int((su % 1.0) * (w - 1)) for su, _ in samples], :3]
+            if srgb:            # -> linear albedo, only where the face is sampled (a 2K texture is 4 million texels)
+                texels = _srgb_to_linear(texels)
+            for rgb in texels:
                 lum = float(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
                 total += lum * poly.area
                 wsum += poly.area
