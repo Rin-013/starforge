@@ -6,8 +6,9 @@ import math
 import numpy as np
 from test_live_clipwalk import FPS, ROOM, clips  # noqa: F401  (clips is a fixture)
 
-from starforge.live.clipwalk import BREATHS, SHIFT, SWAY, ClipController
+from starforge.live.clipwalk import ClipController
 from starforge.live.retarget import matrices
+from starforge.live.standing import BREATHS, SHIFT, SWAY
 
 DT = 1.0 / FPS
 

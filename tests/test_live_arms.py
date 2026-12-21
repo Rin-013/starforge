@@ -137,15 +137,45 @@ def test_the_first_frame_is_already_at_rest(her_rig):
     assert np.degrees(np.arccos(((np.trace(turned, axis1=1, axis2=2) - 1) / 2).clip(-1, 1))).max() < 0.1
 
 
-def test_an_arm_is_swung_out_of_her_outline(her_rig):
+def test_an_arm_rests_at_her_outline_and_its_forearm_hangs_in_from_the_elbow(her_rig):
     around, z = np.meshgrid(np.linspace(0.0, 2.0 * math.pi, 48), np.linspace(0.7, 0.9, 11))  # a wide skirt
     skin = np.stack([0.18 * np.cos(around), 0.13 * np.sin(around), z], -1).reshape(-1, 3)
     rig = dataclasses.replace(her_rig, hip_skin=skin, arm_radius=0.02, thigh_radius=0.06)
     clip = stiff(rig)
     for c, clear in ((loosen(clip, her_rig), False), (loosen(clip, rig), True)):
         p, own = joint_positions(c, her_rig), c.bones.index
-        near = []
+        deep = []  # how far inside the skirt the middle of a forearm comes (m)
         for side in ("left", "right"):
-            arm = np.linspace(p[:, own(side + "LowerArm")], p[:, own(side + "Hand")], 9, axis=1)
-            near.append(np.linalg.norm(arm[:, :, None] - (clip.root - her_rig.rest_world[0])[:, None, None] - skin, axis=-1).min())
-        assert (min(near) > 0.02) == clear, near
+            elbow, hand = p[:, own(side + "LowerArm")], p[:, own(side + "Hand")]
+            arm = np.linspace(elbow, hand, 9, axis=1) - (clip.root - her_rig.rest_world[0])[:, None]
+            inside = 1.0 - np.linalg.norm(arm[..., :2] / [0.18, 0.13], axis=-1)
+            deep.append(0.13 * inside[(arm[..., 2] > 0.7) & (arm[..., 2] < 0.9)].max())
+            if clear:
+                upper = np.degrees(np.arcsin(abs((elbow - p[:, own(side + "UpperArm")])[-1, 0]) / 0.213))
+                fore = np.degrees(np.arcsin(abs((hand - elbow)[-1, 0]) / 0.243))
+                assert fore < upper - 5.0, (upper, fore)
+        assert (max(deep) < 0.01) == clear, deep  # it gives: her sleeve sinks in by at most three centimetres
+
+
+def test_a_hanging_hand_droops_from_its_wrist_and_turns_its_palm_to_the_thigh(her_rig):
+    clip = stiff(her_rig, speed=0.0)
+    turned = clip.quats.copy()
+    for side, sgn in (("left", -1.0), ("right", 1.0)):  # thumbs in by 50 degrees, as a generated arm comes
+        k = clip.bones.index(side + "Hand")
+        turned[:, k] = quats_from_matrices(matrices(clip.quats[:, k]) @ rot_x(sgn * 50.0 * DEG))
+    clip = dataclasses.replace(clip, quats=turned)
+    thumb = []
+    for c in (clip, loosen(clip, her_rig)):
+        world, sub = {}, her_rig.subset(c.bones)
+        for k, m in enumerate(matrices(c.quats[-1])):
+            world[k] = m if sub.parents[k] < 0 else world[sub.parents[k]] @ m
+        thumb.append([world[c.bones.index(s + "Hand")][:, 1] for s in ("left", "right")])
+    for was, now in zip(*thumb):
+        assert now[1] > was[1] + 0.1  # further to her front
+
+
+def test_the_resting_hand_curls_from_the_index_to_the_little_finger(her_rig):
+    out = loosen(stiff(her_rig, speed=0.0), her_rig)
+    bend = [2.0 * np.degrees(np.arccos(abs(out.quats[-1, out.bones.index(f"left{f}Proximal"), 3])))
+            for f in ("Index", "Middle", "Ring", "Little")]
+    assert bend == sorted(bend) and 10.0 < bend[0] and bend[-1] < 45.0

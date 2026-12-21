@@ -11,7 +11,9 @@ frame and the ones before it, so it serves a clip (loosen) and a live stream ali
 - walking, the swing is completed toward what the legs call for: each arm against its own leg, as wide as the step;
 - upper arm, forearm, hand and fingers follow as damped springs, each hung from the one before it and slower than it,
   and the body's own speeding up and slowing down pulls at them: they lag, swing through, and settle after a stop;
-- an arm that comes too near her hips or thighs is swung out at the shoulder.
+- the hand droops from its wrist toward the plumb line, its thumb to the front and its palm to the thigh;
+- an arm that comes too near her hips or thighs is swung out at the shoulder, its forearm hanging in from the elbow: the
+  hand rests at her skirt, which gives a little.
 
 An arm that is doing something is left as it came: one whose hand is not hanging under its shoulder, or whose elbow
 is bent as no hanging arm's is; and so are both arms of a body that is not upright on its feet at a walking pace.
@@ -25,7 +27,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from starforge.live.footik import quats_from_matrices, rot_pow, rot_x, rot_z
+from starforge.live.footik import quats_from_matrices, rot_pow, rot_x, rot_y, rot_z
 from starforge.live.gait import Gait, smoothstep, spring
 from starforge.live.retarget import OUT, Clip, between, clear_angle, matrices
 from starforge.live.rig import Rig
@@ -33,7 +35,7 @@ from starforge.live.rig import Rig
 DEG = math.pi / 180.0
 SIDES = (("left", -1.0), ("right", 1.0))
 # how an arm hangs: upper arm and forearm out from the body, and the bend of the elbow (radians)
-HANG_OUT, HANG_FORE_OUT, HANG_BEND = 8.0 * DEG, 3.0 * DEG, 14.0 * DEG
+HANG_OUT, HANG_FORE_OUT, HANG_BEND = 8.0 * DEG, 1.0 * DEG, 14.0 * DEG
 MOST = 25.0 * DEG  # the most a carriage is corrected by
 TAKEN = 0.75  # how much of the way the carriage and the swing are taken; the rest stays the motion's own
 CARRY = 0.8  # s: what an arm does slower than this is how it is held
@@ -42,9 +44,14 @@ BEND, BEND_SWING = 18.0 * DEG, 0.5  # walking: the elbow's bend with the arm at 
 LEAD = 0.07  # s: how far ahead of the legs the arm is asked, for it comes that much late off its spring
 PULL = 0.6  # share of the pull a loose pendulum would feel when the body speeds up or slows down
 # damped springs, frequency (1/s) and damping: upper arm, forearm, hand, fingers
-UPPER, FORE, HAND, FINGER = (13.0, 0.45), (12.0, 0.45), (11.0, 0.45), (9.0, 0.6)
+UPPER, FORE, HAND, FINGER = (13.0, 0.45), (12.0, 0.45), (9.0, 0.45), (9.0, 0.6)
 WRIST = 25.0 * DEG  # the most a hand trails its forearm
+DROOP = 0.35  # a loose hand hangs this much of the way from its forearm's line to the plumb line
+PALM = 15.0 * DEG  # how far a hanging hand's thumb points in from straight ahead; its forearm takes half of the turn there
+WRIST_SIDE = 12.0 * DEG  # and is bent sideways at most this much on the way there
 MARGIN = 0.008  # m: how much further than touching an arm keeps from the body, so it need not be pushed suddenly
+ELBOW = 0.5  # share of that swing its forearm is turned by; the rest it hangs back in from the elbow
+GIVE = 0.03  # m: how far what she wears about the hips gives to an arm that rests on it
 
 EARLY = 0.05  # s: how far ahead it looks for the body
 
@@ -55,6 +62,12 @@ def ring(x, v, target, omega: float, zeta: float, dt: float):
     y, e, c, s = x - target, math.exp(-k * dt), math.cos(w * dt), math.sin(w * dt)
     j = (v + k * y) / w
     return target + e * (y * c + j * s), e * (v * c - (k * j + w * y) * s)
+
+
+def _turn(axis: np.ndarray, a: float) -> np.ndarray:
+    """The rotation by the angle `a` about the unit vector `axis`."""
+    k = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    return np.eye(3) + math.sin(a) * k + (1.0 - math.cos(a)) * (k @ k)
 
 
 def _angles(d: np.ndarray, sgn: float) -> np.ndarray:
@@ -97,6 +110,9 @@ class Arms:
         self.palm = [rig.offsets[rig.index(f"{s}MiddleProximal")].astype(float) if f"{s}MiddleProximal" in rig.names
                      else 0.25 * self.off[h] for (s, _), (_, _, h) in zip(SIDES, self.arms)]
         self.skin = None if live.hip_skin is None else live.hip_skin - live.rest_world[0]
+        if self.skin is not None:
+            wide = np.linalg.norm(self.skin[:, :2], axis=1, keepdims=True)
+            self.skin = self.skin * np.append(np.maximum(1.0 - GIVE / np.maximum(wide, GIVE), 0.0), np.ones_like(wide), 1)[:, [0, 0, 1]]
         self.reset()
 
     def _chain(self, k: int) -> list[int]:
@@ -173,7 +189,15 @@ class Arms:
             r_up, turn = (faces.T @ rot_pow(r, w) @ faces for r in o.turns)
             r_up, r_lo = r_up @ world[up], turn @ world[lo]
             trail = w * WRIST * math.tanh((o.x[4] - o.x[2]) / WRIST)
-            r_hand = faces.T @ rot_x(trail) @ faces @ turn @ world[hand]
+            r_hand = rot_x(trail) @ faces @ turn @ world[hand]
+            along = r_hand @ self.palm[a] / np.linalg.norm(self.palm[a])
+            aside = _angles(along, sgn)[1]
+            ahead_of = np.array([0.0, 1.0, 0.0]) - along * along[1]
+            thumb = math.atan2(sgn * r_hand[:, 1] @ np.cross(ahead_of, along), r_hand[:, 1] @ ahead_of)
+            rolled = w * TAKEN * sgn * min(max(thumb - PALM, -MOST), MOST)
+            r_hand = _turn(along, rolled) @ r_hand
+            r_lo = _turn(r_lo @ self.unit[hand], 0.5 * rolled) @ r_lo
+            r_hand = faces.T @ rot_y(w * sgn * WRIST_SIDE * math.tanh(aside / WRIST_SIDE)) @ r_hand
             if self.skin is not None:
                 front = hips[:, 1]
                 arm = np.concatenate([np.linspace(r_up @ self.off[lo], r_up @ self.off[lo] + r_lo @ self.off[hand], 8),
@@ -184,13 +208,12 @@ class Arms:
                 both = np.concatenate([own, going]) @ hips.T + pos[0] - pos[up]
                 if fresh:  # it was clear as it came
                     self.push[a] = min(max(-o.off[1], 0.0), OUT * DEG)
-                near = w * self._clear(both, pos[up], root, hips, world, pos, a, front, sgn)
+                elbow = np.repeat(both[[0, len(own)]], len(own), axis=0)
+                near = w * self._clear(both, elbow, pos[up], root, hips, world, pos, a, front, sgn)
                 self.push[a] = near if fresh else self.push[a]
                 self.push[a], self.push_v[a] = spring(self.push[a], self.push_v[a], near, 28.0, dt)
-                c, s = math.cos(sgn * self.push[a]), -math.sin(sgn * self.push[a])
-                k = np.array([[0.0, -front[2], front[1]], [front[2], 0.0, -front[0]], [-front[1], front[0], 0.0]])
-                away = np.eye(3) + s * k + (1.0 - c) * (k @ k)
-                r_up, r_lo, r_hand = away @ r_up, away @ r_lo, away @ r_hand
+                away = _turn(front, -sgn * ELBOW * self.push[a])
+                r_up, r_lo, r_hand = _turn(front, -sgn * self.push[a]) @ r_up, away @ r_lo, away @ r_hand
             out[[up, lo, hand]] = quats_from_matrices(np.stack([world[int(self.parents[up])].T @ r_up, r_up.T @ r_lo, r_lo.T @ r_hand]))
         return out
 
@@ -215,16 +238,19 @@ class Arms:
         y[2] = max(y[2], x[0] + 3.0 * DEG - own[2])  # an elbow does not bend backward
         x[2:4] = own[2:] + y[2:]
         o.off = x[:4] - came
-        x[4], v[4] = (x[2], 0.0) if first else ring(x[4], v[4], x[2], *HAND, dt)
+        hung = (1.0 - DROOP) * x[2]
+        x[4], v[4] = (hung, 0.0) if first else ring(x[4], v[4], hung, *HAND, dt)
         x[5], v[5] = (x[4], 0.0) if first else ring(x[5], v[5], x[4], *FINGER, dt)
 
-    def _clear(self, arm, shoulder, root, hips, world, pos, a: int, front, sgn: float) -> float:
-        """Radians the arm (points from its shoulder) has to swing out to keep clear of her hips and of her thigh."""
+    def _clear(self, arm, elbow, shoulder, root, hips, world, pos, a: int, front, sgn: float) -> float:
+        """Radians the arm (points from its shoulder, each hung from its `elbow`) has to swing out to keep clear of her
+        hips and of her thigh."""
         wide = self.rig.arm_radius + MARGIN
         skin = root - shoulder + self.skin @ hips.T
         up, lo = self.legs[a]
         thigh = pos[up] - shoulder + np.linspace(0.0, 1.0, 12)[:, None] * (world[up] @ self.off[lo])
-        return max(clear_angle(arm, skin, front, -sgn, wide, self.push[a]), clear_angle(arm, thigh, front, -sgn, wide + self.rig.thigh_radius, self.push[a]))
+        return max(clear_angle(arm, body, front, -sgn, radius, self.push[a], elbow, ELBOW)
+                   for body, radius in ((skin, wide), (thigh, wide + self.rig.thigh_radius)))
 
 
 def loosen(clip: Clip, rig: Rig) -> Clip:
