@@ -42,23 +42,16 @@ def _font_candidates() -> dict:
     }
 
 
-_FONT_CACHE: dict = {}
-
-
 def load_font(family: str):
-    """A local system font for the family, or Blender's built-in font (None) when none is installed."""
-    if family in _FONT_CACHE:
-        return _FONT_CACHE[family]
-    font = None
+    """A local system font for the family, or Blender's built-in font (None) when none is installed.
+    ``check_existing`` is the cache: a font kept here would outlive the file reset between two jobs of one Blender."""
     for p in _font_candidates().get(family, []):
         if p.is_file():
             try:
-                font = bpy.data.fonts.load(str(p), check_existing=True)
-                break
+                return bpy.data.fonts.load(str(p), check_existing=True)
             except RuntimeError:
                 continue
-    _FONT_CACHE[family] = font
-    return font
+    return None
 
 
 # ------------------------------------------------------------------------------- mesh building
