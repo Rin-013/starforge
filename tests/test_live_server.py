@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
+from yarl import URL
 
 from starforge.live import contract, server
 
@@ -26,7 +27,7 @@ class Fake:
         self.commands.append(cmd)
 
 
-def _run(tmp_path, body, tick=False, look=None):
+def _run(tmp_path, body, tick=False, **files):
     avatar = tmp_path / "a.vrm"
     avatar.write_bytes(b"glTF-fake")
     made = []
@@ -36,7 +37,7 @@ def _run(tmp_path, body, tick=False, look=None):
         return made[-1]
 
     async def main():
-        app = server.make_app(avatar, factory, tick=tick, look=look)
+        app = server.make_app(avatar, factory, tick=tick, **files)
         async with TestClient(TestServer(app)) as client:
             await body(client, made)
 
@@ -157,6 +158,7 @@ def test_live_streams_the_shared_source_at_60_hz(tmp_path):
     async def body(client, made):
         ws = await client.ws_connect("/live")
         assert json.loads((await ws.receive()).data) == json.loads(contract.hello(("hips", "head"), 60))
+        assert json.loads((await ws.receive()).data) == {"type": "stage", "paused": False, "roam": False}
         await ws.send_str(json.dumps({"type": "walk_to", "x": -1.0, "y": 0.0}))
         times = []
         loop = asyncio.get_running_loop()
@@ -172,6 +174,87 @@ def test_live_streams_the_shared_source_at_60_hz(tmp_path):
         await ws.close()
 
     _run(tmp_path, body, tick=True)
+
+
+def test_a_plug_in_is_served_from_its_folder_and_nothing_beside_it(tmp_path):
+    folder = tmp_path / "private"
+    folder.mkdir()
+    (folder / "hers.js").write_text("export const direct = true;", encoding="utf-8")
+    (folder / "helper.js").write_text("export {};", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
+
+    async def body(client, made):
+        about = await (await client.get("/stage.json")).json()
+        assert about == {"plugin": "/plugin/hers.js", "mind": False, "acts": []}
+        page = await client.get(about["plugin"])
+        assert page.status == 200 and "javascript" in page.content_type
+        assert (await client.get("/plugin/helper.js")).status == 200
+        for path in ("/plugin/../secret.txt", "/plugin/%2e%2e/secret.txt", "/plugin/..%2fsecret.txt", "/plugin/..%5csecret.txt",
+                     "/plugin/" + (tmp_path / "secret.txt").as_posix(), "/plugin/"):
+            assert (await client.get(URL(path, encoded=True))).status in (403, 404), path
+
+    _run(tmp_path, body, plugin=folder / "hers.js")
+
+
+def test_without_a_plug_in_or_with_one_that_is_missing_the_stage_stands(tmp_path):
+    async def body(client, made):
+        assert (await (await client.get("/stage.json")).json())["plugin"] is None
+        assert (await client.get("/plugin/hers.js")).status == 404
+        assert (await client.get("/")).status == 200
+
+    _run(tmp_path, body)
+    _run(tmp_path, body, plugin=tmp_path / "gone" / "hers.js")
+
+
+def test_the_settings_may_name_her_plug_in_her_room_and_her_look():
+    plain = server.files({"data": "d"})
+    assert plain == {"look": Path("d/look.json"), "room": Path(server.__file__).parent / "room.json", "plugin": None}
+    assert server.files({"data": "d", "look": "l.json", "room": "r.json", "plugin": "p.js"}) == {
+        "look": Path("l.json"), "room": Path("r.json"), "plugin": Path("p.js")}
+
+
+def test_the_shared_source_rests_while_nobody_watches_and_while_paused(tmp_path):
+    async def told(ws):
+        while (msg := await ws.receive(2)).type != WSMsgType.TEXT or json.loads(msg.data)["type"] != "stage":
+            pass
+        return json.loads(msg.data)
+
+    async def body(client, made):
+        await asyncio.sleep(0.3)
+        assert made[0].time == 0
+        ws, other = await client.ws_connect("/live"), await client.ws_connect("/live")
+        await told(ws), await told(other)
+        await asyncio.sleep(0.4)
+        assert made[0].time > 0.1
+        await ws.send_str(json.dumps({"type": "pause", "on": True}))
+        assert await told(ws) == await told(other) == {"type": "stage", "paused": True, "roam": False}
+        await asyncio.sleep(0.1)
+        held = made[0].time
+        await asyncio.sleep(0.3)
+        assert made[0].time == held
+        await ws.send_str(json.dumps({"type": "pause", "on": False}))
+        await asyncio.sleep(0.4)
+        assert held < made[0].time < held + 0.6  # she goes on from there: the pause is not caught up
+        assert made[0].commands == []  # the stage's own switches never reach her
+        await ws.close(), await other.close()
+        await asyncio.sleep(0.2)
+        held = made[0].time
+        await asyncio.sleep(0.3)
+        assert made[0].time == held
+
+    _run(tmp_path, body, tick=True)
+
+
+def test_roaming_she_is_sent_on_only_after_she_has_stood():
+    stroll = server.Stroll({"spots": {"a": {}, "b": {}, "c": {}}})
+    assert all(stroll.next((0, 0), 0.1) is None for _ in range(200))  # it is off until switched on
+    assert not stroll.switch({"type": "go", "spot": "a"}) and stroll.switch({"type": "roam", "on": True})
+    first = stroll.next((0, 0), 0.1)
+    assert first["type"] == "go"
+    assert all(stroll.next((0.1 * k, 0), 0.1) is None for k in range(300))  # half a minute of walking
+    waits = [stroll.next((30, 0), 0.1) for _ in range(95)]
+    sent = [(k, c["spot"]) for k, c in enumerate(waits) if c]
+    assert sent[0][0] >= 39 and sent[0][1] != first["spot"]
 
 
 def test_factory_is_a_dotted_name():
