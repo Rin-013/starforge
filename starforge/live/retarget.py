@@ -12,6 +12,7 @@ Source convention: metres, +Y up, +Z front, +X the character's left, floor at y 
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -272,6 +273,35 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
     return Clip(bones, fps, hips.astype(np.float32), quats_from_matrices(local).astype(np.float32), planted, lifts)
 
 
+def clear_angle(arm: np.ndarray, body: np.ndarray, front: np.ndarray, sign: float, radius: float, now: float = 0.0) -> float:
+    """The least angle (radians, whole degrees up to OUT) an arm swung out about `front` needs to keep its points (N, 3)
+    `radius` away from the points `body` (M, 3), both from its shoulder; OUT if none is enough. An arm already swung out
+    by `now` comes in from there only as far as the way is clear: her outline is a shell, and inside it is clear again."""
+    angles = np.radians(np.arange(OUT + 1.0))
+    c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
+    # Rodrigues about `front` for each angle: (A, N, 3)
+    out = c * arm + s * np.cross(front, arm) + (1.0 - c) * (arm @ front)[None, :, None] * front
+    # Cull points outside the swept forearm's bounds before evaluating
+    # 31 angles x 8 samples against a detailed skinned mesh. A point outside
+    # by more than the radius on any axis cannot obstruct any sample.
+    lo = out.min(axis=(0, 1)) - radius
+    hi = out.max(axis=(0, 1)) + radius
+    nearby = ((body >= lo) & (body <= hi)).all(axis=1)
+    if not nearby.any():
+        return 0.0
+    body, flat = body[nearby], out.reshape(-1, 3)
+    gap = (np.sum(flat * flat, axis=1)[:, None] + np.sum(body * body, axis=1) - 2.0 * flat @ body.T).reshape(len(angles), -1).min(axis=1)
+    clear = np.flatnonzero(gap >= radius * radius)
+    start = min(round(math.degrees(now)), len(angles) - 1)
+    blocked = np.flatnonzero(gap[:start + 1] < radius * radius)
+    if len(blocked) and blocked[-1] < start:
+        return float(angles[blocked[-1] + 1])
+    if not len(blocked):
+        return 0.0
+    clear = clear[clear > start]
+    return float(angles[clear[0]] if len(clear) else angles[-1])
+
+
 def swing_out(rot: dict[str, np.ndarray], hips: np.ndarray, rig: Rig, side: str, sign: float) -> None:
     """Swing the `side` arm (world rotations in `rot`) out at the shoulder, about her hips' front, by the least angle
     in whole degrees up to OUT that keeps her forearm out of her outline about the hips (rig.hip_skin), eased over
@@ -286,26 +316,12 @@ def swing_out(rot: dict[str, np.ndarray], hips: np.ndarray, rig: Rig, side: str,
     elbow = shoulder + np.einsum("tij,j->ti", rot[f"{side}UpperArm"], rig.offsets[rig.index(f"{side}LowerArm")])
     wrist = elbow + np.einsum("tij,j->ti", rot[f"{side}LowerArm"], rig.offsets[rig.index(f"{side}Hand")])
     skin = rig.hip_skin - rig.rest_world[0]
-    angles = np.radians(np.arange(OUT + 1.0))
     need = np.zeros(len(hips))
-    c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
     for t in range(len(hips)):
         front = rot["hips"][t, :, 1]
         arm = np.linspace(elbow[t], wrist[t], 8) - shoulder[t]
-        # Rodrigues about `front` for each angle: (A, 8, 3)
-        out = c * arm + s * np.cross(front, arm) + (1.0 - c) * (arm @ front)[None, :, None] * front
         body = hips[t] - shoulder[t] + skin @ rot["hips"][t].T
-        # Cull points outside the swept forearm's bounds before evaluating
-        # 31 angles x 8 samples against a detailed skinned mesh. A point outside
-        # by more than the radius on any axis cannot obstruct any sample.
-        lo = out.min(axis=(0, 1)) - rig.arm_radius
-        hi = out.max(axis=(0, 1)) + rig.arm_radius
-        nearby = ((body >= lo) & (body <= hi)).all(axis=1)
-        if not nearby.any():
-            continue
-        gap = np.linalg.norm(out[:, :, None] - body[nearby], axis=3).min(axis=(1, 2))
-        clear = np.flatnonzero(gap >= rig.arm_radius)
-        need[t] = angles[clear[0]] if len(clear) else angles[-1]
+        need[t] = clear_angle(arm, body, front, sign, rig.arm_radius)
     if need.max() == 0.0:
         return
     width = 3
