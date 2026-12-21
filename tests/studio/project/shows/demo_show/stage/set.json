@@ -1,0 +1,70 @@
+{
+ "schema": "starforge.stage_set/1",
+ "id": "demo_studio",
+ "title": "Demo Show studio",
+ "description": "A review studio: cyclorama, LED backdrop between two columns, a bench on a riser, a monitor and a shelf.",
+ "lighting_preset": "late_night_warm",
+ "materials": {
+  "floor_epoxy": {"preset": "epoxy_floor", "color": [0.01, 0.014, 0.026], "roughness": 0.14},
+  "riser_top": {"preset": "epoxy_floor", "color": [0.012, 0.02, 0.036], "roughness": 0.2},
+  "navy_paint": {"preset": "painted_wall", "color": [0.01, 0.018, 0.038], "roughness": 0.55},
+  "panel_navy": {"preset": "painted_wall", "color": [0.016, 0.03, 0.062], "roughness": 0.42, "coat": 0.25},
+  "brass": {"preset": "polished_metal", "color": [0.9, 0.5, 0.17], "roughness": 0.22},
+  "chrome": {"preset": "polished_metal", "color": [0.86, 0.88, 0.92], "roughness": 0.12},
+  "steel": {"preset": "brushed_metal", "color": [0.5, 0.53, 0.56], "roughness": 0.3},
+  "dark_steel": {"preset": "brushed_metal", "color": [0.06, 0.065, 0.075], "roughness": 0.35},
+  "teal_glow": {"preset": "emissive", "color": [0.0, 0.8, 0.85], "strength": 5.0},
+  "teal_dim": {"preset": "emissive", "color": [0.0, 0.7, 0.75], "strength": 1.2},
+  "warm_glow": {"preset": "emissive", "color": [1.0, 0.55, 0.18], "strength": 6.0},
+  "white_glow": {"preset": "emissive", "color": [1.0, 0.93, 0.84], "strength": 3.0},
+  "bench_top": {"preset": "wood", "color": [0.13, 0.058, 0.022], "color2": [0.06, 0.025, 0.009], "roughness": 0.6},
+  "bench_front": {"preset": "painted_wall", "color": [0.0, 0.17, 0.19], "roughness": 0.32, "coat": 0.5},
+  "shelf_wood": {"preset": "wood", "color": [0.16, 0.075, 0.03], "color2": [0.07, 0.03, 0.01], "roughness": 0.5},
+  "fan_blue": {"preset": "plastic", "color": [0.01, 0.06, 0.32], "roughness": 0.22, "coat": 0.6},
+  "pot_black": {"preset": "plastic", "color": [0.015, 0.015, 0.018], "roughness": 0.4}
+ },
+ "modules": [
+  {"type": "floor", "id": "floor", "position": [0, 2, 0], "size": [28, 24], "material": "floor_epoxy", "inlays": [{"shape": "ring", "center": [0, -0.2], "radius": 4.2, "width": 0.05, "start_deg": 118, "end_deg": 242, "material": "brass"}, {"shape": "ring", "center": [0, -0.2], "radius": 4.38, "width": 0.018, "start_deg": 121, "end_deg": 239, "material": "teal_glow"}]},
+  {"type": "cyclorama", "id": "cyc", "position": [0, 2.5, 0], "radius": 8.6, "arc_deg": 190, "height": 6.5, "cove_radius": 0.6, "ribs": 34, "rib_width": 0.16, "rib_depth": 0.1, "material": "navy_paint", "materials": {"rib": "panel_navy"}},
+  {"type": "led_wall", "id": "backdrop", "position": [0, -3.35, 0.45], "size": [8.9, 2.45], "to_floor": true, "content": "grille", "colors": [[0.002, 0.006, 0.018], [0.0, 0.075, 0.1], [0.0, 0.35, 0.4]], "brightness": 1.0, "material": "dark_steel", "content_center": [0.64, 0.6], "content_scale": 0.75},
+  {"type": "led_strip", "id": "backdrop_uplight", "position": [-4.45, -3.13, 0.03], "length": 8.9, "color": [0.0, 0.8, 0.85], "strength": 4.0, "facing": "y"},
+  {"type": "column", "id": "portal_l", "position": [-4.9, -3.05, 0], "size": [0.62, 0.62], "height": 4.4, "strip": true, "material": "panel_navy", "materials": {"trim": "steel", "strip": "teal_glow"}},
+  {"type": "column", "id": "portal_r", "position": [4.9, -3.05, 0], "size": [0.62, 0.62], "height": 4.4, "strip": true, "material": "panel_navy", "materials": {"trim": "steel", "strip": "teal_glow"}},
+  {"type": "back_wall", "id": "header", "position": [0, -3.15, 3.05], "size": [8.9, 1.15], "thickness": 0.2, "panels": [1, 1], "panel_gap": 0.03, "panel_depth": 0.06, "material": "warm_glow", "materials": {"panel": "panel_navy"}},
+  {"type": "signage", "id": "tagline", "position": [0, -3.02, 3.27], "text": "DEMO SHOW", "font": "sans_bold", "size": 0.16, "extrude": 0.012, "bevel": 0.0, "spacing": 1.25, "material": "white_glow"},
+  {"type": "riser", "id": "riser", "position": [0, -0.3, 0], "size": [6.6, 2.7], "height": 0.15, "materials": {"surface": "riser_top", "side": "steel", "edge": "teal_glow"}},
+  {"type": "bench", "id": "demo_bench", "position": [0, 0.42, 0.15], "width": 4.4, "depth": 0.7, "height": 0.96, "label": "BENCH 01", "label_size": 0.085, "materials": {"top": "bench_top", "frame": "steel", "front": "bench_front", "band": "warm_glow"}},
+  {"type": "set_dressing", "id": "demo_pad", "position": [0.65, 0.42, 1.11], "kind": "turntable", "size": [0.46, 0.46, 0.035], "materials": {"body": "dark_steel", "accent": "steel", "glow": "teal_glow"}},
+  {"type": "back_wall", "id": "wall_left", "position": [-5.55, -1.35], "rotation_deg": -60, "size": [3.8, 4.0], "panels": [3, 4], "panel_gap": 0.025, "panel_depth": 0.05, "material": "teal_dim", "materials": {"panel": "panel_navy"}},
+  {"type": "back_wall", "id": "wall_right", "position": [5.55, -1.35], "rotation_deg": 60, "size": [3.8, 4.0], "panels": [3, 4], "panel_gap": 0.025, "panel_depth": 0.05, "material": "teal_dim", "materials": {"panel": "panel_navy"}},
+  {"type": "monitor", "id": "fan_monitor", "position": [-5.411, -1.27, 2.05], "rotation_deg": -60, "size": [2.6, 1.4625], "bezel": 0.03, "mount": "wall", "content": "gradient", "image": "shows/demo_sports/branding/logo.png", "brightness": 1.0},
+  {"type": "set_dressing", "id": "fan_shelf", "position": [5.316, -1.215, 0], "rotation_deg": 60, "kind": "shelf", "size": [2.4, 0.42, 2.3], "shelves": 4, "items": "fan", "fan_size": 0.34, "seed": 11, "materials": {"body": "shelf_wood", "blade": "fan_blue", "accent": "brass", "metal": "chrome"}},
+  {"type": "set_dressing", "id": "wall_fan", "position": [5.463, -1.3, 3.15], "rotation_deg": 60, "kind": "wall_fan", "size": [1.0, 0.4, 1.0], "spin_deg": 20, "materials": {"body": "fan_blue", "accent": "brass", "metal": "chrome"}},
+  {"type": "truss", "id": "truss_back", "position": [0, -1.9, 4.9], "length": 11.5},
+  {"type": "truss", "id": "truss_mid", "position": [0, 0.5, 4.9], "length": 8.0},
+  {"type": "truss", "id": "truss_front", "position": [0, 2.2, 4.9], "length": 11.5},
+  {"type": "light_panel", "id": "backlight_0", "position": [-2.6, -1.9, 4.5], "rotation_deg": [-60, 0, 0], "size": [1.1, 0.55], "strength": 5.0, "color": {"kelvin": 5200}},
+  {"type": "light_panel", "id": "backlight_1", "position": [0.0, -1.9, 4.5], "rotation_deg": [-60, 0, 0], "size": [1.1, 0.55], "strength": 5.0, "color": {"kelvin": 5200}},
+  {"type": "light_panel", "id": "backlight_2", "position": [2.6, -1.9, 4.5], "rotation_deg": [-60, 0, 0], "size": [1.1, 0.55], "strength": 5.0, "color": {"kelvin": 5200}},
+  {"type": "light_panel", "id": "keylight_0", "position": [-2.8, 2.2, 4.5], "rotation_deg": [-125, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 4300}},
+  {"type": "light_panel", "id": "keylight_1", "position": [2.8, 2.2, 4.5], "rotation_deg": [-125, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 4300}},
+  {"type": "pendant", "id": "pendant_0", "position": [-2.85, 0.5, 4.75], "drop": 1.35, "shade": "cone", "shade_size": 0.4, "strength": 18.0, "color": {"kelvin": 2600}, "materials": {"shade": "brass"}},
+  {"type": "pendant", "id": "pendant_1", "position": [2.85, 0.5, 4.75], "drop": 1.35, "shade": "cone", "shade_size": 0.4, "strength": 18.0, "color": {"kelvin": 2600}, "materials": {"shade": "brass"}},
+  {"type": "plant", "id": "plant_l", "position": [-3.75, 0.75, 0], "style": "snake", "height": 1.45, "leaves": 16, "seed": 4, "material": "pot_black"},
+  {"type": "plant", "id": "plant_r", "position": [3.75, 0.75, 0], "style": "snake", "height": 1.35, "leaves": 15, "seed": 9, "material": "pot_black"}
+ ],
+ "marks": {
+  "seat_left": {"position": [-1.65, -0.2, 0.15], "facing_deg": -10, "seat": "stand"},
+  "seat_center": {"position": [0.0, -0.2, 0.15], "facing_deg": 0, "seat": "stand"},
+  "seat_right": {"position": [1.65, -0.2, 0.15], "facing_deg": 10, "seat": "stand"}
+ },
+ "screens": {
+  "monitor": {"module": "fan_monitor", "primary": true},
+  "backdrop": {"module": "backdrop"}
+ },
+ "anchors": {
+  "demo": {"position": [0.65, 0.42, 1.145], "surface": "demo_bench"}
+ },
+ "camera_zone": {"min": [-6.2, 1.3, 0.4], "max": [6.2, 11.0, 4.2]},
+ "camera_main": [0, 7.6, 1.8]
+}

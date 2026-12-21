@@ -1100,7 +1100,7 @@ def doctor() -> dict:
         fetch_manifest=_check_fetch_manifest())
 
 
-_FETCH_MANIFESTS = ("config/starforge.fetch_manifest.json", "starforge/registry/fetch_manifest.json")
+_FETCH_MANIFESTS = (ROOT / "config" / "starforge.fetch_manifest.json", ENGINE / "registry" / "fetch_manifest.json")
 _SHA_CACHE: dict = {}
 
 
@@ -1120,11 +1120,13 @@ def _sha256_file(p: Path) -> str:
 def _check_fetch_manifest() -> dict:
     """The one-time download manifest: every entry pinned, present and hash-checked."""
     from starforge.validate.paths import inside
-    path = next((m for m in _FETCH_MANIFESTS if (ROOT / m).is_file()), None)
-    if path is None:
-        return {"path": None, "present": False, "searched": list(_FETCH_MANIFESTS), "entries": [],
-                "issues": [_issue("W_FETCH_MANIFEST_MISSING", f"no fetch manifest at {list(_FETCH_MANIFESTS)}")]}
-    doc, err = _read_json(ROOT / path, "fetch_manifest")
+    found = next((m for m in _FETCH_MANIFESTS if m.is_file()), None)
+    if found is None:
+        searched = [_rel(m) for m in _FETCH_MANIFESTS]
+        return {"path": None, "present": False, "searched": searched, "entries": [],
+                "issues": [_issue("W_FETCH_MANIFEST_MISSING", f"no fetch manifest at {searched}")]}
+    path = _rel(found)
+    doc, err = _read_json(found, "fetch_manifest")
     if err:
         return {"path": path, "present": True, "entries": [], "issues": err["issues"]}
     entries, issues = [], []

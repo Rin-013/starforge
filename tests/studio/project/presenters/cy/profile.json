@@ -1,0 +1,28 @@
+{
+ "schema_version": 1,
+ "id": "cy",
+ "name": "Cy Marsh",
+ "personality": "Curious; likes numbers.",
+ "avatar": {
+  "vrm": "shared_assets/avatars/vrm/cy_body.vrm",
+  "licence": "CC0",
+  "default": "v1",
+  "variants": {
+   "v1": {
+    "vrm": "shared_assets/avatars/vrm/cy_body.vrm",
+    "licence": "CC0",
+    "status": "approved"
+   }
+  }
+ },
+ "voice": {
+  "engine": "pocket-tts",
+  "prompt": "hf://example/voices/cy.wav",
+  "tempo": 1.05,
+  "licence": "CC0"
+ },
+ "show_roles": {
+  "demo_show": "Co-host",
+  "demo_sports": "Statistics"
+ }
+}

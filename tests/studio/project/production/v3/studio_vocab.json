@@ -1,0 +1,278 @@
+{
+  "schema": "starforge.vocab/1",
+  "renderer": "studio_blender",
+  "gestures": {
+    "idle": {
+      "desc": "Relaxed arms with procedural breathing.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "lean_in": {
+      "desc": "Forward root lean.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "arms_up": {
+      "desc": "Raise both upper arms.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "shrug": {
+      "desc": "Spread both upper arms; fingers stay in their imported pose.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "point": {
+      "desc": "Fixed right-arm point; target is ignored.",
+      "implemented": false,
+      "status": "partial"
+    },
+    "facepalm": {
+      "desc": "Raise the right upper arm toward the face; no wrist placement.",
+      "implemented": false,
+      "status": "partial"
+    },
+    "grab_dial": {
+      "desc": "Fixed right-arm point; no hand contact.",
+      "implemented": false,
+      "status": "partial",
+      "show": "demo_show"
+    },
+    "slam_desk": {
+      "desc": "Fixed right-arm point; no impact animation.",
+      "implemented": false,
+      "status": "partial"
+    },
+    "nod": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "turn_away": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "wave": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "open_palm": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "hands_on_desk": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "cross_arms": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "head_tilt": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    },
+    "look": {
+      "desc": "Not implemented by this renderer.",
+      "implemented": false,
+      "status": "unimplemented"
+    }
+  },
+  "cameras": {
+    "wide": {
+      "desc": "Legacy establishing shot.",
+      "lens_mm": 40
+    },
+    "two": {
+      "desc": "Legacy fixed pair.",
+      "lens_mm": 44
+    },
+    "fan": {
+      "desc": "Legacy fan shot.",
+      "lens_mm": 52
+    },
+    "ceiling": {
+      "desc": "Legacy ceiling shot.",
+      "lens_mm": 32
+    },
+    "{actor}": {
+      "desc": "Legacy actor reaction.",
+      "lens_mm": 58
+    },
+    "ext_wide": {
+      "desc": "Full studio establishing shot.",
+      "lens_mm": 40
+    },
+    "med_wide": {
+      "desc": "Panel medium wide.",
+      "lens_mm": 48
+    },
+    "two_{actor1}_{actor2}": {
+      "desc": "Pair framed by stage position.",
+      "lens_mm": 58
+    },
+    "med_{actor}": {
+      "desc": "Actor medium single.",
+      "lens_mm": 58,
+      "field_height_m": 1.35,
+      "headroom_m": 0.06
+    },
+    "cu_{actor}": {
+      "desc": "Actor close-up.",
+      "lens_mm": 75,
+      "min_field_height_m": 0.7,
+      "head_height_ratio": 1.25,
+      "headroom_m": 0.1
+    },
+    "ecu_{actor}": {
+      "desc": "Actor extreme close-up.",
+      "lens_mm": 85,
+      "min_field_height_m": 0.48,
+      "head_height_ratio": 1.0,
+      "headroom_m": 0.05
+    },
+    "insert_dial": {
+      "desc": "dial insert.",
+      "lens_mm": 58
+    },
+    "insert_fan": {
+      "desc": "fan insert.",
+      "lens_mm": 55
+    },
+    "insert_photo": {
+      "desc": "photo insert.",
+      "lens_mm": 60
+    },
+    "insert_ceiling": {
+      "desc": "ceiling insert.",
+      "lens_mm": 55
+    }
+  },
+  "shot_type_map": {
+    "ext_wide": "ext_wide",
+    "med_wide": "med_wide",
+    "two_shot": "two_{actor1}_{actor2}",
+    "med_single": "med_{actor}",
+    "cu_single": "cu_{actor}",
+    "ecu_reaction": "ecu_{actor}",
+    "insert_prop": "insert_{prop}"
+  },
+  "events": {
+    "camera": {
+      "desc": "Select a named camera.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "fan": {
+      "desc": "Set fictional fan speed: off, 0, 1, 2, 3.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "gust": {
+      "desc": "Start procedural paper and sign movement.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "fan_launch": {
+      "desc": "Launch the fictional fan toward the ceiling.",
+      "implemented": true,
+      "status": "implemented"
+    },
+    "sfx": {
+      "desc": "Audio is consumed from the supplied mix; renderer does not synthesize it.",
+      "implemented": false,
+      "status": "partial"
+    },
+    "prop_state": {
+      "desc": "Generic prop-state events are not implemented.",
+      "implemented": false,
+      "status": "unimplemented"
+    }
+  },
+  "props": {
+    "fan": {
+      "desc": "Fictional demonstration fan."
+    },
+    "dial": {
+      "desc": "Fan speed control."
+    },
+    "photo": {
+      "desc": "Set monitor photograph."
+    },
+    "ceiling": {
+      "desc": "Studio ceiling."
+    }
+  },
+  "sfx": {
+    "bleep": {
+      "desc": "Synthesized by the audio stage, consumed through mix."
+    },
+    "crash": {
+      "desc": "Synthesized by the audio stage, consumed through mix."
+    },
+    "drumroll": {
+      "desc": "Synthesized by the audio stage, consumed through mix."
+    },
+    "fan_high": {
+      "desc": "Synthesized by the audio stage, consumed through mix."
+    }
+  },
+  "expression_map": {
+    "neutral": "neutral",
+    "amused": "happy",
+    "smug": "relaxed",
+    "happy": "happy",
+    "relaxed": "relaxed",
+    "angry": "angry",
+    "sad": "sad",
+    "surprised": null
+  },
+  "sets": {
+    "demo_show/panel_desk": {
+      "desc": "Legacy demonstration studio.",
+      "marks": [
+        "seat_left",
+        "seat_center",
+        "seat_right"
+      ]
+    }
+  },
+  "marks": {
+    "seat_left": [
+      -1.65,
+      -0.15,
+      0
+    ],
+    "seat_center": [
+      0,
+      -0.15,
+      0
+    ],
+    "seat_right": [
+      1.65,
+      -0.15,
+      0
+    ]
+  },
+  "layouts": {
+    "landscape": {
+      "aspect": "16:9"
+    },
+    "portrait": {
+      "aspect": "9:16",
+      "camera_lens_overrides": {
+        "wide": 52,
+        "two": 48,
+        "fan": 42,
+        "ceiling": 40,
+        "{actor}": 45
+      }
+    }
+  }
+}

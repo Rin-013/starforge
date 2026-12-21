@@ -1,0 +1,62 @@
+{
+ "schema": "starforge.stage_set/1",
+ "id": "demo_newsroom",
+ "title": "Demo Sports newsroom",
+ "description": "A sports newsroom: curved standing desk, curved LED backdrop, a replay wall and a rankings wall.",
+ "lighting_preset": "newsroom_cool",
+ "materials": {
+  "floor_black": {"preset": "epoxy_floor", "color": [0.005, 0.007, 0.012], "roughness": 0.09},
+  "navy": {"preset": "painted_wall", "color": [0.0052, 0.011, 0.0252], "roughness": 0.5},
+  "navy_rib": {"preset": "painted_wall", "color": [0.007279999999999999, 0.015399999999999999, 0.03528], "roughness": 0.4},
+  "shield_blue": {"preset": "painted_wall", "color": [0.0086, 0.0212, 0.0482], "roughness": 0.3, "coat": 0.6},
+  "gold": {"preset": "polished_metal", "color": [0.697875, 0.47037500000000004, 0.180125], "roughness": 0.24},
+  "gold_glow": {"preset": "emissive", "color": [1.0, 0.66, 0.28], "strength": 4.0},
+  "gold_dim": {"preset": "emissive", "color": [1.0, 0.66, 0.28], "strength": 1.0},
+  "desk_top": {"preset": "acrylic", "color": [0.3, 0.31, 0.33], "roughness": 0.48},
+  "dark_steel": {"preset": "brushed_metal", "color": [0.04, 0.045, 0.055], "roughness": 0.35}
+ },
+ "modules": [
+  {"type": "floor", "id": "floor", "position": [0, 2, 0], "size": [30, 26], "material": "floor_black", "inlays": [{"shape": "ring", "center": [0.0, 3.3499999999999996], "radius": 2.75, "width": 0.05, "start_deg": -48, "end_deg": 48, "material": "gold"}, {"shape": "ring", "center": [0.0, 3.3499999999999996], "radius": 6.25, "width": 0.05, "start_deg": -40, "end_deg": 40, "material": "gold"}, {"shape": "ring", "center": [0.0, 3.3499999999999996], "radius": 6.4, "width": 0.016, "start_deg": -39, "end_deg": 39, "material": "gold_glow"}]},
+  {"type": "cyclorama", "id": "cyc", "position": [0, 3.0, 0], "radius": 9.8, "arc_deg": 190, "height": 7.0, "cove_radius": 0.6, "ribs": 44, "rib_width": 0.12, "rib_depth": 0.06, "material": "navy", "materials": {"rib": "navy_rib"}},
+  {"type": "led_wall", "id": "backdrop", "position": [0, -4.4, 0.35], "size": [9.6, 3.4], "curve_radius": 9.5, "to_floor": true, "content": "brand", "colors": [[0.0052, 0.011, 0.0252], [0.0052, 0.011, 0.0252], [0.32, 0.2, 0.06]], "image": "shows/demo_sports/branding/logo.png", "fit": "contain", "brightness": 1.0, "material": "dark_steel", "image_crop": [0.0, 0.0, 1.0, 0.67], "image_offset": [0.0, 0.074]},
+  {"type": "column", "id": "column_l", "position": [-5.3, -2.7, 0], "size": [0.55, 0.55], "height": 4.8, "strip": true, "material": "shield_blue", "materials": {"trim": "gold", "strip": "gold_glow"}},
+  {"type": "column", "id": "column_r", "position": [5.3, -2.7, 0], "size": [0.55, 0.55], "height": 4.8, "strip": true, "material": "shield_blue", "materials": {"trim": "gold", "strip": "gold_glow"}},
+  {"type": "desk", "id": "anchor_desk", "position": [0, -0.55, 0], "shape": "curved", "radius": 3.9, "arc_deg": 64, "depth": 0.75, "height": 1.05, "top_thickness": 0.06, "overhang": 0.06, "band_height": 0.03, "fascia_panels": 7, "logo": "shows/demo_sports/branding/logo.png", "logo_size": [0.76, 0.57], "materials": {"top": "desk_top", "front": "shield_blue", "kick": "dark_steel", "band": "gold_glow", "trim": "gold"}},
+  {"type": "led_wall", "id": "replay_wall", "position": [-5.25, -0.45, 0.8], "rotation_deg": -58, "size": [4.2, 2.3625], "to_floor": true, "content": "brand", "colors": [[0.0052, 0.011, 0.0252], [0.0086, 0.0212, 0.0482], [0.5, 0.33, 0.1]], "brightness": 1.1, "material": "dark_steel"},
+  {"type": "back_wall", "id": "replay_header", "position": [-5.335, -0.503, 3.3], "rotation_deg": -58, "size": [4.4, 0.55], "thickness": 0.12, "panels": [1, 1], "panel_gap": 0.02, "panel_depth": 0.04, "material": "gold_glow", "materials": {"panel": "navy"}},
+  {"type": "signage", "id": "replay_title", "position": [-5.25, -0.45, 3.575], "rotation_deg": -58, "text": "DEMO REPLAY", "font": "sans_bold_italic", "size": 0.3, "extrude": 0.05, "bevel": 0.005, "material": "gold", "backlight": 1.5, "backlight_color": [1.0, 0.7, 0.3]},
+  {"type": "back_wall", "id": "rank_wall", "position": [5.35, -0.55], "rotation_deg": 58, "size": [3.7, 3.9], "panels": [2, 3], "panel_gap": 0.03, "panel_depth": 0.05, "material": "gold_dim", "materials": {"panel": "navy"}},
+  {"type": "monitor", "id": "rank_monitor_0", "position": [4.808, -1.19, 2.55], "rotation_deg": 58, "size": [1.6, 0.9], "bezel": 0.025, "mount": "wall", "content": "data", "colors": [[0.004, 0.009, 0.022], [0.0086, 0.0212, 0.0482], [0.62, 0.42, 0.15]], "brightness": 1.0},
+  {"type": "monitor", "id": "rank_monitor_1", "position": [5.688, 0.217, 2.55], "rotation_deg": 58, "size": [1.6, 0.9], "bezel": 0.025, "mount": "wall", "content": "data", "colors": [[0.004, 0.009, 0.022], [0.0086, 0.0212, 0.0482], [0.62, 0.42, 0.15]], "brightness": 1.0},
+  {"type": "monitor", "id": "rank_monitor_2", "position": [4.808, -1.19, 1.6], "rotation_deg": 58, "size": [1.6, 0.9], "bezel": 0.025, "mount": "wall", "content": "data", "colors": [[0.004, 0.009, 0.022], [0.0086, 0.0212, 0.0482], [0.62, 0.42, 0.15]], "brightness": 1.0},
+  {"type": "monitor", "id": "rank_monitor_3", "position": [5.688, 0.217, 1.6], "rotation_deg": 58, "size": [1.6, 0.9], "bezel": 0.025, "mount": "wall", "content": "data", "colors": [[0.004, 0.009, 0.022], [0.0086, 0.0212, 0.0482], [0.62, 0.42, 0.15]], "brightness": 1.0},
+  {"type": "signage", "id": "rank_title", "position": [5.316, -0.529, 3.45], "rotation_deg": 58, "text": "DEMO RANKINGS", "font": "sans_bold_italic", "size": 0.26, "extrude": 0.04, "bevel": 0.004, "material": "gold"},
+  {"type": "set_dressing", "id": "trophy_plinth", "position": [-3.7, -2.55, 0], "kind": "pedestal", "size": [0.5, 0.5, 1.05], "materials": {"body": "shield_blue", "accent": "gold", "glow": "gold_glow"}},
+  {"type": "set_dressing", "id": "trophy", "position": [-3.7, -2.55, 1.05], "kind": "trophy", "size": [0.42, 0.42, 0.62], "materials": {"body": "dark_steel", "accent": "gold"}},
+  {"type": "truss", "id": "truss_back", "position": [0, -2.4, 5.2], "length": 12.0},
+  {"type": "truss", "id": "truss_front", "position": [0, 2.1, 5.2], "length": 12.0},
+  {"type": "light_panel", "id": "backlight_0", "position": [-2.4, -2.4, 4.8], "rotation_deg": [-58, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 6000}},
+  {"type": "light_panel", "id": "backlight_1", "position": [0.0, -2.4, 4.8], "rotation_deg": [-58, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 6000}},
+  {"type": "light_panel", "id": "backlight_2", "position": [2.4, -2.4, 4.8], "rotation_deg": [-58, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 6000}},
+  {"type": "light_panel", "id": "keylight_0", "position": [-2.7, 2.1, 4.8], "rotation_deg": [-125, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 5200}},
+  {"type": "light_panel", "id": "keylight_1", "position": [2.7, 2.1, 4.8], "rotation_deg": [-125, 0, 0], "size": [1.2, 0.6], "strength": 5.0, "color": {"kelvin": 5200}}
+ ],
+ "marks": {
+  "seat_left": {"position": [-1.64, -0.921, 0.0], "facing_deg": -15.1, "seat": "stand"},
+  "seat_center": {"position": [0.0, -1.225, 0.0], "facing_deg": 0.0, "seat": "stand"},
+  "seat_right": {"position": [1.64, -0.921, 0.0], "facing_deg": 15.1, "seat": "stand"}
+ },
+ "screens": {
+  "replay": {"module": "replay_wall", "primary": true},
+  "backdrop": {"module": "backdrop"},
+  "rankings": {"module": "rank_monitor_0"},
+  "stats_1": {"module": "rank_monitor_1"},
+  "stats_2": {"module": "rank_monitor_2"},
+  "stats_3": {"module": "rank_monitor_3"}
+ },
+ "anchors": {
+  "desk_center": {"position": [0.0, -0.55, 1.05], "surface": "anchor_desk"}
+ },
+ "camera_zone": {"min": [-6.5, 1.0, 0.4], "max": [6.5, 11.5, 4.2]},
+ "camera_main": [0, 7.2, 1.7]
+}

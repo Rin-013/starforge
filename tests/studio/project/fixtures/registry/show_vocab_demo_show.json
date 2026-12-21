@@ -1,0 +1,10 @@
+{
+  "schema": "starforge.show_vocab/1",
+  "show": "demo_show",
+  "gestures": {
+    "grab_dial": {"desc": "Reach for the fan's speed dial and twist it", "layer": "upper_body", "targets": ["prop"], "backends": {"studio_blender": "partial"}},
+    "nod": {"aliases": ["agree"]}
+  },
+  "props": {"fan": {"desc": "The studio box fan", "states": ["off", "one", "two", "three"]}},
+  "sfx": {"fan_whir": {"desc": "Fan spin-up", "licence": "CC0"}}
+}

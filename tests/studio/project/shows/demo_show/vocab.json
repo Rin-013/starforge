@@ -1,0 +1,15 @@
+{
+  "schema": "starforge.show_vocab/1",
+  "show": "demo_show",
+  "gestures": {
+    "grab_dial": {"desc": "Reach for the fan's speed dial and twist it", "layer": "upper_body", "targets": ["prop"], "backends": {"studio_blender": "partial"}},
+    "nod": {"aliases": ["agree"]}
+  },
+  "props": {"fan": {"desc": "The studio box fan", "states": ["off", "one", "two", "three"]}},
+  "sfx": {
+    "drumroll": {"desc": "Drum roll", "licence": "CC0"},
+    "crash": {"desc": "Crash", "licence": "CC0"},
+    "bleep": {"desc": "Bleep", "licence": "CC0"},
+    "fan_high": {"desc": "The fan at full speed", "licence": "CC0"}
+  }
+}

@@ -1,0 +1,28 @@
+{
+ "schema_version": 1,
+ "id": "ada",
+ "name": "Ada Lane",
+ "personality": "Careful; likes labels.",
+ "avatar": {
+  "vrm": "shared_assets/avatars/vrm/ada_body.vrm",
+  "licence": "CC0",
+  "default": "v1",
+  "variants": {
+   "v1": {
+    "vrm": "shared_assets/avatars/vrm/ada_body.vrm",
+    "licence": "CC0",
+    "status": "approved"
+   }
+  }
+ },
+ "voice": {
+  "engine": "pocket-tts",
+  "prompt": "hf://example/voices/ada.wav",
+  "tempo": 1.0,
+  "licence": "CC0"
+ },
+ "show_roles": {
+  "demo_show": "Co-host",
+  "demo_sports": "Commentator"
+ }
+}

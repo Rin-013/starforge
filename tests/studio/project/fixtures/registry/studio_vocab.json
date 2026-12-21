@@ -1,0 +1,28 @@
+{
+  "schema": "starforge.vocab/1",
+  "renderer": "studio_blender",
+  "gestures": {
+    "point": {"desc": "Right arm toward the desk (target ignored)", "implemented": true},
+    "lean_in": {"desc": "Root lean toward the desk", "implemented": true},
+    "nod": {"desc": "Head nod", "implemented": false},
+    "idle": {"desc": "Rest pose", "implemented": true},
+    "grab_dial": {"desc": "Reach for the fan dial", "implemented": true, "show": "demo_show"}
+  },
+  "cameras": {
+    "wide": {"desc": "Whole desk", "lens_mm": 28},
+    "two_cy_bo": {"desc": "Two-shot", "lens_mm": 35},
+    "cu_ada": {"desc": "Close-up", "lens_mm": 50},
+    "insert_fan": {"desc": "Insert on the fan", "lens_mm": 85}
+  },
+  "shot_type_map": {"ext_wide": "wide", "cu_single": "cu_{actor}", "insert_prop": "insert_{prop}", "two_shot": "two_{a}_{b}"},
+  "events": {},
+  "props": {"fan": {"desc": "Box fan on the desk", "states": ["off", "low", "high"], "show": "demo_show"}},
+  "sfx": {"drumroll": {"desc": "Drum roll", "licence": "CC0"}},
+  "expression_map": {"surprised": null, "happy": "joy"},
+  "sets": {
+    "panel_desk": {"desc": "Three-seat panel desk", "show": "demo_show",
+                   "marks": {"seat_left": {"position": [-1.65, 0, 0]}, "seat_center": {"position": [0, 0, 0]}, "seat_right": {"position": [1.65, 0, 0]}, "desk_center": {"position": [0, 0.6, 0.75]}},
+                   "cameras": ["wide", "cu_ada", "insert_fan"]}
+  },
+  "marks": {}
+}

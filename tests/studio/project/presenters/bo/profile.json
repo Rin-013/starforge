@@ -1,0 +1,28 @@
+{
+ "schema_version": 1,
+ "id": "bo",
+ "name": "Bo Reed",
+ "personality": "Practical; likes the hose.",
+ "avatar": {
+  "vrm": "shared_assets/avatars/vrm/bo_body.vrm",
+  "licence": "CC0",
+  "default": "v1",
+  "variants": {
+   "v1": {
+    "vrm": "shared_assets/avatars/vrm/bo_body.vrm",
+    "licence": "CC0",
+    "status": "approved"
+   }
+  }
+ },
+ "voice": {
+  "engine": "pocket-tts",
+  "prompt": "marius",
+  "tempo": 0.95,
+  "licence": "CC0"
+ },
+ "show_roles": {
+  "demo_show": "Co-host",
+  "demo_sports": "Tactics"
+ }
+}
