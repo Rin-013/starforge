@@ -104,14 +104,14 @@ def shot_rules(shot_type: str, grammar: Mapping | None = None, overrides: Mappin
 # ---------------------------------------------------------------------------------------- landmarks
 def _v3(p: Any, name: str = "point") -> np.ndarray:
     try:
-        a = np.asarray([float(c) for c in p], dtype=float)
+        a = [float(c) for c in p]
     except (TypeError, ValueError):
         raise FramingError(f"{name} must be [x, y, z], got {p!r}") from None
-    if a.shape == (2,):
-        a = np.append(a, 0.0)
-    if a.shape != (3,) or not np.all(np.isfinite(a)):
+    if len(a) == 2:
+        a.append(0.0)
+    if len(a) != 3 or not all(map(math.isfinite, a)):
         raise FramingError(f"{name} must be a finite [x, y, z], got {p!r}")
-    return a
+    return np.array(a)
 
 
 def facing_vector(facing_deg: float) -> np.ndarray:
@@ -210,9 +210,19 @@ def look_basis(position: Sequence[float], target: Sequence[float], roll_deg: flo
 def project(spec: Mapping, point: Sequence[float], aspect: float) -> tuple[float, float, float]:
     """Project a world point through a CamSpec -> ``(x, y, depth)``; x/y in -1..1 inside the frame
     (y up), depth along the view axis (negative = behind the camera)."""
+    return _through(_view(spec), _v3(point), aspect)
+
+
+def _view(spec: Mapping) -> tuple:
+    """What every point projected through one CamSpec shares: position, axes and half the sensor's slope."""
     fwd, right, up = look_basis(spec["position"], spec["target"], float(spec.get("roll_deg", 0.0) or 0.0))
-    tv = 0.5 * float(spec.get("sensor_height_mm", SENSOR_H_MM)) / float(spec["lens_mm"])
-    d = _v3(point) - _v3(spec["position"])
+    return _v3(spec["position"]), fwd, right, up, \
+        0.5 * float(spec.get("sensor_height_mm", SENSOR_H_MM)) / float(spec["lens_mm"])
+
+
+def _through(view: tuple, p: np.ndarray, aspect: float) -> tuple[float, float, float]:
+    pos, fwd, right, up, tv = view
+    d = p - pos
     z = float(d @ fwd)
     if abs(z) < 1e-9:
         z = 1e-9
@@ -386,19 +396,19 @@ def _avoid_shapes(avoid: Iterable[Mapping] | None) -> list[dict]:
     return out
 
 
-def _shape_inside(spec: Mapping, sh: Mapping, aspect: float) -> float | None:
-    """Fraction (0..1) of a shape's projected bounding box inside the frame; None when it reaches behind
-    the camera."""
-    c, hf = sh["center"], sh["half"]
+_CORNERS = np.array([[dx, dy, dz] for dx in (-1, 1) for dy in (-1, 1) for dz in (-1, 1)])
+
+
+def _shape_inside(view: tuple, sh: Mapping, aspect: float) -> float | None:
+    """Fraction (0..1) of a shape's projected bounding box inside the frame of ``view`` (:func:`_view`); None
+    when it reaches behind the camera."""
     xs, ys = [], []
-    for dx in (-1, 1):
-        for dy in (-1, 1):
-            for dz in (-1, 1):
-                x, y, z = project(spec, c + hf * np.array([dx, dy, dz]), aspect)
-                if z <= 0.05:
-                    return None
-                xs.append(x)
-                ys.append(y)
+    for p in sh["center"] + sh["half"] * _CORNERS:
+        x, y, z = _through(view, p, aspect)
+        if z <= 0.05:
+            return None
+        xs.append(x)
+        ys.append(y)
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     area = max(1e-9, (x1 - x0) * (y1 - y0))
     ix = max(0.0, min(x1, 1.0) - max(x0, -1.0))
@@ -412,7 +422,7 @@ def inside_fraction(spec: Mapping, thing: Mapping, aspect: float) -> float:
     shapes = _avoid_shapes([thing])
     if not shapes:
         return 0.0
-    f = _shape_inside(spec, shapes[0], aspect)
+    f = _shape_inside(_view(spec), shapes[0], aspect)
     return 0.0 if f is None else float(f)
 
 
@@ -426,8 +436,9 @@ def _frame_overlap(spec: Mapping, shapes: list[dict], aspect: float, *, behind_w
     fwd = None
     if behind_weight != 1.0 and spec.get("focus_distance"):
         fwd = _unit(np.asarray(spec["target"], dtype=float) - np.asarray(spec["position"], dtype=float))
+    view = _view(spec) if shapes else None
     for sh in shapes:
-        frac = _shape_inside(spec, sh, aspect)
+        frac = _shape_inside(view, sh, aspect)
         if frac is None:
             continue
         if 0.0 < frac < 1.0:
@@ -509,9 +520,9 @@ def frame_shot(shot_type: str, subjects: Sequence[Mapping], *, aspect: float, ru
             break
     best["framing"]["avoid"] = {"overlap": round(best_ov, 4), "base_overlap": round(base, 4), "variant": best_v}
     if best_ov > 1e-3:      # what is still cut by a frame edge (QA)
-        cut = {}
+        cut, view = {}, _view(best)
         for sh in shapes:
-            fr = _shape_inside(best, sh, aspect)
+            fr = _shape_inside(view, sh, aspect)
             if fr is not None and 0.0 < fr < 1.0:
                 cut[str(sh["id"])] = round(fr, 3)
         best["framing"]["avoid"]["cut"] = cut
