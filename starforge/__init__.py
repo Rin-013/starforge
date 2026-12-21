@@ -43,4 +43,6 @@ def component(name: str):
 
 
 def component_path(name: str) -> Path:
-    return ENGINE.parent / COMPONENTS[name][1].replace(".", "/")
+    """Its folder, or its file when it is a single module."""
+    p = ENGINE.parent / COMPONENTS[name][1].replace(".", "/")
+    return p if p.is_dir() else p.with_suffix(".py")
