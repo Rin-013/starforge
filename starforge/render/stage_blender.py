@@ -1198,6 +1198,8 @@ def pass_animation(st: Stage) -> None:
     st.baked = sorted(need)
     st.expr_by_frame, st.perf_by_frame, st.pose_by_frame = {}, {}, {}
     st.head_pitch, st.head_roll, st.collar_clear = {}, {}, {}
+    channels = {a.id: _key_channels(a) for a in st.actors}
+    keyed = {a.id: [] for a in st.actors}
     for f in st.baked:
         t = f / st.fps
         pose = posed(ctrl.evaluate(t))
@@ -1209,7 +1211,11 @@ def pass_animation(st: Stage) -> None:
             a.apply(p)
             vis, source, own = _viseme_weights(st, a.id, t)
             eff = a.set_expressions(vis)
-            _key_actor(a, f)
+            keyed[a.id].append([tuple(v) if hasattr(v, "__len__") else (v,)
+                                for v in (getattr(o, path) for o, path in channels[a.id])])
+            if f == st.baked[0]:
+                for o, path in channels[a.id]:
+                    o.keyframe_insert(path, frame=f)
             if f in st.frames:   # one trace entry per actor per frame, like the legacy renderer
                 st.expr_by_frame.setdefault(f, []).append(
                     dict(frame=f, time=t, actor=a.id, line=own.get("id") if own else None, source=source,
@@ -1229,6 +1235,8 @@ def pass_animation(st: Stage) -> None:
                 desc[a.id].update(root=p.get("root"), eyes=p.get("eyes"), blink=round(float(p.get("blink", 0.0)), 4),
                                   mark=st.mark_of.get(a.id))
             st.perf_by_frame[f] = {"frame": f, "time": t, "actors": desc}
+    for a in st.actors:
+        _add_keys(channels[a.id], st.baked, keyed[a.id])
     _animate_props(st)
     _hand_props(st)
     scene.frame_start = min(st.baked)
@@ -1416,19 +1424,46 @@ def _actor_mark(st: Stage, actor_id: str) -> dict:
     return mark
 
 
-def _key_actor(a, f: int) -> None:
-    a.root.keyframe_insert("location", frame=f)
-    a.root.keyframe_insert("rotation_euler", frame=f)
+def _key_channels(a) -> list:
+    """Every animated property of an actor: ``[(owner, property)]``."""
+    out = [(a.root, "location"), (a.root, "rotation_euler")]
     for bn in a.bones.values():
         pb = a.rig.pose.bones[bn]
-        pb.keyframe_insert("rotation_quaternion", frame=f)
-        pb.keyframe_insert("location", frame=f)
+        out += [(pb, "rotation_quaternion"), (pb, "location")]
     seen = set()
     for kb in a.morph_bindings.values():
-        if id(kb) in seen:
-            continue
-        seen.add(id(kb))
-        kb.keyframe_insert("value", frame=f)
+        if id(kb) not in seen:
+            seen.add(id(kb))
+            out.append((kb, "value"))
+    return out
+
+
+def _add_keys(channels: list, frames: list, rows: list) -> None:
+    """Key ``rows[i]`` (one tuple per channel) at ``frames[i]``. The first frame is already keyed, which made the
+    curves; the others are added to each curve in one go, as copies of that first key: inserting them one by one
+    has Blender search the action for every number of every frame."""
+    import numpy as np
+    if len(frames) < 2:
+        return
+    values = {(o.id_data.as_pointer(), o.path_from_id(path)): np.array(col, dtype=np.float32)
+              for (o, path), col in zip(channels, zip(*rows))}
+    owners = {o.id_data.as_pointer(): o.id_data for o, _ in channels}
+    for ptr, owner in owners.items():
+        for fc in _fcurves(owner.animation_data.action):
+            col = values.get((ptr, fc.data_path))
+            if col is None:
+                continue
+            kps = fc.keyframe_points
+            kps.add(len(frames) - 1)
+            co = np.empty((len(frames), 2), dtype=np.float32)
+            co[:, 0], co[:, 1] = frames, col[:, fc.array_index]
+            kps.foreach_set("co", co.ravel())
+            for kind in ("interpolation", "easing", "handle_left_type", "handle_right_type"):
+                ids = np.empty(len(frames), dtype=np.int32)
+                kps.foreach_get(kind, ids)
+                ids[:] = ids[0]
+                kps.foreach_set(kind, ids)
+            fc.update()
 
 
 def _subject(st: Stage, a, delta_head, delta_hips, yaw: float) -> dict:
