@@ -25,6 +25,8 @@
     {"name": "cancel_job",       "entry": "starforge.api:cancel_job",           "sync": true,  "desc": "Cancel a queued or running job: terminates its subprocesses and marks it cancelled"},
     {"name": "register_asset",   "entry": "starforge.api:register_asset",       "sync": true,  "desc": "Register a prop, sfx, b-roll or music asset with licence and provenance"},
     {"name": "synthesize_lines", "entry": "starforge.api:synthesize_lines",     "sync": false, "desc": "Audio-only plan stage: TTS for changed lines (plan_shots already runs it as its tts stage)"},
-    {"name": "doctor",           "entry": "starforge.api:doctor",               "sync": true,  "desc": "Report runtimes, missing binaries and one-time network fetches"}
+    {"name": "doctor",           "entry": "starforge.api:doctor",               "sync": true,  "desc": "Report runtimes, missing binaries and one-time network fetches"},
+    {"name": "make_motion", "entry": "starforge.motion_tools:make_motion", "sync": true, "desc": "Write a motion clip from key poses, or from a recorded .bvh fitted to an avatar"},
+    {"name": "check_motion", "entry": "starforge.motion_tools:check_motion", "sync": true, "desc": "Play a clip on an avatar without rendering: travel, steps, foot slide, glitches, and a sheet of the figure"}
   ]
 }

@@ -9,7 +9,7 @@
     "schema": {"const": "starforge.capabilities/1"},
     "engine_version": {"type": "string", "examples": ["0.3.0"]},
     "show": {"type": ["string", "null"], "description": "Show filter used for this document, or null for all shows"},
-    "section": {"enum": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
+    "section": {"enum": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "poses", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
     "shows": {"type": "array", "items": {"$ref": "#/$defs/show"}},
     "presenters": {"type": "array", "items": {"$ref": "#/$defs/presenter"}},
     "avatars": {"type": "array", "items": {"$ref": "#/$defs/avatar"}},
@@ -26,6 +26,7 @@
     "camera_shot_types": {"type": "array", "items": {"$ref": "#/$defs/named"}},
     "props": {"type": "array", "items": {"$ref": "#/$defs/named"}},
     "sfx": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "poses": {"type": "array", "items": {"$ref": "#/$defs/named"}},
     "motion_clips": {"type": "array", "items": {"$ref": "#/$defs/named"}},
     "layouts": {"type": "array", "items": {"$ref": "#/$defs/layout"}},
     "qa_gates": {"type": "array", "items": {"$ref": "#/$defs/qa_gate"}},
@@ -35,7 +36,7 @@
     "notes": {"type": "array", "items": {"type": "string"}}
   },
   "if": {"not": {"required": ["section"]}},
-  "then": {"required": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
+  "then": {"required": ["shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets", "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types", "props", "sfx", "poses", "motion_clips", "layouts", "qa_gates", "components", "tools"]},
   "$defs": {
     "id": {"type": "string", "minLength": 1},
     "named": {

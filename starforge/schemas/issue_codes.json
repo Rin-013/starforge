@@ -1180,6 +1180,24 @@
    "source": "starforge.lipsync",
    "description": "The backend logged a warning (for example an unknown dialog word)."
   },
+  "W_MOTION_FOOT_FLOAT": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.motion_tools",
+   "description": "In a motion clip a planted foot stands off the floor."
+  },
+  "W_MOTION_FOOT_SLIDE": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.motion_tools",
+   "description": "In a motion clip a planted foot slides."
+  },
+  "W_MOTION_GLITCH": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.motion_tools",
+   "description": "In a motion clip a joint jumps for one frame and jumps back."
+  },
   "W_PLAN_AUDIO_STALE": {
    "severity": "warning",
    "auto_fixable": false,

@@ -47,7 +47,7 @@ ASSEMBLE_REL = "starforge/edit/assemble.py"
 
 SECTIONS = ("shows", "presenters", "avatars", "voices", "gestures", "expressions", "lighting_presets",
             "replay", "graphics", "transitions", "sets", "marks", "cameras", "camera_shot_types",
-            "props", "sfx", "motion_clips", "layouts", "qa_gates", "components", "tools")
+            "props", "sfx", "poses", "motion_clips", "layouts", "qa_gates", "components", "tools")
 
 # list_assets kind -> describe section
 ASSET_KINDS = {
@@ -55,7 +55,7 @@ ASSET_KINDS = {
     "gesture": "gestures", "expression": "expressions", "lighting": "lighting_presets",
     "lighting_preset": "lighting_presets", "replay_event": "replay", "graphic": "graphics",
     "transition": "transitions", "set": "sets", "mark": "marks", "camera": "cameras",
-    "shot_type": "camera_shot_types", "prop": "props", "sfx": "sfx", "motion_clip": "motion_clips",
+    "shot_type": "camera_shot_types", "prop": "props", "sfx": "sfx", "pose": "poses", "motion_clip": "motion_clips",
     "layout": "layouts", "qa_gate": "qa_gates", "component": "components", "tool": "tools",
 }
 
@@ -581,6 +581,12 @@ def _shot_types(ctx: _Ctx) -> list[dict]:
     return [{"id": k, **v, "maps_to": stm.get(k)} for k, v in load_data("cameras")["shot_types"].items()]
 
 
+def _poses(ctx: _Ctx) -> list[dict]:
+    poses = json.loads((ENGINE / "core" / "poses.json").read_text(encoding="utf-8"))["poses"]
+    return [{"id": k, "layer": p.get("layer", "upper_body"),
+             "desc": p.get("description") or f"{p['mirror_of']}, mirrored"} for k, p in poses.items()]
+
+
 def _motion_clips(ctx: _Ctx) -> list[dict]:
     doc = read_json(ROOT / MOTION_INDEX_REL, ctx.issues, "/motion_clips")
     if doc is None:
@@ -678,7 +684,7 @@ _BUILDERS = {
     "shows": _shows, "presenters": _presenters, "avatars": _avatars_section, "voices": _voices,
     "gestures": _gestures, "expressions": _expressions, "lighting_presets": _lighting, "replay": _replay,
     "graphics": _graphics, "transitions": _transitions, "sets": _sets, "marks": _marks, "cameras": _cameras,
-    "camera_shot_types": _shot_types, "props": _props, "sfx": _sfx, "motion_clips": _motion_clips,
+    "camera_shot_types": _shot_types, "props": _props, "sfx": _sfx, "poses": _poses, "motion_clips": _motion_clips,
     "layouts": _layouts, "qa_gates": _qa_gates, "components": _components, "tools": _tools,
 }
 assert set(_BUILDERS) == set(SECTIONS)

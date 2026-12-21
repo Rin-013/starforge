@@ -1,5 +1,6 @@
 """``python -m starforge <command>``: the CLI front door to :mod:`starforge.api`.
 
+    python -m starforge call TOOL [ARGS.json|JSON|-] --json        (every tool, by name, as over MCP)
     python -m starforge describe [--show ID] [--section NAME] [--full] --json
     python -m starforge list KIND [--show ID] [--query TEXT] --json
     python -m starforge schema NAME --json | python -m starforge schema --export [--out DIR]
@@ -76,14 +77,14 @@ def _issues_text(result: dict) -> str:
     return "\n".join(lines)
 
 
-def _read_patch(arg: str):
+def _read_patch(arg: str, name: str = "patch"):
     try:
         text = sys.stdin.read() if arg == "-" else (Path(arg).read_text(encoding="utf-8") if Path(arg).is_file() else arg)
         return json.loads(text), None
     except (OSError, ValueError) as e:
-        return None, {"ok": False, "code": "E_JSON", "error_kind": "invalid", "message": f"patch is not JSON: {e}",
-                      "issues": [{"code": "E_JSON", "severity": "error", "path": "/patch",
-                                  "message": f"patch is not JSON: {e}", "auto_fixable": False}]}
+        return None, {"ok": False, "code": "E_JSON", "error_kind": "invalid", "message": f"{name} is not JSON: {e}",
+                      "issues": [{"code": "E_JSON", "severity": "error", "path": f"/{name}",
+                                  "message": f"{name} is not JSON: {e}", "auto_fixable": False}]}
 
 
 class ArgumentError(Exception):
@@ -151,6 +152,10 @@ def build_parser() -> argparse.ArgumentParser:
     hints = p.add_mutually_exclusive_group()
     hints.add_argument("--hint-first-frame")
     hints.add_argument("--hint-video")
+
+    p = cmd("call", "call any tool by name with its JSON arguments, as the MCP server does")
+    p.add_argument("tool")
+    p.add_argument("arguments", nargs="?", default="{}", help="arguments file, inline JSON, or - for stdin")
 
     p = cmd("describe", "capability document (starforge.capabilities/1)")
     p.add_argument("--show")
@@ -338,6 +343,9 @@ def _main(raw: list[str]) -> int:
         return _print(key(args.source, args.out, output_format=args.format,
                           low_vram=args.low_vram, dry_run=args.dry_run,
                           hint_first_frame=args.hint_first_frame, hint_video=args.hint_video), j)
+    if args.cmd == "call":
+        given, err = _read_patch(args.arguments, "arguments")
+        return _print(err or api.call_tool(args.tool, given), j)
     if args.cmd == "mcp":
         from . import mcp_server
         return mcp_server.main()

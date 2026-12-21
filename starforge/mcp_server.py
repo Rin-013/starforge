@@ -43,7 +43,8 @@ INSTRUCTIONS = (
     "(JSON Patch, if_rev=rev) -> validate_scene after every edit and apply the 'fix' patches it suggests. "
     "list_assets kind=scene lists scene files. Performance: plan_performance proposes beat gestures, nods, gaze "
     "and blinks (entries marked \"auto\": true; authored entries never change) and returns a JSON Patch to save "
-    "with patch_scene. Media: lipsync makes visemes for one line WAV; assemble_episode "
+    "with patch_scene. Body motion: make_motion writes a clip (key poses, or a recorded .bvh fitted to an avatar), "
+    "check_motion measures it and draws the figure, and a tracks.motion cue plays it. Media: lipsync makes visemes for one line WAV; assemble_episode "
     "assembles EXISTING clips and stills from a rundown (get_schema name=rundown). Self-check: run_qa runs "
     "data-level quality gates (lip-sync offset and coverage, loudness, clipping, dead air, pacing, gesture "
     "density and overlap, unresolved refs) and returns each gate's measurement, threshold and fix_hint. "
@@ -61,7 +62,7 @@ INSTRUCTIONS = (
     "project-relative; tools write only under output/. Nothing is ever uploaded.")
 
 THREADED_TOOLS = ("plan_shots", "render_preview", "render_final", "assemble_episode", "run_qa", "lipsync",
-                  "plan_performance", "import_scene", "storyboard")
+                  "plan_performance", "import_scene", "storyboard", "make_motion", "check_motion")
 DRAIN_S = 5.0
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603

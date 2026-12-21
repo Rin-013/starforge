@@ -3,7 +3,8 @@
 Everything an agent does goes through one tool table (`starforge/api.py`). Two doors open onto it:
 
 - **MCP**, over stdio, no SDK needed: `python -m starforge mcp`
-- **Command line**: `python -m starforge <tool> ... --json` (same tools, same results)
+- **Command line**: `python -m starforge call <tool> '{...}' --json` runs any tool with the same arguments and result
+  (a file or `-` for stdin works too); the common ones also have their own commands, see `python -m starforge --help`
 
 ## Which project
 
@@ -32,6 +33,10 @@ Clients configured in TOML take the same command, arguments and environment. Lon
 
 `describe` (what this project offers) → `scaffold_scene` → `patch_scene` / `validate_scene` until it is clean →
 `plan_shots` → `storyboard` → `render_preview` → `inspect_render`, `run_qa` → `render_final` → `assemble_episode`.
+
+Body motion: `make_motion` writes a clip (from key poses, or from a recorded `.bvh` fitted to an avatar), `check_motion`
+plays it on the avatar without rendering and returns measurements, warnings with their times and a picture of the figure
+from the front, the side and above, and a cue in `/tracks/motion` plays it in the scene.
 
 Every result has `ok`. A failure carries `issues`: a code, the JSON path it is about, a message and, where one is
 known, a patch that fixes it. `doctor` says what is missing on the machine.

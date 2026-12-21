@@ -162,34 +162,37 @@ class _Cue:
         return q
 
     def _stand(self) -> None:
-        """Fit the clip's path to this actor's legs: the travel at which their planted feet stand still, and how far
-        each frame lifts or lowers them so that a planted foot is on their floor."""
+        """Fit the clip's path to this actor: how far each frame lifts or lowers them so that a planted foot is on
+        their floor, and the travel at which their planted feet stand still."""
         r, m = self.rig, self.m
         feet = [[b for b in (f"{s}Foot", f"{s}Toes") if b in r.J] for s in ("left", "right")]
         chain = {"hips", *(b for b in LEGS if b in r.J)}
         planted = m.planted if m.planted.any() else np.ones_like(m.planted)
-        at = np.zeros((len(m.quats), 2, 3))      # each foot's foremost joint from the hips
-        lift = {}
-        for f in range(len(m.quats)):
+        ball, low = np.zeros((len(planted), 2, 2)), np.zeros(len(planted))
+        for f in range(len(planted)):
             q = self._bones({b: m.quats[f, k] for k, b in enumerate(m.bones)})
             _, pos = r.fk({b: q[b] for b in chain if b in q}, (0, 0, 0), 0.0, upto=chain)
             for s, bones in enumerate(feet):
                 if bones:
-                    at[f, s] = pos[bones[-1]] - r.J["hips"]
-            if planted[f].any():
-                lift[f] = -min((pos[b][2] - r.J[b][2] for s, bones in enumerate(feet) if planted[f, s] for b in bones),
-                               default=0.0)
+                    ball[f, s] = pos[bones[-1]][:2]
+            low[f] = min((pos[b][2] - r.J[b][2] for s, bones in enumerate(feet) if planted[f, s] for b in bones),
+                         default=0.0)
+        on = np.flatnonzero(planted.any(1))
+        # their size beside the clip's body: how high the same poses hold the hips of each
+        self.scale = float(np.median((r.J["hips"][2] - low[on]) / np.maximum(m.root[on, 2], 0.05)))
         both = planted[1:] & planted[:-1]
-        legs = np.diff(at[..., :2], axis=0)
+        legs = np.diff(ball, axis=0)
         path = np.broadcast_to(np.diff(m.root[:, :2], axis=0)[:, None], legs.shape)
         went = (path[both] ** 2).sum(-1)
-        per = -(path[both] * legs[both]).sum(-1) / np.maximum(went, 1e-12)
-        order = np.argsort(per)                  # the middle one, by ground covered: a foot rolling off its toes creeps
-        share = np.cumsum(went[order])
-        self.scale = float(per[order][np.searchsorted(share, share[-1] / 2)]) if went.sum() > 1e-4 else 1.0
-        z = m.root[:, 2] * self.scale
-        frames = sorted(lift)                    # in the air the clip's own rise and fall carries them over
-        self.lift = z + np.interp(np.arange(len(z)), frames, [lift[f] - z[f] for f in frames])
+        if went.sum() > 1e-4:                    # the middle step by ground covered: a foot rolling off its toes creeps
+            per = -(path[both] * legs[both]).sum(-1) / np.maximum(went, 1e-12)
+            order = np.argsort(per)
+            share = np.cumsum(went[order])
+            fit = float(per[order][np.searchsorted(share, share[-1] / 2)])
+            if abs(fit / self.scale - 1.0) < 0.3:  # else the clip's own feet glide: they say nothing about size
+                self.scale = fit
+        z = m.root[:, 2] * self.scale            # in the air the clip's own rise and fall carries them over
+        self.lift = z + np.interp(np.arange(len(z)), on, -low[on] - z[on])
 
     def travel(self, t: float) -> tuple[np.ndarray, float, float]:
         """(ground covered in the frame the actor started in, degrees turned, lift) at t."""
@@ -202,9 +205,9 @@ class _Cue:
 class MotionLayer:
     """Every motion cue of a render doc over the controller's actors."""
 
-    def __init__(self, cues, rigs: Mapping[str, object], root: Path = ROOT):
+    def __init__(self, cues, rigs: Mapping[str, object], root: Path = ROOT, loaded: Mapping[str, Motion] | None = None):
         self.cues: dict[str, list[_Cue]] = {}
-        loaded: dict[str, Motion] = {}
+        loaded = dict(loaded or {})
         for cue in sorted(cues or (), key=lambda c: float(c["time"])):
             rig = rigs.get(str(cue["actor"]).lower())
             if rig is None:

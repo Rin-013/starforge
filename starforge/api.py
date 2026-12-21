@@ -35,6 +35,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from starforge.motion_tools import TOOLS as MOTION_TOOLS, check_motion, make_motion
 from starforge.project import ENGINE, ROOT
 SCHEMA_DIR = ENGINE / "schemas"
 EXIT_CODES = {"ok": 0, "invalid": 2, "runtime": 3, "exists": 3, "not_implemented": 4, "conflict": 5}
@@ -2183,7 +2184,7 @@ TOOLS: dict[str, dict] = {
         "description": (
             "List one kind of asset with optional show scope and text query, e.g. kind='gesture', query='lean'. "
             "Kinds: show, presenter, avatar, voice, gesture, expression, lighting_preset, replay_event, graphic, "
-            "transition, set, mark, camera, shot_type, prop, sfx, motion_clip, layout, qa_gate, component, tool, "
+            "transition, set, mark, camera, shot_type, prop, sfx, pose, motion_clip, layout, qa_gate, component, tool, "
             "and scene (scene files under the writable folders, with id, rev and last editor). Cheaper than "
             "describe when you need one list. Read-only."),
         "input_schema": {"type": "object", "additionalProperties": False, "required": ["kind"], "properties": {
@@ -2678,6 +2679,7 @@ TOOLS: dict[str, dict] = {
         "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
         "annotations": {"title": "Studio doctor", "readOnlyHint": True, "idempotentHint": True,
                         "openWorldHint": False}},
+    **MOTION_TOOLS,
 }
 
 
@@ -2768,5 +2770,5 @@ def call_tool(name: str, arguments: Any = None) -> dict:
 __all__ = ["describe", "list_assets", "get_schema", "get_scene", "list_scenes", "writable_dirs", "validate_scene",
            "patch_scene", "scaffold_scene", "import_scene", "trim_scene", "lipsync", "plan_performance", "run_qa",
            "assemble_episode", "doctor", "plan_shots", "render_preview", "render_final", "inspect_render",
-           "job_status", "list_jobs", "cancel_job", "storyboard", "call_tool", "check_arguments", "exit_code", "TOOLS", "PLANNED",
+           "job_status", "list_jobs", "cancel_job", "storyboard", "make_motion", "check_motion", "call_tool", "check_arguments", "exit_code", "TOOLS", "PLANNED",
            "schema_names"]
