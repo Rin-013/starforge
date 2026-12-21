@@ -181,7 +181,12 @@ never in this repository.
 A take whose arms are held stiffly out from the body, as generated ones often are, is loosened by `arms.loosen(clip, rig)`
 (`starforge/live/arms.py`): the swing is completed against the legs, forearm and hand follow as damped springs and settle
 after a stop, and an arm that is doing something is left as it came. Frame by frame from the past only, so `arms.Arms`
-does the same to a live stream.
+does the same to a live stream. The hand hangs from its wrist, and rests at what she wears about the hips.
+
+A walk that has stopped is not left standing in its last pose: `standing.Settle` (`starforge/live/standing.py`) takes any
+motion frame by frame and, while it is held still on both feet, lets her rise out of the bent knees and gives her the
+breath, weight shifts and head drift of her own idles, her feet where the motion has them; it hands her back as the motion
+moves on. `playback.Playback` does both to every clip it plays, so give it clips as they come, not loosened ones.
 
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before

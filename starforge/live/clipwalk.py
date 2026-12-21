@@ -29,6 +29,7 @@ from starforge.live.gait import Gait, smoothstep, spring, wrap
 from starforge.live.locomotion import LocomotionController, Planner, load_room
 from starforge.live.retarget import Clip, joint_positions, matrices, pin, runs
 from starforge.live.rig import Rig, load_rig
+from starforge.live.standing import Life, _about
 
 log = logging.getLogger(__name__)
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
@@ -47,28 +48,11 @@ CUT = 0.07  # a curve may leave the walkable floor, or cut into the planner's ma
 LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
 FOLLOW = 0.1  # ... and after a turn's last step when her next step follows at once
 JOLT_COST = 1.0  # cutting a walk to a path: a jump between frames of different walking speed costs this much per m/s
-# Standing life, put on a recorded idle by the controller's clock (seeded): her breath, and a slow shift of her weight.
-# The legs are re-solved to the planted feet as ever. Calm, but large enough to be seen at the close camera.
-BREATHS = (12.0, 16.0)  # breaths a minute, chosen between
-BREATH = (0.6, 1.4, 4.0)  # degrees at the top of a breath: spine and chest lift, shoulders rise (her neck keeps her head)
-SHIFT = (0.03, 0.05, 5.0, 12.0, 1.6)  # her pelvis stands this far off centre on the leg she leans on (m, between),
-# moving to the other leg every so many seconds (between), over the last number of seconds
-SWAY = ((0.003, 0.13), (0.002, 0.31), (0.0025, 0.19))  # the pelvis's slow drift (m, Hz): across, across, forward
-ROLL = math.radians(0.6) / 0.01  # pelvis roll per metre off centre (her free hip drops; her spine turns her chest
-LEAN = 0.4  # of that roll back the other way, so her shoulders tilt against her hips as a person's do)
-HEAD = ((2.0, 6.1), (1.5, 8.3), (1.2, 10.7))  # her neck's slow drift standing (degrees, period s): turn, nod, tilt
 
 
 def _yaw_quat(a: np.ndarray | float) -> np.ndarray:
     a = np.asarray(a, dtype=float)
     return np.stack([np.zeros_like(a), np.zeros_like(a), np.sin(a / 2), np.cos(a / 2)], axis=-1)
-
-
-def _about(axis: int, a: np.ndarray) -> np.ndarray:
-    """xyzw quaternions (n, 4) turning by the angles `a` (n,) about axis 0, 1 or 2."""
-    q = np.zeros((len(a), 4))
-    q[:, axis], q[:, 3] = np.sin(a / 2), np.cos(a / 2)
-    return q
 
 
 def _smooth(x: np.ndarray, width: int) -> np.ndarray:
@@ -436,11 +420,7 @@ class ClipController:
         self.idles = sorted(n for n in clips if n.startswith("idle"))
         self.rng = np.random.default_rng(seed)
         self.idle = None  # the idle take played last
-        life = np.random.default_rng([seed, 1])  # her breath and weight shifts
-        self.breath = (60.0 / life.uniform(*BREATHS), life.uniform(0.0, 2.0 * math.pi))
-        self.sway = life.uniform(0.0, 2.0 * math.pi, len(SWAY))
-        self.head = np.random.default_rng([seed, 3]).uniform(0.0, 2.0 * math.pi, len(HEAD))  # (its own draws)
-        self.shifts, self.life = [(0.0, 0.0)], life  # (when, how far off centre to her right, m)
+        self.life = Life(seed)  # her breath and weight shifts on her idles
         self.body_ix = {n: body.index(n) for n in body}
         live = rig.subset(body)
         self.legs = []
@@ -483,34 +463,7 @@ class ClipController:
         """An idle reel with her breath, weight shift and a slow drift of her head put on it, by the controller's clock,
         so that one idle reel goes on where the last left off. The hips move, the feet stay: _frame re-solves the legs to them."""
         t = self.time + np.arange(len(reel.yaw)) / reel.fps
-        while self.shifts[-1][0] < t[-1]:  # her weight goes to the other leg every so often
-            when, was = self.shifts[-1]
-            side = -math.copysign(1.0, was) if was else (1.0 if self.life.random() < 0.5 else -1.0)
-            self.shifts.append((when + self.life.uniform(SHIFT[2], SHIFT[3]), side * self.life.uniform(SHIFT[0], SHIFT[1])))
-        while len(self.shifts) > 1 and self.shifts[1][0] + SHIFT[4] <= t[0]:  # a shift over before this reel
-            self.shifts.pop(0)
-        across = self.shifts[0][1]
-        for (_, a), (when, b) in zip(self.shifts, self.shifts[1:]):
-            x = np.clip((t - when) / SHIFT[4], 0.0, 1.0)
-            across = across + (b - a) * x * x * (3.0 - 2.0 * x)
-        drift = [amp * np.sin(2.0 * math.pi * hz * t + ph) for (amp, hz), ph in zip(SWAY, self.sway)]
-        across, ahead = across + drift[0] + drift[1], drift[2]
-        c, s = np.cos(reel.to_yaw), np.sin(reel.to_yaw)
-        reel.hips[:, 0] += c * across - s * ahead
-        reel.hips[:, 1] += s * across + c * ahead
-        breath = np.sin(2.0 * math.pi * t / self.breath[0] + self.breath[1])
-        spine, chest, shoulder = (math.radians(a) * breath for a in BREATH)
-        roll = -ROLL * across
-        q, ix = reel.body, self.body_ix
-        q[:, 0] = quat_mul(q[:, 0], _about(1, roll))
-        turn, nod, tilt = (math.radians(a) * np.sin(2.0 * math.pi * t / p + ph) for (a, p), ph in zip(HEAD, self.head))
-        neck = quat_mul(quat_mul(_about(2, turn), _about(0, nod - spine - chest)), _about(1, tilt))
-        for name, add in (("spine", quat_mul(_about(1, -(1.0 + LEAN) * roll), _about(0, spine))), ("chest", _about(0, chest)),
-                          ("neck", neck)):
-            q[:, ix[name]] = quat_mul(q[:, ix[name]], add)
-        for side, sgn in (("left", -1.0), ("right", 1.0)):  # the shoulder rises, the arm hangs as it hung
-            q[:, ix[side + "Shoulder"]] = quat_mul(q[:, ix[side + "Shoulder"]], _about(1, -sgn * shoulder))
-            q[:, ix[side + "UpperArm"]] = quat_mul(_about(1, sgn * shoulder), q[:, ix[side + "UpperArm"]])
+        self.life.put(t, reel.to_yaw, reel.hips, reel.body, self.body_ix)
         return reel
 
     def _standing(self, track: Track, turn: float | None = None, on: bool = False) -> Reel:

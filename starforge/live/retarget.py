@@ -273,14 +273,19 @@ def retarget(rotmat: np.ndarray, transl: np.ndarray, src_rest: np.ndarray, src_p
     return Clip(bones, fps, hips.astype(np.float32), quats_from_matrices(local).astype(np.float32), planted, lifts)
 
 
-def clear_angle(arm: np.ndarray, body: np.ndarray, front: np.ndarray, sign: float, radius: float, now: float = 0.0) -> float:
+def clear_angle(arm: np.ndarray, body: np.ndarray, front: np.ndarray, sign: float, radius: float, now: float = 0.0,
+                hinge: np.ndarray | None = None, share: float = 1.0) -> float:
     """The least angle (radians, whole degrees up to OUT) an arm swung out about `front` needs to keep its points (N, 3)
     `radius` away from the points `body` (M, 3), both from its shoulder; OUT if none is enough. An arm already swung out
-    by `now` comes in from there only as far as the way is clear: her outline is a shell, and inside it is clear again."""
+    by `now` comes in from there only as far as the way is clear: her outline is a shell, and inside it is clear again.
+    With `hinge` (N, 3) each point hangs from there: the hinge is swung out, and the point about it by `share` of that."""
     angles = np.radians(np.arange(OUT + 1.0))
-    c, s = np.cos(sign * angles)[:, None, None], np.sin(sign * angles)[:, None, None]
-    # Rodrigues about `front` for each angle: (A, N, 3)
-    out = c * arm + s * np.cross(front, arm) + (1.0 - c) * (arm @ front)[None, :, None] * front
+
+    def swung(p: np.ndarray, by: float) -> np.ndarray:  # Rodrigues about `front` for each angle: (A, N, 3)
+        c, s = np.cos(by * sign * angles)[:, None, None], np.sin(by * sign * angles)[:, None, None]
+        return c * p + s * np.cross(front, p) + (1.0 - c) * (p @ front)[None, :, None] * front
+
+    out = swung(arm, 1.0) if hinge is None else swung(hinge, 1.0) + swung(arm - hinge, share)
     # Cull points outside the swept forearm's bounds before evaluating
     # 31 angles x 8 samples against a detailed skinned mesh. A point outside
     # by more than the radius on any axis cannot obstruct any sample.
