@@ -178,6 +178,11 @@ styles). A skeleton with more joints up the spine or neck than the retargeter re
 up, and what they turn is carried by the next joint read. The files themselves are private data (the `data` folder),
 never in this repository.
 
+A take whose arms are held stiffly out from the body, as generated ones often are, is loosened by `arms.loosen(clip, rig)`
+(`starforge/live/arms.py`): the swing is completed against the legs, forearm and hand follow as damped springs and settle
+after a stop, and an arm that is doing something is left as it came. Frame by frame from the past only, so `arms.Arms`
+does the same to a live stream.
+
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
 and the frame after, further from there than either of those is from its own, and more than 8 degrees from where

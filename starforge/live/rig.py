@@ -53,6 +53,7 @@ class Rig:
     toe_tip: np.ndarray | None = None  # (2, 3) left, right: from the toes joint to the tip of the shoe; None = unknown
     hip_skin: np.ndarray | None = None  # (N, 3) rest points of her outline about the hips, what she wears included
     arm_radius: float = 0.0  # how far her forearm's skin stands from its bone
+    thigh_radius: float = 0.0  # and her thigh's
 
     def index(self, name: str) -> int:
         return self.names.index(name)
@@ -71,7 +72,7 @@ class Rig:
         parents_arr = np.array(parents, dtype=np.int32)
         offsets = world - np.where(parents_arr[:, None] >= 0, world[np.maximum(parents_arr, 0)], 0.0)
         return Rig(tuple(keep), parents_arr, offsets.astype(np.float32), world, self.vrm_version, self.toe_tip,
-                   self.hip_skin, self.arm_radius)
+                   self.hip_skin, self.arm_radius, self.thigh_radius)
 
 
 def _node_matrix(node: dict) -> np.ndarray:
@@ -141,10 +142,10 @@ def _toe_tips(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
     return np.array(tips)
 
 
-def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarray, rig: Rig) -> tuple[np.ndarray | None, float]:
+def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarray, rig: Rig) -> tuple[np.ndarray | None, float, float]:
     """Rest points of the mesh whose strongest joint is the hips or a joint under them that no other humanoid bone is
     over (what she wears there), up to 10 cm over the hips joint, at most 2000 of them; and the median distance of the
-    forearm's own vertices from its bone."""
+    forearm's own vertices from its bone, and the same for the thigh."""
     start = 28 + struct.unpack_from("<I", raw, 12)[0]
     parent = {c: i for i, n in enumerate(doc["nodes"]) for c in n.get("children", ())}
     named = {node: name for name, node in bones.items()}
@@ -154,7 +155,7 @@ def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
             node = parent.get(node)
         return named.get(node)
 
-    hips, arm = [], []
+    hips, arm, thigh = [], [], []
     for node in doc["nodes"]:
         if "mesh" not in node or "skin" not in node:
             continue
@@ -168,13 +169,22 @@ def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
             p = _accessor(doc, raw, start, at["POSITION"]) @ to_engine.T
             hips.append(p[strongest == "hips"])
             arm.append(p[strongest == "leftLowerArm"])
+            thigh.append(p[strongest == "leftUpperLeg"])
     hips, arm = np.concatenate(hips) if hips else np.zeros((0, 3)), np.concatenate(arm) if arm else np.zeros((0, 3))
     hips = hips[hips[:, 2] < rig.rest_world[0, 2] + 0.1]
     if not len(hips) or not len(arm) or "leftHand" not in bones:
-        return None, 0.0
-    a, b = (rig.rest_world[rig.index(n)].astype(float) for n in ("leftLowerArm", "leftHand"))
-    along = np.clip((arm - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
-    return hips[::-(-len(hips) // 2000)], float(np.median(np.linalg.norm(arm - a - along[:, None] * (b - a), axis=1)))
+        return None, 0.0, 0.0
+
+    def around(p: np.ndarray, bone: str, child: str) -> tuple[np.ndarray, np.ndarray]:
+        a, b = (rig.rest_world[rig.index(n)].astype(float) for n in (bone, child))
+        along = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
+        return along, np.linalg.norm(p - a - along[:, None] * (b - a), axis=1)
+
+    # a hem that hangs on the thigh is a dense ring far from the leg: each eighth of the thigh's length counts once
+    along, far = around(np.concatenate(thigh), "leftUpperLeg", "leftLowerLeg")
+    eighth = np.minimum((along * 8).astype(int), 7)
+    return (hips[::-(-len(hips) // 2000)], float(np.median(around(arm, "leftLowerArm", "leftHand")[1])),
+            float(np.median([np.median(far[eighth == k]) for k in np.unique(eighth)])) if len(far) else 0.0)
 
 
 def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
@@ -213,7 +223,7 @@ def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
     rig = Rig(names, parents_arr, offsets.astype(np.float32), pos.astype(np.float32), version)
     if raw is not None:
         rig.toe_tip = _toe_tips(doc, raw, bones, to_engine, rig)
-        rig.hip_skin, rig.arm_radius = _hip_skin(doc, raw, bones, to_engine, rig)
+        rig.hip_skin, rig.arm_radius, rig.thigh_radius = _hip_skin(doc, raw, bones, to_engine, rig)
     return rig
 
 
