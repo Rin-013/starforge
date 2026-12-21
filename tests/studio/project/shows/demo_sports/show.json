@@ -1,0 +1,156 @@
+{
+ "schema_version": 1,
+ "show_id": "demo_sports",
+ "name": "Demo Sports",
+ "short_name": "DEMO",
+ "motto": "Played for the tests",
+ "presenters": [
+  {
+   "id": "ada",
+   "role": "Commentator"
+  },
+  {
+   "id": "bo",
+   "role": "Tactics"
+  },
+  {
+   "id": "cy",
+   "role": "Statistics"
+  }
+ ],
+ "segments": [
+  "Replay",
+  "Rankings"
+ ],
+ "scoring": {
+  "version": 1,
+  "dimensions": [
+   "skill",
+   "timing",
+   "style",
+   "nerve",
+   "luck"
+  ],
+  "labels": [
+   "Skill",
+   "Timing",
+   "Style",
+   "Nerve",
+   "Luck"
+  ],
+  "min": 0,
+  "max": 10,
+  "total_max": 50,
+  "aggregation": "median_per_dimension",
+  "missing_policy": "defer_total"
+ },
+ "branding": {
+  "navy": "#101B2C",
+  "shield": "#17283E",
+  "gold": "#C5A56A",
+  "white": "#F4F4F4",
+  "annotation": "#FACC15",
+  "status_red": "#C8102E"
+ },
+ "theme": {
+  "font": "tools/fonts/demo.ttf",
+  "font_headline": "Bold Condensed",
+  "font_body": "SemiBold SemiCondensed",
+  "bug_label": "REPLAY",
+  "logo": "shows/demo_sports/branding/logo.png",
+  "lighting": {
+   "preset": "broadcast_neutral",
+   "relief": 1.0,
+   "bevel_px": 5,
+   "depth_px": 2.5,
+   "sweep": true,
+   "sweep_delay": 0.25,
+   "sweep_duration": 0.9
+  }
+ },
+ "replay": {
+  "speeds": [
+   0.25,
+   0.5,
+   1,
+   2
+  ],
+  "coordinate_space": "normalized_source_top_left",
+  "default_end_state": "paused",
+  "audio_policy": {
+   "normal": "duck_under_dialogue",
+   "duck_db": -14,
+   "slow_motion": "mute",
+   "paused": "silence"
+  }
+ },
+ "outputs": {
+  "episode": {
+   "width": 1920,
+   "height": 1080,
+   "fps": 30
+  },
+  "short": {
+   "width": 1080,
+   "height": 1920,
+   "fps": 30
+  }
+ },
+ "paths": {
+  "clips": "shows/demo_sports/clips",
+  "episodes": "shows/demo_sports/episodes",
+  "rankings": "shows/demo_sports/rankings",
+  "branding": "shows/demo_sports/branding",
+  "output_root": "output/demo_sports"
+ },
+ "publication": {
+  "human_approval_required": true,
+  "incremental_budget_usd": 0
+ },
+ "stage": {
+  "set": "shows/demo_sports/stage/set.json",
+  "renderer": "stage"
+ },
+ "plan": {
+  "shot_rules": {
+   "description": "Show-level shot policy: more wides, moving wides, no graphic over a face.",
+   "wide_rhythm": {
+    "max_gap_s": 13.0,
+    "max_singles": 3,
+    "hold_s": 3.0,
+    "shots": [
+     "med_wide",
+     "ext_wide"
+    ]
+   },
+   "reaction": {
+    "wide_every": 2,
+    "wide_shot": "med_wide"
+   },
+   "overlap": {
+    "shot": "med_wide",
+    "pair_shot": "two_shot"
+   },
+   "graphic_safe": {
+    "graphics": [
+     "lower_third",
+     "title_card"
+    ],
+    "max_delay_s": 2.0,
+    "widen_for": {
+     "title_card": {
+      "cu_single": "med_wide",
+      "mcu_single": "med_wide",
+      "med_single": "med_wide",
+      "ecu_reaction": "med_wide"
+     }
+    }
+   },
+   "wide_moves": {
+    "share": 0.6,
+    "min_hold_s": 3.0,
+    "seed": 1
+   }
+  }
+ }
+}

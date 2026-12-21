@@ -1,0 +1,9 @@
+{
+ "schema": "starforge.stage_cast_landmarks/1",
+ "description": "Per-avatar landmark corrections, read next to the set. eye_dz_m moves the measured eye line.",
+ "actors": {
+  "ada": {
+   "eye_dz_m": -0.025
+  }
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "schema_version": 1,
+ "company": {
+  "short_name": "DEMO",
+  "name": "Demo Studio",
+  "motto": "Made for the tests."
+ },
+ "presenters": [
+  "ada",
+  "bo",
+  "cy"
+ ],
+ "shows": {
+  "demo_show": {
+   "config": "shows/demo_show/show.json",
+   "status": "live",
+   "beat": "A greenhouse"
+  },
+  "demo_sports": {
+   "config": "shows/demo_sports/show.json",
+   "status": "in_development",
+   "beat": "Sports desk"
+  }
+ }
+}

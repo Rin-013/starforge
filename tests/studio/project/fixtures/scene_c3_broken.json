@@ -1,0 +1,184 @@
+{
+ "schema": "starforge.scene/1",
+ "id": "c3-broken-fixture",
+ "rev": 0,
+ "title": "The almanac",
+ "show": "demo_show",
+ "fps": 24,
+ "outputs": [
+  "episode",
+  "short"
+ ],
+ "provenance": {
+  "created_by": "demo:author",
+  "created": "2026-12-01T00:00:00Z",
+  "last_editor": "demo:author",
+  "updated": "2026-12-01T00:00:00Z",
+  "notes": "Validator fixture: scene_min with exactly three errors - gesture 'nodd' (/tracks/gestures/1/gesture), unknown avatar 'cy@v9' (/cast/2/avatar) and a bad time ref 'L1.ending' (/tracks/expressions/0/to)."
+ },
+ "lighting": {
+  "preset": "broadcast_neutral",
+  "moods": [
+   {
+    "at": "marker:punch",
+    "preset": "chaos_overdrive",
+    "transition": 0.3
+   }
+  ]
+ },
+ "cast": [
+  {
+   "id": "ada",
+   "presenter": "ada",
+   "avatar": "ada@v1",
+   "mark": "seat_left",
+   "voice": "profile"
+  },
+  {
+   "id": "bo",
+   "presenter": "bo",
+   "avatar": "bo@v1",
+   "mark": "seat_center",
+   "voice": "profile"
+  },
+  {
+   "id": "cy",
+   "presenter": "cy",
+   "avatar": "cy@v9",
+   "mark": "seat_right",
+   "voice": "profile"
+  }
+ ],
+ "props": [
+  {
+   "id": "fan",
+   "mark": "desk_center",
+   "state": "off"
+  }
+ ],
+ "markers": {
+  "punch": {
+   "at": "L3.end",
+   "note": "the button lands"
+  },
+  "replay_in": {
+   "at": "marker:punch+1.5"
+  }
+ },
+ "lines": [
+  {
+   "id": "L1",
+   "speaker": "cy",
+   "text": "It will rain, says the almanac.",
+   "pause_before": 0.3
+  },
+  {
+   "id": "L2",
+   "speaker": "ada",
+   "text": "Nobody trusts the almanac—"
+  },
+  {
+   "id": "L3",
+   "speaker": "bo",
+   "text": "I print the almanac.",
+   "interrupts": "L2",
+   "overlap_prev": 0.2
+  }
+ ],
+ "tracks": {
+  "gestures": [
+   {
+    "actor": "ada",
+    "at": "L2.word:almanac",
+    "gesture": "point",
+    "target": "cy",
+    "hold": 0.6
+   },
+   {
+    "actor": "bo",
+    "at": "L3.start",
+    "gesture": "nodd"
+   }
+  ],
+  "expressions": [
+   {
+    "actor": "cy",
+    "from": "L1.start",
+    "to": "L1.ending",
+    "expression": "happy",
+    "weight": 0.7
+   }
+  ],
+  "gaze": [
+   {
+    "actor": "*listeners",
+    "rule": "speaker"
+   },
+   {
+    "actor": "bo",
+    "at": "marker:punch",
+    "target": "camera",
+    "hold": 1.0
+   }
+  ],
+  "motion": [
+   {
+    "actor": "bo",
+    "at": "marker:punch-0.2",
+    "pose": "arms_up",
+    "layer": "upper_body",
+    "blend_in": 0.2
+   }
+  ],
+  "visemes": {
+   "backend": "rhubarb",
+   "fallback": "rms"
+  },
+  "camera": {
+   "auto": "cinematographer",
+   "locks": [
+    {
+     "at": "marker:punch",
+     "shot": "cu_bo",
+     "min_hold": 1.2
+    }
+   ]
+  },
+  "props": [
+   {
+    "at": "L3.end+0.1",
+    "prop": "fan",
+    "state": "3"
+   }
+  ],
+  "sfx": [
+   {
+    "at": "marker:punch",
+    "name": "drumroll"
+   }
+  ],
+  "graphics": [
+   {
+    "at": "L1.start",
+    "type": "lower_third",
+    "presenter": "cy",
+    "duration": 4
+   }
+  ],
+  "replay": [
+   {
+    "at": "marker:replay_in",
+    "program": "shows/demo_sports/segments/replay_demo/program.json",
+    "layout": "monitor"
+   }
+  ]
+ },
+ "captions": {
+  "mode": "spoken",
+  "style": "show"
+ },
+ "audio": {
+  "target_lufs": -16,
+  "true_peak_db": -1.0
+ }
+}

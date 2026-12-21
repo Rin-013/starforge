@@ -1,0 +1,51 @@
+{
+ "schema_version": 1,
+ "show_id": "demo_show",
+ "name": "Demo Show",
+ "motto": "We water things.",
+ "presenters": [
+  {
+   "id": "ada",
+   "role": "Co-host"
+  },
+  {
+   "id": "bo",
+   "role": "Co-host"
+  },
+  {
+   "id": "cy",
+   "role": "Co-host"
+  }
+ ],
+ "paths": {
+  "episodes": "shows/demo_show/episodes",
+  "assets": "shows/demo_show/assets",
+  "output_root": "output/demo_show"
+ },
+ "branding": {
+  "navy": "#101B2C",
+  "gold": "#C5A56A",
+  "white": "#F4F4F4",
+  "annotation": "#FACC15"
+ },
+ "outputs": {
+  "episode": {
+   "width": 1920,
+   "height": 1080,
+   "fps": 24
+  },
+  "short": {
+   "width": 1080,
+   "height": 1920,
+   "fps": 24
+  }
+ },
+ "publication": {
+  "human_approval_required": true,
+  "incremental_budget_usd": 0
+ },
+ "stage": {
+  "set": "shows/demo_show/stage/set.json",
+  "renderer": "stage"
+ }
+}

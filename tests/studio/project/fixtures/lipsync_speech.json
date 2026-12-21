@@ -1,0 +1,8 @@
+{
+ "description": "Speech-like tones for test_lipsync.py; sample.py writes the wav.",
+ "text": "Three is the number of beans. Three is also the number of pots, so we stop.",
+ "duration": 4.08,
+ "line_id": "s3b3",
+ "speaker": "bo",
+ "sample_rate": 16000
+}
