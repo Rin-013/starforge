@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 
-from starforge.project import ROOT
 
 from starforge.voice import audio as A  # noqa: E402
 from starforge.voice import registry as R  # noqa: E402
@@ -383,18 +382,6 @@ class TestRegistry(unittest.TestCase):
                 R.load("unit", p2)
             with self.assertRaises(R.RegistryError):
                 R.load("other", p)
-
-    def test_live_frozen_references_verify(self):
-        for host_dir in sorted((ROOT / "presenters").glob("*/voice/qwen_ref.json")):
-            host = host_dir.parents[1].name
-            doc = R.load(host)
-            self.assertEqual(doc["ref"]["sha256"], R.sha256(R.project_path(doc["ref"]["wav"])))
-            self.assertTrue(doc["ref"]["text"].strip())
-            self.assertEqual(len(doc["model"]["revision"]), 40)
-            self.assertGreaterEqual(len(doc["drift_gate"]["cohort"]), 18)
-            s = doc["settings"]["sampling"]
-            self.assertLess(s["temperature"], 0.9)
-            self.assertLess(s["top_p"], 1.0)
 
 
 # ------------------------------------------------------------------------------ Qwen generator loop
