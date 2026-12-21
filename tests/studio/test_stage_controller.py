@@ -361,7 +361,8 @@ class ControllerTests(unittest.TestCase):
     def test_no_show_names_in_stage_data(self):
         banned = ("ada", "bo reed", "cy marsh", "demo_show", "demo_sports")
         for p in (ENGINE / "stage").glob("**/*"):
-            if p.suffix in (".py", ".json") and p.name in ("controller.py", "ik.py", "bpy_actor.py",
+            if p.suffix in (".py", ".json") and p.name in ("controller.py", "performer_rig.py", "performer_plan.py",
+                                                            "performer_limbs.py", "ik.py", "bpy_actor.py",
                                                             "gestures.json", "performance_rules.json"):
                 text = p.read_text(encoding="utf-8").lower()
                 for word in banned:

@@ -260,7 +260,8 @@ class PreflightTests(unittest.TestCase):
     def test_every_backend_code_is_catalogued(self):
         cat = json.loads((ENGINE / "schemas/issue_codes.json").read_text(encoding="utf-8"))["codes"]
         import re
-        text = (ENGINE / "render/stage_blender.py").read_text(encoding="utf-8")
+        files = [ENGINE / "render/stage_blender.py", *(ENGINE / "stage").glob("*.py")]
+        text = "".join(p.read_text(encoding="utf-8") for p in files)
         for c in sorted(set(re.findall(r'"([EW]_[A-Z_]+)"', text))):
             self.assertIn(c, cat, c)
 
