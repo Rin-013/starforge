@@ -105,7 +105,7 @@ def qidentity() -> np.ndarray:
 
 def qnormalize(q: Sequence[float]) -> np.ndarray:
     q = np.asarray(q, dtype=float)
-    n = float(np.linalg.norm(q))
+    n = norm(q)
     if n < EPS:
         return qidentity()
     q = q / n

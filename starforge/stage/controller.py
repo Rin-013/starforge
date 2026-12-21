@@ -259,6 +259,10 @@ class _Rig:
             while p is not None and p not in self.J:
                 p = CANON_PARENT.get(p)
             self.parent[b] = p
+        self.head_chain, b = set(), "head"          # hips..head: all the fk a head direction needs
+        while b is not None:
+            self.head_chain.add(b)
+            b = self.parent[b]
         # size
         head_z = self.J["head"][2]
         self.scale = max(0.3, head_z / 1.55)  # head joint of a 1.85 m person ~ 1.55 m
@@ -1150,7 +1154,7 @@ class PerformanceController:
         r = self.by_id[str(actor_id).lower()]
         q = {b: np.asarray(v, dtype=float) for b, v in (pose.get("bones") or {}).items()}
         root = pose.get("root") or {}
-        Q, _ = r.fk(q, root.get("offset", [0.0, 0.0, 0.0]), float(root.get("yaw_deg", 0.0)))
+        Q, _ = r.fk(q, root.get("offset", [0.0, 0.0, 0.0]), float(root.get("yaw_deg", 0.0)), r.head_chain)
         hq = next((Q[b] for b in ("head", "neck", "hips") if b in Q), qidentity())
         d = qrot(hq, np.array([0.0, 1.0, 0.0]))
         w = d[0] * r.right + d[1] * r.fwd + d[2] * r.up
@@ -1341,7 +1345,7 @@ class PerformanceController:
             self._arm(r, s, t, q, Q, pos, cues, stance)
 
         # 8. eyes ---------------------------------------------------------------------------
-        Q, pos = r.fk(q, root_off, root_yaw)
+        Q, _ = r.fk(q, root_off, root_yaw, r.head_chain)
         ey, ep = gz["eyes_total"]
         d = np.array([-math.sin(math.radians(ey)) * math.cos(math.radians(ep)),
                       math.cos(math.radians(ey)) * math.cos(math.radians(ep)),
@@ -1430,7 +1434,7 @@ class PerformanceController:
         r = self.by_id[str(actor_id).lower()]
         q = {b: np.asarray(v, dtype=float) for b, v in (pose.get("bones") or {}).items()}
         root = pose.get("root") or {}
-        Q, _ = r.fk(q, root.get("offset", [0.0, 0.0, 0.0]), float(root.get("yaw_deg", 0.0)))
+        Q, _ = r.fk(q, root.get("offset", [0.0, 0.0, 0.0]), float(root.get("yaw_deg", 0.0)), r.head_chain)
         if "head" not in Q:
             return 0.0
         return self._face_angles(Q["head"])[2]
