@@ -11,7 +11,7 @@ from typing import Any
 from starforge.project import ROOT
 
 SKELETONS = {"accad": "ACCAD", "bandai_namco": "BANDAI_NAMCO", "interact": "INTERACT", "style100": "STYLE100",
-             "lafan1": "LAFAN1"}
+             "lafan1": "LAFAN1", "soma": "SOMA"}
 SLIDE, FLOAT = 0.03, 0.04  # metres: what a planted foot may move in one step, and stand off the floor
 FEET = ("left", "right")
 
@@ -132,12 +132,11 @@ def measure(motion, rig, joints, turned) -> tuple[dict, list[dict]]:
             "feet": feet, "glitches": where[:20]}, issues
 
 
-def sheet(motion, joints, columns: int):
+def sheet(motion, rig, joints, columns: int):
     """``columns`` moments from the front (top row) and from the actor's right (second), and the path from above."""
     import numpy as np
     from PIL import Image, ImageDraw
 
-    from starforge.stage.controller import CANON_PARENT
     n, tall = len(joints["hips"]), max(float(joints["head"][:, 2].max()), 0.5) * 1.18
     cell, plan = (180, 260), 360
     px = cell[1] * 0.9 / tall
@@ -145,7 +144,7 @@ def sheet(motion, joints, columns: int):
     d = ImageDraw.Draw(img)
     ink = {"left": (92, 170, 255), "right": (255, 160, 80), "": (205, 208, 214)}
     side_of = lambda b: next((s for s in FEET if b.startswith(s)), "")  # noqa: E731
-    bones = [(b, CANON_PARENT[b]) for b in joints if CANON_PARENT.get(b) in joints]
+    bones = [(b, rig.names[p]) for b, p in zip(rig.names, rig.parents) if p >= 0]
     for c, f in enumerate(np.linspace(0, n - 1, columns).round().astype(int)):
         mid = joints["hips"][f]
         for row, (axis, sign, depth) in enumerate(((0, -1.0, 1), (1, 1.0, 0))):  # facing us; then facing right, seen from their right
@@ -210,7 +209,7 @@ def check_motion(clip: str, avatar: str, out: str | None = None, columns: int = 
     report, issues = measure(motion, rig, joints, turned)
     if target is not None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        sheet(motion, joints, max(2, min(int(columns), 20))).save(target)
+        sheet(motion, rig, joints, max(2, min(int(columns), 20))).save(target)
         report["sheet"] = api._rel(target)
     return api._ok(clip=clip, avatar=avatar, **report, issues=issues)
 

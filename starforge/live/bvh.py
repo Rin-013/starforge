@@ -226,3 +226,23 @@ def _lafan1() -> Profile:
 # on average), as these turns say they must, so the arms, which hang, take their clavicles' turn; a standing foot's
 # ankle is 6.1 cm over its ball joint along a 17.3 cm bone (20.7 degrees), the ball joint 1.7 cm over the floor.
 LAFAN1 = _lafan1()
+
+
+def _soma() -> Profile:
+    joints = ("Hips", "LeftLeg", "RightLeg", "Spine1", "LeftShin", "RightShin", "Spine2", "LeftFoot", "RightFoot", "Chest",
+              "LeftToeBase", "RightToeBase", "Neck1", "LeftShoulder", "RightShoulder", "Head", "LeftArm", "RightArm",
+              "LeftForeArm", "RightForeArm", "LeftHand", "RightHand")
+    turned = {n: _turn("+y+z+x") for n in ("Hips", "Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")}
+    foot, toes = (_axis("X", np.array([d]))[0] for d in (21.1, 16.0))  # below level: ankle to ball, ball to toe tip
+    for side, leg, flat, arm in (("Left", "-y-z+x", "+z-y+x", "+x+z-y"), ("Right", "+y+z+x", "-z+y+x", "+x-z+y")):
+        turned |= {f"{side}{n}": _turn(arm) for n in ("Shoulder", "Arm", "ForeArm", "Hand")}
+        turned |= {f"{side}{n}": _turn(leg) for n in ("Leg", "Shin")}
+        turned |= {f"{side}Foot": foot @ _turn(flat), f"{side}ToeBase": toes @ _turn(flat)}
+    return Profile(joints, turned, unit=0.01, ball_height=0.022)
+
+
+# The SOMA body, which NVIDIA's motion generators speak (Kimodo, MotionBricks): centimetres, every bone along its
+# joint's own X (against it on the right side), Neck2 between the neck and the head. Read off the bind pose of its
+# mesh, which stands with its arms down: each joint's own axes there, set square; the elbow bends about its own Z; the
+# ball joint of a standing foot is 2.2 cm over the floor.
+SOMA = _soma()

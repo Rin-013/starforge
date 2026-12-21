@@ -364,3 +364,29 @@ def test_the_lafan1_profile_stands_a_body_built_its_way_in_a_t(tmp_path):
     assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-6)
     assert np.allclose(rest[[4, 7]][:, [0, 2]], rest[1, [0, 2]]) and np.allclose(rest[[5, 8]][:, [0, 2]], rest[2, [0, 2]])  # legs down
     assert np.allclose(rotmat[1, [0, 1, 2]], np.eye(3), atol=1e-9) and np.allclose(rotmat[1, 4], rx(40))
+
+
+def test_the_soma_profile_stands_a_body_built_its_way_in_a_t(tmp_path):
+    """The SOMA body (its lengths, rounded): bones along their joint's own X, against it on the right; two neck joints.
+    The T is an upright, even-sided body, and an elbow bent about its own Z brings the hand forward."""
+    arm, leg = {"Arm": 15.7, "ForeArm": 29.0, "Hand": 27.0}, {"Shin": 43.3, "Foot": 42.4, "ToeBase": 14.2}
+    offset = {"Hips": (0, 100, 0), "Spine1": (5.1, 0, 0), "Spine2": (7.2, 0, 0), "Chest": (7.3, 0, 0), "Neck1": (26.4, 0, 0),
+              "Neck2": (7, 0, 0), "Head": (7.5, 0, 0)}
+    kids = {"Hips": ("Spine1", "LeftLeg", "RightLeg"), "Spine1": ("Spine2",), "Spine2": ("Chest",),
+            "Chest": ("Neck1", "LeftShoulder", "RightShoulder"), "Neck1": ("Neck2",), "Neck2": ("Head",)}
+    for side, s in (("Left", 1), ("Right", -1)):
+        offset |= {f"{side}Shoulder": (23.4, 5, 1.6 * s), f"{side}Leg": (-8.3, 2.2, 10 * s)}
+        offset |= {f"{side}{n}": (s * v, 0, 0) for n, v in {**arm, **leg}.items()}
+        for chain in (("Shoulder", *arm), ("Leg", *leg)):
+            kids |= {f"{side}{a}": (f"{side}{b}",) for a, b in zip(chain, chain[1:])}
+    # degrees about Z, Y, X: the hips upright and facing +Z; the left arm out to its side, its elbow bent 40
+    frames = [((0, 100, 0), {}), ((0, 100, 0), {"Hips": (90, 0, 90), "LeftForeArm": (40, 0, 0)})]
+    written(tmp_path / "t.bvh", offset, kids, "Zrotation Yrotation Xrotation", frames)
+    rotmat, transl, rest, parents, floor = bvh.source(bvh.read(tmp_path / "t.bvh"), bvh.SOMA)
+    left, up, front = rest[:, 0], rest[:, 1], rest[:, 2]
+    assert abs(up[10] - 0.022) < 1e-9 and front[10] - front[7] > 0.12
+    assert up[15] > up[12] > up[9] > up[6] > up[3] > up[0] > up[4] > up[7] > up[10] and np.allclose(left[[0, 3, 6, 9, 12, 15]], 0)
+    assert left[20] > left[18] > left[16] > left[13] > 0 and np.allclose(up[[16, 18, 20]], up[13], atol=1e-6)
+    assert np.allclose(rest[[1, 4, 7, 10, 13, 16, 18, 20]] * [-1, 1, 1], rest[[2, 5, 8, 11, 14, 17, 19, 21]], atol=1e-6)
+    assert np.allclose(rotmat[1, 0], np.eye(3), atol=1e-9)
+    assert np.allclose(rotmat[1, 18] @ [1, 0, 0], [np.cos(np.radians(40)), 0, np.sin(np.radians(40))], atol=1e-9)
