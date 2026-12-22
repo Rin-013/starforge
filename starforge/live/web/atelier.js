@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { CAMS } from './camera.js';
 import { host, openHost, say } from './host.js';
+import { openMouth } from './mouth.js';
 import { dropCopies, joinStill, limitPictures } from './still.js';
 
 const KEY = 'atelier';
@@ -106,6 +107,8 @@ export async function openAtelier(stage) {
     }
   };
 
+  stage.mouth = openMouth(vrm, wake);
+
   // ---- the one drawing loop ----
   const seen = { fps: 0, ms: 0, draws: 0, triangles: 0, width: 0, height: 0 };
   let count = 0, spent = 0, since = performance.now();
@@ -165,6 +168,7 @@ export async function openAtelier(stage) {
       stage.take(f);
       wake();
     }, (msg) => {
+      if (msg.type === 'mouth') return stage.mouth?.hear(msg);
       if (msg.type !== 'stage') return;
       state = msg;
       tell();

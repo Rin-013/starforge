@@ -3,6 +3,7 @@
 """The stage server: serves the page, the avatar and the room, and streams poses over two WebSockets.
 
 /live  one shared MotionSource ticking at 60 Hz; every client gets hello, then every frame.
+/voice who plays her voice hands it over here as it plays it, and every page moves her mouth to it (voice.py).
 /step  lockstep for the recorder: a fresh MotionSource per connection, one frame per {"type": "step", "dt": s}.
 Any other text message from a client goes to the source's command(), but for the stage's own two on /live:
 {"type": "pause", "on": bool} holds the shared source and {"type": "roam", "on": bool} lets her wander the room's spots
@@ -32,6 +33,7 @@ from starforge.live import contract
 from starforge.live.contract import MotionSource
 from starforge.live.layers import Layered
 from starforge.project import ROOT
+from starforge.live.voice import Voice
 from starforge.live.world import Outbox, World, connect
 
 SOURCE_FACTORY = "starforge.live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
@@ -43,6 +45,7 @@ SOURCE = web.AppKey("source", object)
 CLIENTS = web.AppKey("clients", set)
 WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 STROLL = web.AppKey("stroll", object)
+VOICE = web.AppKey("voice", Voice)
 BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
@@ -185,6 +188,8 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     await ws.send_str(app[STROLL].told())
     if app[STROLL].paused and app[STROLL].frame:
         await ws.send_bytes(app[STROLL].frame)
+    for message in app[VOICE].ahead(time.time()):  # she is speaking as this page joins
+        await ws.send_str(message)
     app[CLIENTS].add(ws)
     try:
         async for msg in ws:
@@ -199,6 +204,28 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
                 app[SOURCE].command(cmd)
     finally:
         app[CLIENTS].discard(ws)
+    return ws
+
+
+async def _voice(request: web.Request) -> web.WebSocketResponse:
+    """Her voice from whoever plays it. Nothing is answered; when the sender goes, her mouth closes."""
+    voice, clients = request.app[VOICE], request.app[CLIENTS]
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                piece = json.loads(msg.data)
+                shapes = voice.hush() if piece["type"] == "hush" else voice.hear(piece, time.time())
+            except (ValueError, TypeError, KeyError) as e:
+                log.warning("not a piece of her voice, ignored: %s", type(e).__name__)  # never what it held
+                continue
+            if shapes:
+                await _tell(clients, shapes)
+    finally:
+        await _tell(clients, voice.hush())
     return ws
 
 
@@ -239,7 +266,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
-    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT] = factory, factory(), set(), {}
+    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE] = factory, factory(), set(), {}, Voice()
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)
@@ -285,6 +312,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
         app.router.add_static("/plugin", plugin.parent)  # aiohttp refuses a path that leads out of the folder
     app.router.add_get("/health", _health)
     app.router.add_get("/live", _live)
+    app.router.add_get("/voice", _voice)
     app.router.add_get("/step", _step)
     app.router.add_static("/", web_dir)
     return app

@@ -246,6 +246,7 @@ function updateFace(dt) {
   if (extra.face) extra.face(dt, blink, eyesAt, face, aimDir);
   else updateSmile(dt, blink);
   stage.wear?.(dt);
+  stage.mouth?.update(dt);
   nextSaccade -= dt;
   if (nextSaccade <= 0) {
     nextSaccade = 0.4 + rand() * 2.2;

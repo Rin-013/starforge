@@ -103,6 +103,37 @@ A program outside the browser asks `GET /health`:
 `frame_age` is the seconds since her last frame (it grows while she is paused, or nobody watches; `null` before the first),
 `mind` whether one is joined now.
 
+### Her mouth
+
+Whoever plays her voice hands the stage the same sound over one WebSocket, `ws://127.0.0.1:<port>/voice`, and her mouth
+moves with it on every open page. Nothing is answered. Every message is JSON:
+
+```
+{"type": "sound", "at": 1790000000.250, "rate": 24000, "pcm": "<base64 of 16-bit little-endian mono samples>"}
+{"type": "loudness", "at": 1790000000.250, "every": 0.02, "loudness": [0.0, 0.04, 0.11]}
+{"type": "hush"}
+```
+
+- `at` is the moment the piece's first sample is heard, in seconds since 1970 (Python's `time.time()`, with the sound
+  card's delay in it); left out, the piece follows the one before. Pieces may be of any length up to about ten seconds.
+- Hand a piece over at least 0.05 s before it sounds: the mouth is then with the sound. With pieces handed over only as
+  they are played she follows, about 0.1 s late.
+- `loudness` is the simple way: each value the RMS of `every` seconds, 1 at full scale. The mouth then opens and shuts, but
+  has no vowels.
+- `hush` when she is cut off: what was not heard yet is forgotten and her mouth closes. The same happens when the sender goes,
+  so keep the socket open while she speaks.
+
+```python
+async with aiohttp.ClientSession() as http, http.ws_connect("ws://127.0.0.1:8791/voice") as stage:
+    await stage.send_json({"type": "sound", "at": heard_at, "rate": 24000, "pcm": base64.b64encode(piece).decode()})
+```
+
+The shapes come from the sound (`starforge/live/voice.py`): how loud it is, how open and how far forward the vowel is, the
+hiss of an s, and the short falls of m, b and p that shut the lips. No model, no words, no language. They are the five every
+VRM has (`aa ih ou ee oh`). While she talks an expression that opens the mouth gives way to the speech and comes back after; a
+closed smile stays (`web/mouth.js`). A sound is let go of as soon as its shapes are made: it is not kept, logged or passed on.
+The recorder's picture has no voice in it.
+
 ### A plug-in
 
 `plugin` names one JavaScript module; its folder is served to the page at `/plugin/`, on this machine only. The page

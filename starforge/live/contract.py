@@ -15,6 +15,8 @@ Stage convention (three.js with a VRM 1.0 style normalized humanoid): +Y up, +Z 
 Wire format, version 1, over one WebSocket:
   server -> stage, text:    hello(...), once, first
   server -> stage, text:    gaze(point), when what she looks at changes (a source with a gaze): where her eyes go
+  server -> stage, text:    {"type": "mouth", "at": s since 1970, "every": s, "shapes": [[aa, ih, ou, ee, oh], ...]}, while
+                            she speaks (voice.py); no shapes: what was sent is forgotten and her mouth closes
   server -> stage, binary:  pack(frame), once per tick: little-endian float32
                             [time, px, py, pz, (qx, qy, qz, qw) * len(bones)], stage convention
   stage -> server, text:    a command as JSON, handed to MotionSource.command unchanged,

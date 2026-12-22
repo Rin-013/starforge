@@ -107,7 +107,7 @@ def test_every_module_the_page_imports_is_in_the_tree():
     found, missing = page_modules(Path(server.__file__).parent / "web")
     assert not missing, sorted(p.name for p in missing)
     assert {"three.module.js", "three.core.js", "GLTFLoader.js", "room.js"} <= {p.name for p in found}
-    ours = {"atelier.js", "host.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
+    ours = {"atelier.js", "host.js", "mouth.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
     assert ours <= {p.name for p in found}
     assert not ours & {p.name for p in page_modules(Path(server.__file__).parent / "web", live=False)[0]}
 
