@@ -9,6 +9,7 @@ models face -Z in glTF space, VRM 1.0 models face +Z; both are turned so she fac
 
 from __future__ import annotations
 
+import mmap
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -229,5 +230,5 @@ def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:
 
 def load_rig(path: str | Path) -> Rig:
     """The live rig of a .vrm file."""
-    raw = Path(path).read_bytes()
-    return rig_from_gltf(parse_glb_json(raw), raw)
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as raw:  # only the parts it reads
+        return rig_from_gltf(parse_glb_json(raw), raw)
