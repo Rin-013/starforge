@@ -29,7 +29,7 @@ from starforge.live.gait import Gait, smoothstep, spring, wrap
 from starforge.live.locomotion import LocomotionController, Planner, load_room
 from starforge.live.retarget import Clip, joint_positions, matrices, pin, runs
 from starforge.live.rig import Rig, load_rig
-from starforge.live.standing import Life, _about
+from starforge.live.standing import Life, _about, raised, tallest
 
 log = logging.getLogger(__name__)
 OMEGA = 10.0  # 1/s: what the last reel left behind dies away as a critically damped spring (gone in half a second)
@@ -44,6 +44,7 @@ MIN_WALK = 0.25  # a goal nearer than this is not walked to (m)
 APPROACH = (0.5, 0.8, 1.1)  # how far before a spot she may come onto the line of its facing (m), the nearest first
 DETOUR = 1.0  # ... and how much longer than the plain way such a way may be (m)
 LOOKAHEAD, MAX_BEND, PATH_STEP = 0.4, 1.0 / 0.5, 0.03  # the path she walks: pursuit distance, 1 / turn radius, sampling (m)
+SLOWER = (0.6, 1.0)  # an idle take is played at a share of its own pace drawn between these
 CUT = 0.07  # a curve may leave the walkable floor, or cut into the planner's margin round the furniture, by this (m)
 LEAD_IN, LEAD_OUT = 0.3, 0.45  # seconds of standing kept before the first step of a clip and after its last
 FOLLOW = 0.1  # ... and after a turn's last step when her next step follows at once
@@ -461,9 +462,23 @@ class ClipController:
 
     def _alive(self, reel: Reel) -> Reel:
         """An idle reel with her breath, weight shift and a slow drift of her head put on it, by the controller's clock,
-        so that one idle reel goes on where the last left off. The hips move, the feet stay: _frame re-solves the legs to them."""
+        so that one idle reel goes on where the last left off, and at a pace of its own, so that no take is the same twice.
+        The hips move, the feet stay but for a step now and then: _frame re-solves the legs to them."""
+        reel.fps *= self.rng.uniform(*SLOWER)
         t = self.time + np.arange(len(reel.yaw)) / reel.fps
-        self.life.put(t, reel.to_yaw, reel.hips, reel.body, self.body_ix)
+        up = self.life.put(t, reel.to_yaw, reel.hips, reel.body, self.body_ix)
+        self.life.hands(t, reel.body, self.body_ix)
+        through, place = self.life.steps(t)
+        reel.planted = reel.planted & (through.T == 0.0)
+        reel.stances = [runs(reel.planted[:, s]) for s in (0, 1)]
+        ankles = np.empty_like(reel.balls)
+        for s, sgn in ((0, -1.0), (1, 1.0)):
+            out, ahead, turn = place[s]
+            reel.balls[:, s, :2] += np.stack([sgn * out, ahead], axis=1) @ rot_z(self.yaw)[:2, :2].T
+            reel.balls[:, s, 2] += raised(through[s])
+            reel.feet[:, s] = quat_mul(quat_mul(_about(2, -sgn * turn), reel.feet[:, s]), _about(0, -up[s]))
+            ankles[:, s] = reel.balls[:, s] - matrices(reel.feet[:, s]) @ self.legs[s][6]
+        reel.hips[:, 2] = tallest(reel.hips, matrices(reel.body[:, 0]), ankles, self.legs, self.upper + self.lower)
         return reel
 
     def _standing(self, track: Track, turn: float | None = None, on: bool = False) -> Reel:
@@ -594,6 +609,8 @@ class ClipController:
         if running:
             return self._stop()
         self.halt = False
+        if self.kind != "idle":
+            self.life.begin(self.time)
         self._play("idle", self._alive(self._standing(self.tracks[self._next_idle()])))
 
     def _turn_clip(self, turn: float) -> tuple[str, float]:

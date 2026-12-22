@@ -122,11 +122,13 @@ the set covers, past 25 degrees, she still turns on the spot first); frames foll
 alike; a stop that leaves her facing as the spot asks is preferred; and she stands as her last step left her, her
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
-Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
-than one). On top of it she breathes (12 to 16 breaths a minute, a degree or so in her spine and chest, her
-shoulders rising by a few degrees, enough to be seen at the close camera), her head drifts by a degree or two, and
-her weight shifts: her pelvis drifts by millimetres and every 5 to 12 s moves 3 to 5 cm onto her other leg, her free
-hip dropping a little and her shoulders tilting a little the other way. Her feet stay where the take planted them.
+Standing, she plays an idle take whole, each time at a pace of its own, and then another (never the same one twice
+running where the set holds more than one). What is put on top of it is the larger motion and never repeats: she
+breathes (12 to 16 breaths a minute, no two alike, now and then a sigh; her shoulders and chest show it), every 3 to 7 s
+her weight goes to one leg, which stands straight while the other bends and sometimes lifts its heel, her chest and
+shoulders answering; her head turns, nods and tilts to a new place every few seconds; each arm settles anew. About one
+shift in three she lifts the foot she has left and puts it down a few centimetres on. Otherwise a foot on the floor
+stays where it stands.
 All of it is seeded.
 
 Both feet must step in a turn clip. A foot that stands through a change of clip, or lands as it comes, is kept
@@ -240,7 +242,7 @@ does the same to a live stream. The hand hangs from its wrist, and rests at what
 
 A walk that has stopped is not left standing in its last pose: `standing.Settle` (`starforge/live/standing.py`) takes any
 motion frame by frame and, while it is held still on both feet, lets her rise out of the bent knees and gives her the
-breath, weight shifts and head drift of her own idles, her feet where the motion has them; it hands her back as the motion
+breath, weight shifts, looks and small steps of her own idles (a foot she has moved stays until the motion lifts it); it hands her back as the motion
 moves on. `playback.Playback` does both to every clip it plays, so give it clips as they come, not loosened ones.
 `playback.finished(clip, rig, hold)` writes what Playback shows into a clip, for players that show frames as they are;
 such a clip is marked (`finished`) and Playback leaves it alone until its end. `make_walk` writes these.
