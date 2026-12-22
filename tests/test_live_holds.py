@@ -8,7 +8,7 @@ import pytest
 from starforge.live.footik import quats_from_matrices, rot_y
 from starforge.live.gait import Gait
 from starforge.live.holds import DOWN, HOLDS, SIDES, Carriage
-from starforge.live.retarget import Clip, joint_positions
+from starforge.live.retarget import Clip, joint_positions, matrices
 from starforge.live.standing import Way
 
 DT = 1.0 / 60.0
@@ -58,10 +58,12 @@ class Body:
 def inside(body):
     """How deep the middle of either palm ever goes into her outline (m)."""
     held, deep = body.held, 0.0
-    p = body.joints()
-    for side, _ in SIDES:
-        a, b = p[:, body.bones.index(side + "LowerArm")], p[:, body.bones.index(side + "Hand")]
-        for x, y, z in b + 0.2 * (b - a):
+    p, r = body.joints(), matrices(np.array(body.shown))
+    for k, (side, _) in enumerate(SIDES):
+        turned = r[:, held.spine[0]]
+        for row in (*held.spine[1:3], *held.rows[k]):
+            turned = turned @ r[:, row]
+        for x, y, z in p[:, body.bones.index(side + "Hand")] + turned @ held.palm[k]:
             if held.low < z < held.high - 0.05:
                 deep = max(deep, held._far(math.atan2(x, y - held.axis), z) - math.hypot(x, y - held.axis))
     return deep
@@ -88,7 +90,7 @@ def test_from_any_hold_to_any_other_her_hands_go_round_her(her_rig):
     assert inside(body) < 0.04 and body.turns() < 1200.0
 
 
-@pytest.mark.parametrize("before, name", [("behind", "arm"), ("arm", "behind"), ("clasp", "behind")])
+@pytest.mark.parametrize("before, name", [("back", "arm"), ("down", "arm"), ("back", "folded")])
 def test_a_hand_takes_her_other_arm_by_the_near_way_wherever_that_arm_was(her_rig, before, name):
     for side in (0, 1):
         body = Body(her_rig).hold(before, 1 - side)
@@ -96,8 +98,38 @@ def test_a_hand_takes_her_other_arm_by_the_near_way_wherever_that_arm_was(her_ri
         body.held.take(name, side)
         wrist = body.run(4.0).joints()[was:, body.bones.index(SIDES[side][0] + "Hand")]
         far = SIDES[side][1] * wrist[:, 0] < -0.02  # past her middle, on the other side of her
-        ahead = wrist[:, 1] - body.held.axis
-        assert far.any() and not (far & (ahead > 0.03 if name == "behind" else ahead < -0.03))[30:].any(), side
+        assert far.any() and not (far & (wrist[:, 1] - body.held.axis < -0.03))[30:].any(), side
+
+
+def test_no_arm_ever_snaps_on_its_way(her_rig):
+    """A bone that turns farther in one frame than in the ones round it: a switch, not a movement."""
+    for seed in (1, 2, 3):
+        body, rng = Body(her_rig, seed), np.random.default_rng(seed)
+        body.run(2 * DT)
+        for name in rng.permutation(list(HOLDS) * 5):
+            body.held.take(str(name), int(rng.integers(2)))
+            body.run(rng.uniform(0.3, 1.8))
+        q = np.array(body.shown)
+        turn = np.degrees(2.0 * np.arccos(np.abs(np.sum(q[1:] * q[:-1], -1)).clip(0.0, 1.0)))
+        assert np.minimum(turn[1:-1] - turn[:-2], turn[1:-1] - turn[2:]).max() < 3.0, seed
+
+
+def test_two_speaking_hands_are_no_mirror_and_one_leads(her_rig):
+    body, both = Body(her_rig), 0
+    body.held.feel("happy", 0.6, "speaking")
+    for _ in range(1200):
+        body.run(0.25, choose=True)
+        a, b = (s[-1][0] for s in body.held.stack)
+        if body.held.beats and len(body.held.hands) == 2:
+            both += 1
+            assert a.palm != b.palm
+    assert both > 10
+
+
+def test_a_surprise_has_her_hands_at_once(her_rig):
+    body = Body(her_rig).hold("clasp")
+    body.held.feel("surprised", 0.8, "idle")
+    assert body.held.until - body.held.time <= 0.25
 
 
 def test_a_forearm_across_her_front_lies_before_her_not_in_her(her_rig):

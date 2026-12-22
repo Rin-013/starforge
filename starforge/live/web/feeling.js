@@ -57,6 +57,7 @@ export function openFeeling(vrm, wake) {
     talking: 0,  // 1 while she talks
     opened: 0,  // how far her voice opens her mouth now, 0..1
     often: 1, slow: 1, wander: 1,
+    get state() { return told.state; },
     get beat() { return beat; },  // 0..1: a syllable she stresses, as brows go with it
     get swell() { return swell; },  // 0..1: now and then a feeling wells up for a moment
     get gloom() { return Math.min(1, GLOOM.reduce((sum, label) => sum + amounts[label], 0)); },

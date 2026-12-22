@@ -168,8 +168,10 @@ command:
 - `label` is one of `neutral happy excited sassy sad angry surprised thinking tired`, `state` one of
   `idle listening thinking speaking`. `intensity` is 0 to 1; left out, a middle strength is drawn. `source` changes nothing.
 - The latest feeling wins and holds until the next one: say `neutral` when it should fade. When the socket that said it
-  closes, she goes back to neutral after 12 s, unless a voice sender is there again by then.
-- Say it once, on change. A label nobody knows is left out, with a line in the log.
+  closes, she goes back to neutral after 12 s, unless a feeling is said again by then, on any socket. The same goes for
+  what she does (`context`), which goes back to `idle`.
+- Say it once, on change, and once more after a new connection: the same feeling said again goes on without a break. A
+  label nobody knows is left out, with a line in the log.
 
 `mood.Mood` eases the strength (a start is there at once, sadness sinks in) and shows it a little weaker or stronger each
 time. Her body gets `{"type": "mood", "label", "strength", "state"}` through `command()`, every page the same on `/live`.
@@ -202,7 +204,7 @@ is complete for any VRM. The recorder uses the same module.
 | `look(stage)` | once she is loaded | her materials, before the light is applied |
 | `dress(stage)` | once, after the light | what else she wears; may be async. `stage.how.lite` and `stage.lockstep` say how she is drawn |
 | `pose(stage, hips)` | each frame | a last word on her pose |
-| `face(dt, blink, eyesAt, front, aim, feeling)` | each frame | her face in place of the stage's: resting, and what she feels. `feeling` (not in the recorder) has `amounts` (0 to 1 for each label), `life(key, low, high)`, `beat`, `swell`, `side`, `talking`, `opened`, `picked` |
+| `face(dt, blink, eyesAt, front, aim, feeling)` | each frame | her face in place of the stage's: resting, and what she feels. `feeling` (not in the recorder) has `amounts` (0 to 1 for each label), `life(key, low, high)`, `beat`, `swell`, `side`, `talking`, `opened`, `picked`, `caught` (tired lids sank and are caught), `state` (what she does) |
 | `before()`, `after(dt)` | each frame, round the springs | cloth |
 | `draw(camera)` | before each picture | passes of its own |
 | `lights` | (a constant) | `[{label, run()}]` in place of the panel's lights |
@@ -255,8 +257,8 @@ shoulders answering; her head turns, nods and tilts to a new place every few sec
 shift in three she lifts the foot she has left and puts it down a few centimetres on. Otherwise a foot on the floor
 stays where it stands.
 
-Her arms are `holds.Carriage` (`starforge/live/holds.py`): eleven ways to hold herself, from hanging loose to a hand on
-her hip, clasped before or behind her, or at her chin or hair. Each is given as places on her body and measured on the
+Her arms are `holds.Carriage` (`starforge/live/holds.py`): thirteen ways to hold herself, from hanging loose to a hand on
+her hip, clasped before or behind her, folded, or at her chin, cheeks or hair. Each is given as places on her body and measured on the
 rig's own skin, so it fits any humanoid. She changes at uneven moments; a hand goes round her, not through her; an act
 frees the arm it needs, a walk both. A `mood` command (`label`, `strength`, `state`) weighs which hold she takes and
 sets her bearing, breath, restlessness and pace; speaking moves her hands now and then, listening brings a rare nod.

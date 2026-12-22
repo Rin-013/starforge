@@ -55,7 +55,7 @@ STROLL = web.AppKey("stroll", object)
 VOICE = web.AppKey("voice", Voice)
 SENDERS = web.AppKey("senders", set)  # who may hand over her voice
 MOOD = web.AppKey("mood", Mood)
-FELT = web.AppKey("felt", dict)  # by: who holds what she feels, while any of them is there; told: what was told of it last
+FELT = web.AppKey("felt", dict)  # feeling, context: whose socket said the last one; told: what was told of it last
 BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
@@ -247,16 +247,19 @@ async def _tell(clients: set, message: str | bytes) -> None:
 
 
 def _hear_mood(app: web.Application, message: dict, ws) -> None:
-    app[MOOD].hear(message, time.monotonic())
-    app[FELT]["by"] = {ws}
+    try:
+        app[MOOD].hear(message, time.monotonic())
+    except (ValueError, TypeError, OverflowError):
+        log.warning("not a feeling or context she knows, ignored")  # never what it held
+    else:
+        app[FELT][message["type"]] = ws
 
 
 def _gone(app: web.Application, ws) -> None:
-    by = app[FELT]["by"]
-    if ws in by:
-        by.remove(ws)
-        if not by:
-            app[MOOD].left(time.monotonic())
+    for kind in ("feeling", "context"):
+        if app[FELT].get(kind) is ws:
+            del app[FELT][kind]
+            app[MOOD].left(kind, time.monotonic())
 
 
 def _mood(app: web.Application) -> dict:
@@ -333,17 +336,19 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
                         await _tell(app[CLIENTS], app[STROLL].told())
                     continue
                 if cmd.get("type") in ("feeling", "context"):
-                    try:
-                        _hear_mood(app, cmd, ws)
-                    except (ValueError, TypeError):
-                        log.warning("not a feeling or context she knows, ignored")
+                    _hear_mood(app, cmd, ws)
+                    continue
+                if cmd.get("type") == "mood":  # the stage's own word to her body
                     continue
                 if app[WORLD] and cmd.get("type") in STEER:  # the page takes her walk over
                     for message in app[WORLD][0].steered():
                         app[WORLD][1].put_nowait(message)
                 if cmd.get("type") in (*STEER, "look"):
                     app[STROLL].steered(cmd)
-                app[SOURCE].command(cmd)
+                try:
+                    app[SOURCE].command(cmd)
+                except (KeyError, ValueError, TypeError, OverflowError) as e:
+                    log.warning("not a whole command, ignored: %s", type(e).__name__)
     finally:
         app[CLIENTS].discard(ws)
         _gone(app, ws)
@@ -357,8 +362,6 @@ async def _voice(request: web.Request) -> web.WebSocketResponse:
     ws = web.WebSocketResponse(timeout=1)
     await ws.prepare(request)
     senders.add(ws)
-    request.app[MOOD].back()
-    request.app[FELT]["by"].add(ws)  # it holds what she feels too: one that comes back may do so before its old socket is gone
     wrong = False
     try:
         async for msg in ws:
@@ -423,7 +426,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
     app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE], app[SENDERS] = factory, factory(), set(), {}, Voice(), set()
-    app[MOOD], app[FELT] = Mood(random.getrandbits(32)), {"by": set()}
+    app[MOOD], app[FELT] = Mood(random.getrandbits(32)), {}
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)
