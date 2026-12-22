@@ -55,6 +55,7 @@ export function openFeeling(vrm, wake) {
     side: 1,  // the side a lopsided look leans to: 1 her left, -1 her right. Drawn anew for each feeling
     picked: 0,  // how much of her face an expression chosen in the panel has taken over: it wins (atelier.js)
     talking: 0,  // 1 while she talks
+    opened: 0,  // how far her voice opens her mouth now, 0..1
     often: 1, slow: 1, wander: 1,
     get beat() { return beat; },  // 0..1: a syllable she stresses, as brows go with it
     get swell() { return swell; },  // 0..1: now and then a feeling wells up for a moment
@@ -139,10 +140,11 @@ export function openFeeling(vrm, wake) {
       swell = damp(swell, swelling, swelling ? 5 : 2, dt);
       // -- her voice: a stressed syllable now and then lifts her brows; the end of a phrase is where people blink
       self.talking = mouth?.talking ?? 0;
+      self.opened = Math.min(mouth?.opened ?? 0, 1);
       const stress = mouth?.stress ?? 0;
       if (stress > 0.16 && !loud && clock > rested) {
         beating = clamp(2.2 * stress, 0.4, 1) * (0.6 + 0.4 * rand());
-        rested = clock + 0.5 + rand() * 1.8;
+        rested = clock + 0.4 + rand() * 1.4;
       } else if (stress < 0.06) beating = 0;
       loud = stress > 0.16;
       beat = damp(beat, beating, beating > beat ? 16 : 5, dt);
@@ -182,11 +184,12 @@ export function openFeeling(vrm, wake) {
         }
         if (e.expressionName === 'surprised') w += 0.12 * beat * (1 - self.picked);
         manager.setValue(e.expressionName, w);
-        taken += e.weight * closing;
+        taken += 0.6 * e.weight * closing;
       }
     },
     // The last word on her lids: they hang as she feels, a blink closes what is still open, and a chosen expression that
-    // shuts her eyes itself is not shut twice. Half-shut eyes of the plain mix are opened again: her lids are ours.
+    // shuts her eyes itself is not shut twice. Eyes half shut by the plain mix are
+    // opened again by most of it.
     close(blink, chosen) {
       if (!lid) return;
       let shut = 0;

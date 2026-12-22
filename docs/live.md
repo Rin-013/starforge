@@ -129,7 +129,8 @@ moves with it on every open page. Nothing is answered. Every message is JSON:
 
 - `at` is the moment the piece's first sample is heard, in seconds since 1970 (Python's `time.time()`, with the sound
   card's delay in it); left out, the piece follows the one before. An error of 0.03 s either way and a slow drift do no harm.
-- Hand a piece over at least 0.05 s before it sounds: the mouth is then with the sound. With pieces handed over only as
+- Hand a piece over at least 0.05 s before it sounds: the mouth is then with the sound. The first piece of a line may come as
+  its sound begins: her mouth opens on the next picture and is on time from there. With pieces handed over only as
   they are played she follows, about 0.1 s late. After a late piece she is back on time within about a second; one that comes
   more than 0.4 s late is not shown.
 - A piece may last ten seconds at most (a tenth is best) and be dated a minute from now at most. What is wrong is left out,
@@ -138,8 +139,9 @@ moves with it on every open page. Nothing is answered. Every message is JSON:
   has no vowels.
 - `hush` when she is cut off: what was not heard yet is forgotten and her mouth closes. Send no piece of the old speech after
   it: that would open her mouth again. At a normal end send nothing; a `hush` with the last piece would cut it off.
-- When the sender that spoke last goes, her mouth closes too, so keep the socket open while she speaks. One sender at a time:
-  the sounds of two would be mixed. When the server stops, the next send fails: connect again.
+- When the sender that spoke last goes, her mouth closes too, so keep the socket open while she speaks; it may stay open
+  for hours and be silent. Of several senders who speak at once the one whose line began last is heard (a line begins after
+  0.3 s of nothing); the others are left out until it is over. When the server stops, the next send fails: connect again.
 
 ```python
 async with aiohttp.ClientSession() as http, http.ws_connect("ws://127.0.0.1:8791/voice") as stage:
@@ -152,6 +154,38 @@ VRM has (`aa ih ou ee oh`). While she talks, what an expression holds of those f
 keeps its eyes, cheeks and corners and her lips still meet; a quarter of a second after her last sound it is whole again. Her
 head goes a little with the syllables she stresses (`web/mouth.js`). A sound is let go of as soon as its shapes are made: it is not kept, logged or passed on.
 The recorder's picture has no voice in it.
+
+### Her feelings
+
+Whoever speaks for her may say what she feels and what she does, on `/voice` beside the sound, or on `/live` as any other
+command:
+
+```
+{"type": "feeling", "label": "sassy", "intensity": 0.62, "source": "turn"}
+{"type": "context", "state": "speaking"}
+```
+
+- `label` is one of `neutral happy excited sassy sad angry surprised thinking tired`, `state` one of
+  `idle listening thinking speaking`. `intensity` is 0 to 1; left out, a middle strength is drawn. `source` changes nothing.
+- The latest feeling wins and holds until the next one: say `neutral` when it should fade. When the socket that said it
+  closes, she goes back to neutral after 12 s, unless a voice sender is there again by then.
+- Say it once, on change. A label nobody knows is left out, with a line in the log.
+
+`mood.Mood` eases the strength (a start is there at once, sadness sinks in) and shows it a little weaker or stronger each
+time. Her body gets `{"type": "mood", "label", "strength", "state"}` through `command()`, every page the same on `/live`.
+In her face (`web/feeling.js`) a feeling is never a fixed picture: each part of it wanders, now and then it wells up, her
+lids hang, she blinks more or less often and more or less quickly, and her eyes have the habits of it (thinking looks away
+and comes back; a surprise widens and settles within two seconds; tired lids sink and are caught). While she talks, a
+syllable she stresses now and then lifts her brows, and she blinks where a phrase ends. No feeling is ever guessed from
+words or sound.
+
+Who has which part of her face, from the bottom up:
+
+1. her resting face, and the smile that comes with a raised hand: they give way to a feeling;
+2. what she feels: drawn by the plug-in, or as a plain mix of the presets `happy angry sad relaxed surprised`;
+3. an expression picked in the panel or by the host: while it is picked, it wins over both;
+4. her lids: as low as she feels, and a blink on top. What an expression shuts by itself is not shut twice;
+5. her mouth while she talks: the five mouth shapes are her voice's alone.
 
 ### A plug-in
 
@@ -168,7 +202,7 @@ is complete for any VRM. The recorder uses the same module.
 | `look(stage)` | once she is loaded | her materials, before the light is applied |
 | `dress(stage)` | once, after the light | what else she wears; may be async. `stage.how.lite` and `stage.lockstep` say how she is drawn |
 | `pose(stage, hips)` | each frame | a last word on her pose |
-| `face(dt, blink, eyesAt, front, aim)` | each frame | her resting face in place of the stage's |
+| `face(dt, blink, eyesAt, front, aim, feeling)` | each frame | her face in place of the stage's: resting, and what she feels. `feeling` (not in the recorder) has `amounts` (0 to 1 for each label), `life(key, low, high)`, `beat`, `swell`, `side`, `talking`, `opened`, `picked` |
 | `before()`, `after(dt)` | each frame, round the springs | cloth |
 | `draw(camera)` | before each picture | passes of its own |
 | `lights` | (a constant) | `[{label, run()}]` in place of the panel's lights |

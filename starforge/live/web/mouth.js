@@ -51,7 +51,7 @@ export function openMouth(vrm, wake) {
     if (SHAPES.includes(e.expressionName)) continue;
     e.overrideMouth = 'none';
     const share = holds(e);
-    if (Math.max(...share) > 0.05) worn.push([e, share]);
+    if (Math.max(...share) > 0.15) worn.push([e, share]);
   }
   const shapes = SHAPES.map((name) => manager.getExpression(name)), weights = [0, 0, 0, 0, 0];
   let tracks = [], talk = 0, shut = PAUSE, stress = 0, usual = 0;
@@ -60,6 +60,7 @@ export function openMouth(vrm, wake) {
     worn,
     get stress() { return stress - usual; },  // how much more than usual this syllable opens her mouth
     get talking() { return talk; },
+    get opened() { return talk * weights.reduce((sum, w) => sum + w, 0); },
     get quiet() { return shut; },  // s since her lips met
     hear({ at, every, shapes, fresh }) {
       if (fresh) tracks = [];  // another voice speaks now
