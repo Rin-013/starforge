@@ -10,6 +10,7 @@ export const CAMS = {
   portrait: { fov: 17, dist: 1.42, height: 1.38, lookY: 1.357 },
   // one with a yaw (degrees, her left positive) stands that far round her and goes wherever she goes: a plug-in's own
 };
+const EASE = 2.5;  // per second: how fast a camera comes after her; one that shows under a metre either way comes faster
 const LEVEL = { yaw: 0, pitch: 0, lift: 0, zoom: 1 };
 const { clamp, DEG2RAD: RAD } = THREE.MathUtils;
 
@@ -42,7 +43,8 @@ export function stageCamera(camera, name) {
         goalPos.set(her.x * 0.85, cam.height, her.z + cam.dist);
         if (cam.yaw !== undefined) goalPos.set(her.x, cam.height, her.z).addScaledVector(out.set(Math.sin(cam.yaw * RAD), 0, Math.cos(cam.yaw * RAD)), cam.dist);
       }
-      const k = snap ? 1 : 1 - Math.exp(-2.5 * dt);
+      const shown = cam.pos ? 1 : Math.tan((cam.fov / 2) * RAD) * cam.dist * self.turned.zoom;  // m from her to the frame's edge
+      const k = snap ? 1 : 1 - Math.exp(-EASE * Math.max(1, 1 / shown) * dt);
       pos.lerp(goalPos, k);
       look.lerp(goalLook, k);
       snap = false;

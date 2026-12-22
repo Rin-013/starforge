@@ -3,7 +3,7 @@
 // a plain button, so Tab, Enter and a screen reader work; the letters and digits below work with the dock hidden too.
 const LINGER = 3000;  // ms the dock stays after the pointer last moved
 const STYLE = `
-#dock { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column-reverse;
+#dock { position: fixed; left: 0; right: 0; bottom: 18px; margin: 0 auto; width: fit-content; display: flex; flex-direction: column-reverse;
   align-items: center; gap: 8px; max-width: calc(100vw - 24px); font: 500 13px/1.3 system-ui, "Segoe UI", sans-serif; color: #e8ebff;
   transition: opacity .35s; }
 #dock.away { opacity: 0; pointer-events: none; }
@@ -26,9 +26,10 @@ body[data-panel=hidden] #dock { display: none; }
 #dock kbd { font: inherit; font-size: 11px; opacity: .6; margin-left: 6px; }
 #stats { position: fixed; left: 14px; top: 12px; margin: 0; padding: 7px 11px; border-radius: 10px; background: rgb(17 20 42 / .78);
   color: #d5dbfa; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; pointer-events: none; }
+@media (hover: none) { #dock kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { #dock, #dock button { transition: none; } }`;
 
-const words = (name) => {  // hold_out_hand, artistCry2 -> Hold out hand, Artist cry 2
+const words = (name) => {  // hold_out_hand, bigSmile2 -> Hold out hand, Big smile 2
   const s = name.replaceAll('_', ' ').replace(/([a-z])([A-Z0-9])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
   return s[0].toUpperCase() + s.slice(1);
 };
@@ -66,7 +67,10 @@ export function openPanel(api, choice) {
   const act = (a) => () => api.command({ type: 'act', name: a.name });
   if (acts.length) keys.set('KeyM', act(acts[0]));
   const nextCamera = () => api.camera(api.cams[(api.cams.indexOf(api.view.name) + 1) % api.cams.length]);
-  keys.set('Space', () => api.command({ type: 'stop' }));
+  keys.set('Space', () => {
+    api.command({ type: 'stop' });
+    for (const a of acts) api.command({ type: 'stop_act', name: a.name });
+  });
 
   const sheets = {
     Move: row('Acts', acts.map((a, i) => button(words(a.name), { key: digit(i), run: act(a), title: a.description })))
@@ -80,7 +84,7 @@ export function openPanel(api, choice) {
         run: () => api.setBackground(name), pressed: () => api.background === name, title: name === 'clear' ? 'See-through, for OBS' : '' })))),
     Stage: row('Light', [...api.lights.map((label, i) => button(label, { run: () => api.setLight(i), pressed: () => api.light === i })),
       button('Next', { key: 'KeyL', run: () => api.setLight((api.light + 1) % api.lights.length) })])
-      .concat(row('Her', api.options.map((o) => button(o.label, { key: o.key, run: () => { o.run(); api.wake(); refresh(); }, pressed: o.on }))))
+      .concat(row('Her', api.options.map((o) => button(o.label, { key: o.key, run: () => api.option(o), pressed: o.on }))))
       .concat(row('Quality', [['auto', 'Auto'], ['lite', 'Light']].map(([name, label]) => button(label, {
         run: () => api.quality !== name && api.setQuality(name), pressed: () => api.quality === name,
         title: name === 'lite' ? 'Fewer pixels, no glow, no cast shadow' : '' }))))
@@ -147,12 +151,15 @@ export function openPanel(api, choice) {
   }
   for (const news of ['pointermove', 'pointerdown', 'keydown']) addEventListener(news, stir, { passive: true });
 
+  // A clicked button lets go of the keyboard: Space is hers again and the dock may fade. One pressed by key keeps it.
+  dock.addEventListener('click', (e) => e.detail && document.activeElement.blur());
+
   const turns = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.09], ArrowDown: [0, -0.09] };
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     if (e.code === 'Escape' && open) return show(open);
     if (e.code === 'Space' && e.target.closest?.('button')) return;  // it presses the button it is on
-    const run = keys.get((e.shiftKey ? '+' : '') + e.code);
+    const run = keys.get((e.shiftKey ? '+' : '') + e.code.replace(/^Numpad(?=\d)/, 'Digit'));
     if (run && !e.repeat) run();
     else if (turns[e.code]) api.view.turn(...turns[e.code]);
     else if (e.key === '+' || e.key === '=') api.view.zoom(0.92);

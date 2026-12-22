@@ -18,7 +18,8 @@ One git-ignored file in the project folder (where you start it), `live.local.jso
 - `data`: a private folder for local data (never committed). A `look.json` in it sets how she is drawn (her shade
   colours, ink lines, rim light, the limit on the room's light, the drawing scale; the keys are listed at the top of
   `starforge/live/web/look.js`). Without it she is drawn as her model file says.
-- `port`: the HTTP port; the server binds to 127.0.0.1 only.
+- `port`: the HTTP port; the server binds to 127.0.0.1 only, and refuses a page of any other website that asks it for
+  her files or her stream.
 - `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
 - `room` (optional): a floor plan of your own in place of `starforge/live/room.json`: where she may walk, and the spots.
 - `look` (optional): a look file kept outside the data folder.
@@ -36,13 +37,14 @@ Then open `http://127.0.0.1:<port>/`.
 ## The Atelier
 
 Click the floor and she walks there. Drag to turn round her, drag with the right button (or Shift) to go up and down,
-turn the wheel to come nearer. The panel at the foot of the page fades when the mouse rests; Tab reaches every control.
+turn the wheel (or spread two fingers) to come nearer. The panel at the foot of the page fades when the mouse rests; Tab reaches every control.
 
 | Key | What it does |
 |---|---|
 | K | pause, resume |
 | H | roam (she goes from spot to spot on her own) or stay |
-| 1 to 9, Space | her acts, stop |
+| 1 to 9 | her acts |
+| Space | stop: she ends her act and comes to a stand |
 | M | the first of her acts, a wave |
 | Shift + 1 to 9 | her expressions (those of her model); the same again takes it off |
 | C, Home | next camera; the camera level again |
@@ -52,8 +54,9 @@ turn the wheel to come nearer. The panel at the foot of the page fades when the 
 
 Cameras are `wide`, `follow` (keeps her framed, full body), `close` (waist up) and `portrait`. The background is the
 room, plain, or clear (see-through, for OBS). Quality `lite` draws fewer pixels with no glow, no cast shadows and smaller
-textures. The browser remembers each choice; the address may set `cam`, `background`, `quality`, `light` and `panel`
-(`hidden`) instead.
+textures. The browser remembers these choices, the light, roam, a plug-in's switches, the frame stats and a hidden panel;
+her expression and your own turn and zoom start fresh. The address may set `cam`, `background`, `quality`, `light` and
+`panel` (`hidden`) instead.
 
 The page draws a picture only when she has moved, and for four seconds after, while hair and cloth come to rest. Paused,
 it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
@@ -67,10 +70,10 @@ is complete for any VRM. The recorder uses the same module.
 
 | Export | Called | For |
 |---|---|---|
-| `direct` | (a constant) | `true`: draw straight to the page, without glow and darkened corners |
+| `direct` | (a constant) | `true`: draw straight to the page, without glow and darkened corners, and no finer than the screen |
 | `cams` | (a constant) | more cameras, or others under the same names (`camera.js` shows the shape) |
 | `loader(loader)` | before her file is read | plug-ins of the GLTF loader |
-| `room({scene, renderer})` | once | a room in place of the drawn one: `{group, update(dt, camera)}` |
+| `room({scene, renderer, how})` | once | a room in place of the drawn one: `{group, update(dt, camera)}` |
 | `look(stage)` | once she is loaded | her materials, before the light is applied |
 | `dress(stage)` | once, after the light | what else she wears; may be async. `stage.how.lite` and `stage.lockstep` say how she is drawn |
 | `pose(stage, hips)` | each frame | a last word on her pose |

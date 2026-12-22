@@ -9,21 +9,23 @@ import { CAMS } from './camera.js';
 import { dropCopies, joinStill, limitPictures } from './still.js';
 
 const KEY = 'atelier';
-const address = new URLSearchParams(location.search);
-const kept = (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
+const address = () => new URLSearchParams(location.search);  // read each time: a plug-in may write there too
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const given = address(), kept = read();
 export const choice = {
-  get: (name, fallback) => address.get(name) ?? kept[name] ?? fallback,
+  get: (name, fallback) => ({ true: true, false: false })[given.get(name)] ?? given.get(name) ?? kept[name] ?? fallback,
   set(name, value) {
     kept[name] = value;
-    if (address.has(name)) {  // the address would win over it at the next load
-      address.set(name, value);
-      history.replaceState(null, '', `?${address}`);
+    const now = address();
+    if (now.has(name)) {  // the address would win over it at the next load
+      now.set(name, value);
+      history.replaceState(null, '', `?${now}`);
     }
-    try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* a browser that keeps nothing */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...read(), [name]: value })); } catch { /* a browser that keeps nothing */ }
   },
 };
 
-const BUDGET = { auto: 8.3e6, lite: 1.6e6, direct: 3.7e6 };  // pixels drawn at most: 1920x1080 twice as fine, or 2560x1440 as it is
+const BUDGET = { auto: 8.3e6, lite: 1.6e6, direct: 3.7e6 };  // pixels drawn at most: 1920x1080 twice as fine, or for a plug-in's direct picture 2560x1440 as it is
 const AWAKE = 4200;  // ms drawn on after the last news, while hair and cloth come to rest
 const GAP = 9.5;  // ms: two pictures are never closer (she moves 60 times a second)
 const LIGHTS = [['Night', 1], ['Bright', 1.6], ['Low', 0.55]];
@@ -45,8 +47,8 @@ export async function openAtelier(stage) {
   let pixels = 0;
   function fit() {
     const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
-    const budget = how.lite ? BUDGET.lite : how.direct ? BUDGET.direct : BUDGET.auto;
-    const fine = how.lite || how.direct ? devicePixelRatio : Math.max(devicePixelRatio, look.scale ?? 1);
+    const budget = how.lite ? BUDGET.lite : extra.direct ? BUDGET.direct : BUDGET.auto;
+    const fine = how.lite || extra.direct ? devicePixelRatio : Math.max(devicePixelRatio, look.scale ?? 1);
     const ratio = Math.min(fine, Math.sqrt(budget / (w * h)));
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h);
@@ -126,8 +128,13 @@ export async function openAtelier(stage) {
     }
   }
 
+  // ---- what the plug-in lets her change, as it was left ----
+  const options = extra.options ?? [], worn = choice.get('options', {});
+  for (const o of options) if (o.on() !== (worn[o.label] ?? o.on())) o.run();
+
   // ---- the frames: a page nobody can see hears and draws nothing ----
-  let wanted = false;
+  const note = document.getElementById('note');
+  let wanted = false, met = false;
   async function join() {
     if (wanted || document.hidden) return;
     wanted = true;
@@ -139,13 +146,17 @@ export async function openAtelier(stage) {
       state = msg;
       tell();
     });
-    if (choice.get('roam', false) && !about.mind) stage.send({ type: 'roam', on: true });
     const again = () => {
       wanted = false;
+      if (!document.hidden) note.textContent = 'The stage server does not answer. Trying again.';
       setTimeout(join, 1000);
     };
-    if (socket.readyState === WebSocket.CLOSED) again();  // the server is not there yet
-    else socket.addEventListener('close', again);
+    if (socket.readyState === WebSocket.CLOSED) return again();  // the server is not there yet
+    note.textContent = '';
+    socket.addEventListener('close', again);
+    // Once only: a page that comes back takes the stage as it finds it, someone else may have chosen since.
+    if (!met && choice.get('roam', false) && !about.mind) stage.send({ type: 'roam', on: true });
+    met = true;
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) socket?.close();
@@ -153,7 +164,7 @@ export async function openAtelier(stage) {
   });
 
   const api = {
-    about, view, cams: Object.keys(CAMS), lights: lights.map((l) => l.label), faces, options: extra.options ?? [], seen, wake,
+    about, view, cams: Object.keys(CAMS), lights: lights.map((l) => l.label), faces, options, seen, wake,
     spots: Object.keys(roomDesc.spots ?? {}),
     get state() { return state; },
     get face() { return faceNow; },
@@ -182,6 +193,12 @@ export async function openAtelier(stage) {
       wake();
       tell();
     },
+    option(o) {
+      o.run();
+      choice.set('options', Object.fromEntries(options.map((each) => [each.label, each.on()])));
+      wake();
+      tell();
+    },
     setLight(i) {
       choice.set('light', i);
       light(i);
@@ -200,16 +217,26 @@ export async function openAtelier(stage) {
     },
   };
 
-  // ---- the mouse: drag turns, wheel zooms, a click on the floor walks her there ----
+  // ---- the mouse: drag turns, wheel or two fingers zoom, a click on the floor walks her there ----
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+  const [wide, deep] = roomDesc.size ?? [Infinity, Infinity], fingers = new Map();
+  const span = () => { const [a, b] = fingers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
   let drag = null;
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (drag || e.button === 1) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, lift: e.button === 2 || e.shiftKey };
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (fingers.size === 2 && fingers.has(e.pointerId)) {
+      const before = span();
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      view.zoom(before / Math.max(span(), 1));
+      drag = null;
+      return wake();
+    }
     if (drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.far += Math.abs(dx) + Math.abs(dy);
@@ -220,14 +247,20 @@ export async function openAtelier(stage) {
     wake();
   });
   canvas.addEventListener('pointerup', (e) => {
+    fingers.delete(e.pointerId);
     if (drag?.id !== e.pointerId) return;
     const click = drag.far < 5 && !drag.lift;
     drag = null;
     if (!click) return;
     ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
-    if (ray.ray.intersectPlane(floor, hit)) api.command({ type: 'walk_to', x: -hit.x, y: hit.z });
+    if (!ray.ray.intersectPlane(floor, hit)) return;
+    if (room.group.visible && (Math.abs(hit.x) > wide / 2 || Math.abs(hit.z) > deep / 2)) return;  // a wall: the floor there is behind it
+    api.command({ type: 'walk_to', x: -hit.x, y: hit.z });
   });
-  canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('pointercancel', (e) => {
+    fingers.delete(e.pointerId);
+    drag = null;
+  });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     view.zoom(Math.exp(e.deltaY * 0.001));
@@ -242,6 +275,8 @@ export async function openAtelier(stage) {
   fit();
   addEventListener('resize', fit);
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));  // the pictures are gone (dropCopies)
+  // Left for another page, Chrome keeps this one for its Back button with all it holds on the card: let go of that now.
+  addEventListener('pagehide', () => renderer.forceContextLoss());
   renderer.info.autoReset = false;
   const target = composer?.renderTarget2 ?? null;
   renderer.setRenderTarget(target);  // a shader is built for where it draws

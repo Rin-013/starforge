@@ -87,7 +87,7 @@ async function avatar() {
 const coming = avatar();
 
 // ---- the room ----
-const room = extra.room ? await extra.room({ scene, renderer }) : buildRoom(scene, roomDesc, renderer);
+const room = extra.room ? await extra.room({ scene, renderer, how }) : buildRoom(scene, roomDesc, renderer);
 
 const vrm = await coming;
 const V0 = vrm.meta.metaVersion === '0';
@@ -110,9 +110,9 @@ scene.add(vrm.scene);
 await extra.dress?.(stage);
 if (!LOCKSTEP) {  // the two near cameras are set for a head at 1.31 m: they rise to hers
   const taller = vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3()).y - 1.31;
-  for (const near of [CAMS.close, CAMS.portrait]) {
-    near.height += taller;
-    near.lookY += taller;
+  for (const near of ['close', 'portrait'].filter((name) => !extra.cams?.[name])) {
+    CAMS[near].height += taller;
+    CAMS[near].lookY += taller;
   }
 }
 const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');

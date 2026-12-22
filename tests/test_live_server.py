@@ -262,6 +262,44 @@ def test_roaming_she_is_sent_on_only_after_she_has_stood():
     assert sent[0][0] >= 39 and sent[0][1] != first["spot"]
 
 
+def test_a_swaying_stand_is_a_stand():
+    """Her weight shifts carry her hips a few centimetres, faster at times than a slow step: she is sent on all the same."""
+    stroll = server.Stroll({"spots": {"a": {}, "b": {}}})
+    stroll.switch({"type": "roam", "on": True})
+    sent = [k / 60 for k in range(60 * 60) if stroll.next((0.04 * np.sin(k / 60 * 4.0), 0), 1 / 60)]
+    assert max(np.diff(sent)) < server.Stroll.STAND[1] + 0.1
+
+
+def test_a_page_that_joins_a_paused_stage_is_given_her_last_frame(tmp_path):
+    async def body(client, made):
+        ws = await client.ws_connect("/live")
+        while (await ws.receive(2)).type != WSMsgType.BINARY:
+            pass
+        await ws.send_str(json.dumps({"type": "pause", "on": True}))
+        await asyncio.sleep(0.3)
+        late = await client.ws_connect("/live")
+        heard = [await late.receive(2) for _ in range(3)]
+        assert [m.type for m in heard] == [WSMsgType.TEXT, WSMsgType.TEXT, WSMsgType.BINARY]
+        assert abs(contract.unpack(heard[2].data, 2).time - made[0].time) < 1e-5
+
+    _run(tmp_path, body, tick=True)
+
+
+def test_a_page_of_another_site_is_refused(tmp_path):
+    async def body(client, made):
+        own = f"http://{client.host}:{client.port}"
+        for headers in ({}, {"Origin": own}, {"Host": f"localhost:{client.port}"}):
+            assert (await client.get("/stage.json", headers=headers)).status == 200, headers
+        await (await client.ws_connect("/live", headers={"Origin": own})).close()
+        for headers in ({"Origin": "https://site.example"}, {"Origin": "null"}, {"Host": "site.example"},
+                        {"Origin": "http://site.example", "Host": "site.example"}):
+            for path in ("/stage.json", "/avatar.vrm", "/live", "/step"):
+                assert (await client.get(path, headers=headers)).status == 403, (path, headers)
+        assert len(made) == 1  # nobody else's /step built a source
+
+    _run(tmp_path, body)
+
+
 def test_factory_is_a_dotted_name():
     assert server.load_factory("starforge.live.posecheck.PoseCheck")().bones[0] == "hips"
     assert server.load_factory() is not None

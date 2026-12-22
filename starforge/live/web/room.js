@@ -748,11 +748,12 @@ function tank(r, lights, anim) {
     g.add(j);
   }
   const light = new THREE.PointLight('#5fd8ff', 1.2, 3.6, 2);
+  const tint = light.color.clone();
   light.position.set(cx - 0.6, base + 0.7, cz);
   lights.push(light);
   blob(g, cx, cz, w + 0.3, d + 0.3, 0.5);
   anim.push((t) => {
-    light.intensity = 1.2 + 0.15 * Math.sin(t * 0.8);
+    light.color.copy(tint).multiplyScalar(1 + 0.125 * Math.sin(t * 0.8));  // its strength is the light choice's to set
     for (const q of jellies) {
       const ph = t * q.speed + q.phase, pulse = 0.5 + 0.5 * Math.sin(ph * 3);
       q.j.position.set(q.home.x + Math.sin(ph * 0.7) * 0.03, q.home.y + Math.sin(ph) * 0.1, q.home.z + Math.cos(ph * 0.6) * 0.03);

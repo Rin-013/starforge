@@ -9,6 +9,8 @@ Any other text message from a client goes to the source's command(), but for the
 (Stroll). Both are for a stage nobody else steers: with a mind they are ignored. Every page hears them in a
 {"type": "stage"} message. With no page open and no mind the shared source rests.
 
+It answers this machine's own pages only: another website open in the same browser can reach 127.0.0.1 too (_ours).
+
 With a mind in the settings the shared source is also joined to it (world.py): the mind chooses what she does.
 """
 
@@ -64,6 +66,16 @@ def _look(path: Path | None) -> Callable:
     return handler
 
 
+@web.middleware
+async def _ours(request: web.Request, handler: Callable) -> web.StreamResponse:
+    """Refuses a page of another site: one that calls her by its own name (a name made to point here), or that a
+    browser says came from elsewhere (a WebSocket is not kept to its own site by the browser)."""
+    if request.host.split(":")[0] not in ("127.0.0.1", "localhost") \
+            or request.headers.get("Origin", f"http://{request.host}") != f"http://{request.host}":
+        raise web.HTTPForbidden()
+    return await handler(request)
+
+
 def _parse(text: str) -> dict | None:
     """A client's text message as a command dict, or None (logged) if it is not one."""
     try:
@@ -81,10 +93,12 @@ class Stroll:
     seconds) and is then sent to another of the room's spots, by the same command a page sends."""
 
     STAND = (4.0, 9.0)
+    SWAY = 0.1  # m: standing, her hips stay this near one place, though they sway faster than a slow step
 
     def __init__(self, room: dict) -> None:
         self.spots, self.roam, self.paused = list(room.get("spots", {})), False, False
-        self.stood, self.wait, self.at, self.last = 0.0, 0.0, None, None
+        self.stood, self.wait, self.at, self.place = 0.0, 0.0, None, (math.inf, 0.0)
+        self.frame = None  # the last one sent: what a page that joins a paused stage shows
 
     def told(self) -> str:
         return json.dumps({"type": "stage", "paused": self.paused, "roam": self.roam})
@@ -100,8 +114,9 @@ class Stroll:
     def next(self, pos, dt: float) -> dict | None:
         """The command that sends her on, once she has stood still long enough."""
         here = (float(pos[0]), float(pos[1]))
-        moved = self.last is not None and math.dist(here, self.last) > 0.05 * dt  # 5 cm a second is standing
-        self.last, self.stood = here, 0.0 if moved else self.stood + dt
+        if math.dist(here, self.place) > self.SWAY:
+            self.place, self.stood = here, 0.0
+        self.stood += dt
         if not self.roam or self.stood <= self.wait or len(self.spots) < 2:
             return None
         self.at = random.choice([s for s in self.spots if s != self.at])
@@ -150,7 +165,7 @@ async def _ticker(app: web.Application) -> None:
             elif on := stroll.next(frame.root_position, dt):
                 source.command(on)
             look, told = _gaze(source, told)
-            data = contract.pack(frame)
+            data = stroll.frame = contract.pack(frame)
             if look:
                 await _tell(clients, look)
             await _tell(clients, data)
@@ -166,6 +181,8 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     if look := _gaze(app[SOURCE], None)[0]:  # she is looking at something as this page joins
         await ws.send_str(look)
     await ws.send_str(app[STROLL].told())
+    if app[STROLL].paused and app[STROLL].frame:
+        await ws.send_bytes(app[STROLL].frame)
     app[CLIENTS].add(ws)
     try:
         async for msg in ws:
@@ -211,7 +228,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     look: the avatar's look settings (web/look.js reads them); without the file she is drawn as her model says.
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
-    app = web.Application()
+    app = web.Application(middlewares=[_ours])
     app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))

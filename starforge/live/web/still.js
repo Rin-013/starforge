@@ -51,22 +51,28 @@ export function joinStill(room, run) {
 }
 
 // The decoded pictures her materials draw with: Map of source -> its textures.
-function pictures(root) {
+function pictures(objects) {
   const found = new Map();
-  root.traverse((o) => {
+  for (const o of objects) {
     for (const m of [o.material ?? []].flat()) {
       for (const t of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) {
         if (!t?.isTexture || !(t.source.data instanceof ImageBitmap)) continue;
         found.has(t.source) ? found.get(t.source).add(t) : found.set(t.source, new Set([t]));
       }
     }
-  });
+  }
+  return found;
+}
+
+function all(root) {
+  const found = [];
+  root.traverse((o) => found.push(o));
   return found;
 }
 
 // Light quality: no picture wider or higher than most, made smaller before the card ever sees it.
 export async function limitPictures(root, most) {
-  for (const [source, textures] of pictures(root)) {
+  for (const [source, textures] of pictures(all(root))) {
     const whole = source.data, scale = most / Math.max(whole.width, whole.height);
     if (scale >= 1) continue;
     source.data = await createImageBitmap(whole, { resizeWidth: Math.round(whole.width * scale), resizeHeight: Math.round(whole.height * scale),
@@ -77,13 +83,16 @@ export async function limitPictures(root, most) {
 }
 
 // Once she is on the card, the decoded pictures and the shapes her expressions blend are only second copies in memory;
-// so are her corners, if nothing moves them here (corners). A lost card then needs a new page.
+// so are her corners, if nothing moves them here (corners). A lost card then needs a new page. What is hidden now has not
+// gone to the card: it keeps its own until it is shown.
 export function dropCopies(root, corners) {
-  for (const source of pictures(root).keys()) source.data.close();
-  root.traverse(({ geometry: g }) => {
-    if (!g) return;
-    const parts = Object.values(g.morphAttributes).flat();
-    if (corners) parts.push(...Object.values(g.attributes), g.index ?? []);
-    for (const a of parts.flat()) a.array = new a.array.constructor(0);
-  });
+  const shown = new Set();
+  root.traverseVisible((o) => shown.add(o));
+  const hidden = all(root).filter((o) => !shown.has(o));
+  const kept = pictures(hidden);
+  for (const source of pictures(shown).keys()) if (!kept.has(source)) source.data.close();
+  const parts = (o) => !o.geometry ? [] : [...Object.values(o.geometry.morphAttributes).flat(),
+    ...(corners ? [...Object.values(o.geometry.attributes), o.geometry.index ?? []].flat() : [])];
+  const needed = new Set(hidden.flatMap(parts));
+  for (const a of [...shown].flatMap(parts)) if (!needed.has(a)) a.array = new a.array.constructor(0);
 }
