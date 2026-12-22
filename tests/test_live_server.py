@@ -124,6 +124,7 @@ def test_step_is_lockstep_with_a_fresh_source_per_connection(tmp_path):
                 assert frame.time == 0.5 * (k + 1)  # each step advances exactly dt, from zero on every connection
             await ws.send_str(json.dumps({"type": "walk_to", "x": 1.0, "y": 0.5}))
             await ws.send_str("not json")
+            await ws.send_str(json.dumps({"type": "walk_to", "x": float("nan"), "y": 0.5}))  # no place to go to
             await ws.send_str(json.dumps({"type": "step", "dt": 0.25}))
             assert contract.unpack((await ws.receive()).data, 2).time == 1.75
             await ws.close()

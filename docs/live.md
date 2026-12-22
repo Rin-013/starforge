@@ -158,8 +158,9 @@ the pose she is in: in mid-step where a place carries that step on, else when th
 that trip is bent and turned to end on the goal, the change shared out over the distance her feet travel, and planted
 feet stay where they are. Among the places that fit about equally well she takes one by chance, the ones used lately
 last. At a landing she may also go over to another trip unasked where one follows smoothly. A goal no trip reaches is
-walked towards, and looked for again at every landing. She stands as the last trip left her, with the standing
-life above on it, and now and then takes a small step. A trip is chosen in one step of the clock and laid out in the
+walked towards, and looked for again at every landing. No trip is walked faster than `trips.HASTE`, however far it is
+stretched. She stands as the last trip left her, with the standing life above on it, and now and then takes a small
+step that keeps to where she came to stand. A trip is chosen in one step of the clock and laid out in the
 next, so neither is too much for one step. `trips.CHANCE` says how much luck weighs against fit. `tests/test_live_trips.py` checks this on trips of the coded gait.
 
 ### A learned walker

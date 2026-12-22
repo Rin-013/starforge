@@ -3,6 +3,7 @@
 controller's are in test_live_clipwalk; and the list of asks its library is made from (tools/make_trips.py)."""
 import importlib.util
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,7 @@ from test_live_clipwalk import FPS, MAX_BODY_SPEED_DEG, OPEN, recorded
 from starforge.live.clipwalk import Track
 from starforge.live.gait import wrap
 from starforge.live.retarget import Clip, joint_positions, mirrored, runs
-from starforge.live.trips import Places, TripController
+from starforge.live.trips import HASTE, Places, TripController
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +38,8 @@ def played(rig, ctl, asks, seconds):
     return clip, joint_positions(clip, rig), reels
 
 
-def test_she_gets_there_from_a_stand_and_stands_as_the_trip_left_her(her_rig, trips):
+def test_she_gets_there_from_a_stand_and_stands_as_the_trip_left_her(her_rig, trips, monkeypatch):
+    monkeypatch.setattr("starforge.live.trips.FIDGET", 0.0)
     ctl = TripController(her_rig, OPEN, trips)
     for to in ((0.7, 0.9), (-0.9, -0.4), (0.2, 0.3)):
         clip, _, _ = played(her_rig, ctl, {5: to}, 12.0)
@@ -60,6 +62,33 @@ def test_asked_again_in_mid_step_she_turns_without_a_halt_a_jump_or_a_slide(her_
         ball = joints[:, clip.bones.index(bone), :2]
         for a, b in runs(clip.planted[:, s]):
             assert np.linalg.norm(ball[a + 1:b] - ball[a + 1], axis=1).max(initial=0.0) < 0.03, (bone, a, b)
+
+
+def test_left_alone_her_small_steps_keep_to_where_she_came_to_a_stand(her_rig, trips, monkeypatch):
+    """Sent past her floor she stands at its edge, and stopped on the way she stands there: neither is where she was sent."""
+    monkeypatch.setattr("starforge.live.trips.FIDGET", 0.7)
+    small = trips | {f"small_{way}": recorded(her_rig, [(0.6, {"type": "walk_to", "x": 0.3 * math.sin(way), "y": 0.3 * math.cos(way)})], 3.0)
+                     for way in (0.0, 1.5, 3.0)}
+    ctl = TripController(her_rig, OPEN, small)
+    far = float(ctl.planner.hi[1]) + 1.5
+    played(her_rig, ctl, {5: (0.0, far)}, 10.0)
+    assert ctl.goal is None
+    begun = ctl.count
+    alone, _, _ = played(her_rig, ctl, {}, 40.0)
+    assert ctl.count > begun and alone.root[:, 1].max() < ctl.planner.hi[1] + 0.3
+    played(her_rig, ctl, {5: (0.0, 0.0)}, 1.5)
+    ctl.command({"type": "stop"})
+    played(her_rig, ctl, {}, 4.0)
+    stood, begun = ctl.pos.copy(), ctl.count
+    alone, _, _ = played(her_rig, ctl, {}, 40.0)
+    assert ctl.count > begun and np.linalg.norm(alone.root[:, :2] - stood, axis=1).max() < 0.4
+
+
+def test_no_trip_is_walked_in_haste(her_rig, trips):
+    ctl = TripController(her_rig, OPEN, {n: replace(c, fps=1.8 * c.fps) for n, c in trips.items()})
+    clip, _, _ = played(her_rig, ctl, {5: (0.0, 2.4)}, 8.0)
+    speed = np.linalg.norm(clip.root[15:, :2] - clip.root[:-15, :2], axis=1) * FPS / 15
+    assert 0.8 < speed.max() < 1.08 * HASTE
 
 
 def test_asked_again_as_she_comes_to_a_stand_she_does_not_wait_for_the_trip_to_end(her_rig, trips):
@@ -107,6 +136,7 @@ def test_a_place_in_a_mirrored_trip_is_the_place_mirrored(her_rig, trips):
     for j in np.flatnonzero(plain.trip >= n)[::37]:
         k = rows[int(plain.trip[j]) - n, int(plain.at[j])]
         assert plain.stands[j] == other.stands[k] and np.allclose(plain.to[j], other.to[k], atol=1e-3)
+        assert np.allclose(plain.goes[j], other.goes[k], atol=1e-3)
         assert wrap(plain.turn[j] - other.turn[k]) == pytest.approx(0.0, abs=1e-3)
         assert np.allclose(plain.like[j], other.like[k], atol=2e-2), np.round(plain.like[j] - other.like[k], 2)
 

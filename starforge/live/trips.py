@@ -40,20 +40,25 @@ SHORT, ASKEW = 0.1, math.radians(20.0)  # missing the goal by this much more cou
 AROUND = math.radians(60.0)  # where no facing is asked, one this far off the way she came counts as much
 SECOND, LEAN = 0.7, 6  # ... and one more second on the way as this. A trip is begun at least this many frames before
 LIFT = 2.0  # ... its first foot lifts, as she leans; and one more second of that counts as this
+WAITS, PAUSE = 4.0, 0.2  # ... and one more second of standing on both feet between two of its steps, beyond so many: she
+# has turned and then waits with bent knees before she goes
 CHANCE, AGAIN, RECENT = 0.5, 6.0, 40.0  # how much luck weighs; and having been played just now; fading over so many trips
 SMOOTH, WAITED = 3.0, 20.0  # in mid-step she goes over where the bodies differ by less than this, and by so much more for
 # every second she was not answered; at a landing, or coming to a stand, always
 WHIM = 0.25  # how often she goes over to another trip at a landing though nothing new was asked, where one follows smoothly
-PACE = 0.07  # a trip is walked up to this share quicker or slower than it was made
+PACE = 0.07  # a trip is walked up to this share quicker or slower than it was made ...
+HASTE = 1.2  # m/s: ... but never faster than this, also where it is stretched to reach the goal: she is in no hurry
 WIDE = 0.2  # m: past the walkable floor her hips never come further than this, where no trip keeps to it
 REST = (2.0, 3.5)  # s: she thinks of taking a small step after standing this long (between) ...
-FIDGET = 0.14  # ... and does so this often
+FIDGET = 0.2  # ... and does so this often
 HANGS = 0.65  # s: longer than this a foot is not kept in the air by being led elsewhere
 LEADS, ROUND, NEAR, QUICK = 0.7, math.radians(65.0), 0.4, 8.0  # her head turns this share of the way to where she goes, at
 # most so far (radians), while it is further off than this (m); and how fast (1/s)
 GLANCE = ((1.5, 6.0), (0.5, 1.2), (math.radians(10.0), math.radians(28.0)))  # walking she glances aside after so many
 # seconds, for so many, so far (between)
 AHEAD = 24  # of the best places, how many are tried for keeping to the floor
+BEHIND = 0.05  # m: by the time a trip lifts a foot she stands on, her hips may be this much further from it than they were in
+# the trip itself, else they dip to reach it; and this much more counts as one
 
 
 @dataclass
@@ -79,7 +84,7 @@ def _lifts(planted: np.ndarray, at: np.ndarray | int) -> np.ndarray:
 class Places:
     """Every place to come in, of all trips and (rows after them, in the same order) of their mirror images."""
 
-    COLUMNS = ("trip", "at", "begins", "stands", "lifts", "steps", "lift", "time", "to", "turn", "like")
+    COLUMNS = ("trip", "at", "begins", "stands", "lifts", "steps", "lift", "waits", "time", "to", "turn", "goes", "like")
 
     def __init__(self, tracks: list[Track]):
         rows, self.ends = {k: [] for k in self.COLUMNS}, []
@@ -91,6 +96,9 @@ class Places:
             lands = np.array(sorted(b + 1 for s in (0, 1) for _, b in runs(~c.planted[:, s]) if b + 1 < n))
             first, end = max(int(moving[0]) - 2, 0), min(int(max(moving[-1], lands[-1])) + 3, n - 1)
             up = int(np.argmin(c.planted.all(axis=1)))  # her first foot leaves the floor
+            waits, steps = np.zeros(n), runs(~c.planted.all(axis=1))  # how long she still stands so, from each frame on
+            for (_, a), (b, _) in zip(steps, steps[1:]):
+                waits[:b] += max((b - a - 1) / fps - PAUSE, 0.0)
             at = np.arange(first, int(lands[-1]) - 2, EVERY)
             cos, sin = np.cos(facing), np.sin(facing)
 
@@ -103,11 +111,14 @@ class Places:
             soon = np.where(c.planted.all(axis=1), 0.0, soon / fps)
             like = np.concatenate(feet + speeds + [own(v), np.gradient(facing)[:, None] * fps] + arms + [soon[:, None]], 1)
             left = hips[end, :2] - hips[:, :2]
+            off = [np.minimum.accumulate(np.where(c.planted[::-1, s], n, np.arange(n)[::-1]))[::-1].clip(max=end) for s in (0, 1)]
+            goes = np.concatenate([own(hips[k, :2] - hips[:, :2]) for k in off], 1)  # how far her hips go before each foot lifts
             for name, value in (("trip", np.full(len(at), k)), ("at", at), ("begins", at < max(up - LEAN, first + 1)),
                                 ("lift", np.maximum(up - at, 0) / fps),
-                                ("stands", c.planted[at] @ [1, 2]), ("lifts", _lifts(c.planted, at)),
+                                ("stands", c.planted[at] @ [1, 2]), ("lifts", _lifts(c.planted, at)), ("waits", waits[at]),
                                 ("steps", (lands > at[:, None]).sum(1)),
-                                ("time", (end - at) / fps), ("to", own(left)[at]), ("turn", facing[end] - facing[at]), ("like", like[at])):
+                                ("time", (end - at) / fps), ("to", own(left)[at]), ("turn", facing[end] - facing[at]), ("goes", goes[at]),
+                                ("like", like[at])):
                 rows[name].append(value)
             self.ends.append(end)
         for name, parts in rows.items():
@@ -117,6 +128,7 @@ class Places:
         self.stands[half:] = np.array([0, 2, 1, 3])[self.stands[half:]]
         self.to[half:, 0] *= -1.0
         self.turn[half:] *= -1.0
+        self.goes[half:] = self.goes[half:][:, [2, 3, 0, 1]] * [-1.0, 1.0, -1.0, 1.0]
         self.like[half:] = self.like[half:][:, [3, 4, 5, 0, 1, 2, 9, 10, 11, 6, 7, 8, 12, 13, 14, 18, 19, 20, 15, 16, 17, 21]]
         # across turns round; the arms' own x axes point the other way in a mirror, so there it is the rest that does
         self.like[half:] *= [-1, 1, 1, -1, 1, 1, -1, 1, 1, -1, 1, 1, -1, 1, -1, 1, -1, -1, 1, -1, -1, 1]
@@ -166,8 +178,9 @@ class TripController(ClipController):
         self.via, self.asked, self.dt = False, 0.0, 1.0 / 60.0  # via: the trip in play does not reach the goal
         self.whim, self.whims, self.taken = False, 0.0, None  # taken: what _laid takes, of the trip she goes over to next
         self.look, self.look_v, self.glance = 0.0, 0.0, (0.0, 0.0, 0.0)  # glance: when, for how long, how far aside
-        self.spot = None  # where she was last sent, and the facing she came to there: her small steps keep to it
         super()._begin()
+        self.spot = self.home.copy(), self._body().facing  # where she last came to a stand, and her facing there: her small
+        # steps keep to it
 
     def command(self, cmd: dict) -> None:
         super().command(cmd)
@@ -225,14 +238,14 @@ class TripController(ClipController):
                 self.fresh = True
                 return
         if self.halt and not running:
-            self.halt = False
+            self.halt, self.spot = False, (body.hips[:2], body.facing)
         elif self.goal is not None and not self.halt:
             points = self.planner.plan(self.pos.copy(), self.goal[0])
             target, facing = points[min(1, len(points) - 1)], self.goal[1] if len(points) < 3 else None
             far, askew = float(np.linalg.norm(target - body.hips[:2])), 0.0 if facing is None else abs(wrap(facing - body.facing))
             if not running and len(points) < 3 and far <= MIN_WALK and askew <= SETTLED:
-                self.spot, self.goal, target = (self.goal[0], body.facing), None, None
-        if target is None and not running and self.spot is not None and self.rng.random() < FIDGET:
+                self.spot, self.goal, target = (target, body.facing), None, None
+        if target is None and self.kind == "idle" and self.rng.random() < FIDGET:
             target, facing = self.spot[0] + self.rng.normal(0.0, 0.03, 2), self.spot[1] + self.rng.normal(0.0, 0.1)
         if target is not None or running:
             left = (len(self.reel.planted) - self.at) / self.reel.fps if whim else math.inf  # a whim is no reason to be later
@@ -286,13 +299,19 @@ class TripController(ClipController):
         rows, cost = rows[~p.lifts[rows]], cost[~p.lifts[rows]]  # a foot that stands at rest is not torn off the floor
         if not len(rows):
             return None
+        for s in (0, 1):
+            if body.stands >> s & 1:
+                goes, feet, at = p.goes[rows, 2 * s:2 * s + 2], slice(3 * s, 3 * s + 2), LIKE[0][1]
+                far = np.linalg.norm(goes - body.like[feet] * at, axis=1) - np.linalg.norm(goes - p.like[rows, feet] * at, axis=1)
+                cost = cost + (np.maximum(far - BEHIND, 0.0) / BEHIND) ** 2 * (p.stands[rows] >> s & 1)
         missed = np.zeros(len(rows), bool)
         if target is None:
             cost = cost + 3.0 * p.time[rows]
         else:
             to = ((target - body.hips[:2]) @ rot_z(body.facing)[:2, :2]).astype(np.float32)
             off, can = np.linalg.norm(p.to[rows] - to, axis=1), FAR * p.steps[rows]
-            cost = cost + SECOND * p.time[rows] + LIFT * p.lift[rows] + np.minimum(off / can, 1.0) ** 2 + (np.maximum(off - can, 0.0) / SHORT) ** 2
+            cost = cost + SECOND * p.time[rows] + LIFT * p.lift[rows] + WAITS * p.waits[rows]
+            cost += np.minimum(off / can, 1.0) ** 2 + (np.maximum(off - can, 0.0) / SHORT) ** 2
             missed = off > can
             if facing is None:
                 cost += (np.abs(wrap(p.turn[rows] - math.atan2(-to[0], to[1]))) / AROUND) ** 2
@@ -347,7 +366,8 @@ class TripController(ClipController):
         self.now, self.whims = (track, cut[1] - 1), EVERY + 1  # whims: the next landing at which she may
         reel = Reel(track, [cut], self.floor)
         reel.holds = True
-        reel.fps *= 1.0 + PACE * self.rng.uniform(-1.0, 1.0)
+        fast = float(np.linalg.norm(np.diff(pos, axis=0), axis=1).max(initial=0.0)) * reel.fps
+        reel.fps *= min(1.0 + PACE * self.rng.uniform(-1.0, 1.0), HASTE / max(fast, 1e-9))
         reel.to_pos, reel.to_yaw = pos, heads
         reel.splices = list(range(EVERY, len(reel.yaw), EVERY))  # where a new command is taken up
         reel.bake(self.legs, self.upper + self.lower)

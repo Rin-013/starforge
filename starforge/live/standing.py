@@ -46,7 +46,7 @@ LIFT, ROLLS = 0.02, math.radians(14.0)  # m the ball of that foot comes up, and 
 LOOK = ((2.0, 5.0), (6.0, 15.0), (-6.0, 3.0), 5.0)  # her head moves every so many seconds: turn to either side (degrees),
 # nod, tilt at most; about as often it comes back to near its middle
 HEAD = ((1.6, 6.1), (1.4, 8.3), (1.0, 10.7))  # and its slow drift (degrees, period s): turn, nod, tilt
-ARM = ((4.0, 11.0), (0.9, 1.7), (-2.0, 7.0), (1.0, 4.0), (0.0, 14.0))  # each arm settles anew every so many seconds, over
+ARM = ((3.0, 9.0), (0.9, 1.7), (-4.0, 10.0), (1.0, 4.0), (0.0, 26.0))  # each arm settles anew every so many seconds, over
 # so many: forward, out from her side (never in), the bend of the elbow (degrees)
 
 STILL = (0.06, 0.2)  # m/s: hips slower than the first stand, faster than the second travel

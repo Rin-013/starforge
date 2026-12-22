@@ -83,7 +83,7 @@ async def _ours(request: web.Request, handler: Callable) -> web.StreamResponse:
 def _parse(text: str) -> dict | None:
     """A client's text message as a command dict, or None (logged) if it is not one."""
     try:
-        cmd = json.loads(text)
+        cmd = json.loads(text, parse_constant=int)  # which refuses NaN and Infinity: no place to go to
     except ValueError:
         cmd = None
     if not isinstance(cmd, dict):
@@ -301,7 +301,7 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
 
 
 async def _step(request: web.Request) -> web.WebSocketResponse:
-    source = request.app[FACTORY]()
+    source = await asyncio.to_thread(request.app[FACTORY])  # the shared source keeps ticking meanwhile
     ws = web.WebSocketResponse()
     await ws.prepare(request)
     await ws.send_str(contract.hello(source.bones, FPS))
