@@ -976,6 +976,12 @@
    "source": "starforge.lipsync",
    "description": "A starforge.visemes/1 document does not match its JSON Schema."
   },
+  "E_WALK_FAILED": {
+   "severity": "error",
+   "auto_fixable": false,
+   "source": "starforge.motionbricks",
+   "description": "The walk generator stopped without a result; its log is in the job folder."
+  },
   "E_WHISPER_MODEL_NOT_CACHED": {
    "severity": "error",
    "auto_fixable": false,
@@ -1185,6 +1191,12 @@
    "auto_fixable": false,
    "source": "starforge.lipsync",
    "description": "The backend logged a warning (for example an unknown dialog word)."
+  },
+  "W_MOTION_BOTH_FEET": {
+   "severity": "warning",
+   "auto_fixable": false,
+   "source": "starforge.motion_tools",
+   "description": "In a motion clip both feet move at once at a walking pace, near the floor: a stutter between two steps, or a slide."
   },
   "W_MOTION_FOOT_FLOAT": {
    "severity": "warning",

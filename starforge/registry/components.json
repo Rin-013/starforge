@@ -268,6 +268,29 @@
         "diff-gaussian-rasterization (Inria research)"
       ]
     },
+    "motionbricks": {
+      "kind": "pkg",
+      "target": "starforge.motionbricks",
+      "registered": false,
+      "description": "Walks from goals (make_walk): NVIDIA's MotionBricks SOMA model, steered and checked by starforge.live.walker.",
+      "runtime": "base",
+      "requires": [
+        "external/MotionBricks (source checkout, with its own virtualenv: numpy, torch, safetensors)",
+        "external/MotionBricks/checkpoints/MotionBricks/soma (weights, 801 MB)"
+      ],
+      "network": {
+        "required": false,
+        "what": "one-time download of the source and the weights, see fetch_manifest.json"
+      },
+      "writes": [
+        "<out>.npz clip and <out>.png sheet"
+      ],
+      "gpu": true,
+      "licence": "Code Apache-2.0, Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES; weights NVIDIA Open Model Agreement",
+      "commercial_ok": true,
+      "status": "solid",
+      "reason": null
+    },
     "unity_bridge": {
       "kind": "pkg",
       "target": "starforge.props.unity_bridge",

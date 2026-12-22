@@ -41,7 +41,7 @@ from .gpu import GpuBusy, GpuLock
 from .procs import KillOnClose, identity, kill_tree, pid_alive, process_start_time, same_process
 
 SCHEMA = "starforge.job/1"
-KINDS = ("plan", "render_preview", "render_final", "assemble", "storyboard", "key")
+KINDS = ("plan", "render_preview", "render_final", "assemble", "storyboard", "key", "walk")
 STATUSES = ("queued", "running", "done", "failed", "cancelled")
 TERMINAL = ("done", "failed", "cancelled")
 _ID_RE = re.compile(rf"^({'|'.join(KINDS)})-\d{{8}}-\d{{6}}-[0-9a-f]{{6}}$")

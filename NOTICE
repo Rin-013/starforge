@@ -20,6 +20,12 @@ Models
   into commercial software needs Corridor Digital's written agreement. It stands on C-RADIOv4 (NVIDIA; licensed by
   NVIDIA Corporation under the NVIDIA Open Model License), MoGe-2 (Microsoft, MIT) and RVM (Google DeepMind, code
   Apache-2.0, weights CC BY 4.0).
+- MotionBricks (https://github.com/NVlabs/motionbricks) by NVIDIA, the walks of make_walk. The code is Apache-2.0,
+  Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES; starforge/live/walker.py contains steps of its runtime, changed,
+  and says which. The model, MotionBricks SOMA (https://huggingface.co/nvidia/MotionBricks), is not included: Licensed by
+  NVIDIA Corporation under the NVIDIA Open Model Agreement
+  (https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-agreement/). It was trained on Bones
+  RigPlay 1, motion captured by Bones Studio.
 - faster-whisper (https://github.com/SYSTRAN/faster-whisper), MIT, with OpenAI's Whisper weights, MIT: word timings
 - Pocket TTS (Kyutai) and Qwen3-TTS (Alibaba's Qwen team): voices, each under the terms on its own page
 - TRELLIS (https://github.com/microsoft/TRELLIS) by Microsoft, MIT: props. Two of the renderers it needs are licensed
@@ -41,6 +47,8 @@ Motion data the engine can read (none of it is included; each set has its own te
 Published work the code follows
 - Heitz, Dupuy, Hill and Neubelt, "Real-Time Polygonal-Light Shading with Linearly Transformed Cosines", 2016:
   the area lights in starforge/core/lighting.py
+- Wang et al., "MotionBricks: Scalable Real-Time Motions with Modular Latent Generative Model and Smart Primitives",
+  ACM Transactions on Graphics 45(4), 2026, doi 10.1145/3811334: the model behind starforge/live/walker.py
 - Clavet, "Motion Matching and The Road to Next-Gen Animation", GDC 2016: starforge/live/match.py
 
 The engine's code is written for this repository and licensed under Apache-2.0. No model weights, motion data or avatars

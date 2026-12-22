@@ -754,7 +754,8 @@ def test_an_act_opens_its_hand_as_far_as_the_table_says_and_never_moves_the_fing
         straight = angle(quat[:, left], np.array([0.0, 0.0, 0.0, 1.0]))  # how far each finger is from straight
         assert np.array_equal(quat[:, right], base[:, right]) and np.array_equal(quat[-30:, left], base[-30:, left])
         if opened:
-            assert straight[int(1.5 * FPS):int(2.4 * FPS)].max() < 1.0 and angle(quat[1:, left], quat[:-1, left]).max() < 3.0
+            assert straight[int(1.5 * FPS):int(2.4 * FPS)].max() < 1.0
+            assert angle(quat[1:, left], quat[:-1, left]).max() < 0.11 * straight[0].max()  # a tick opens a ninth of the curl at most
         else:
             assert np.allclose(quat[:, left], base[:, left], atol=1e-6)
     ACTS["wave"].clip.save(tmp_path / "wave.npz")

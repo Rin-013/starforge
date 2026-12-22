@@ -34,8 +34,9 @@ TOE_OUT = 6.0 * DEG
 PITCH_KNOTS = ((0.0, 14.0, 0.0), (0.12, 0.0, 0.0), (0.32, 0.0, 0.0), (0.60, -32.0, -110.0), (0.70, -38.0, 0.0),
                (0.86, 2.0, 150.0), (1.0, 14.0, 0.0))
 # finger curl per segment (degrees): proximal, intermediate, distal
-CURL = {"Index": (10.0, 16.0, 10.0), "Middle": (14.0, 20.0, 12.0), "Ring": (18.0, 24.0, 12.0), "Little": (22.0, 26.0, 12.0)}
-THUMB = {"Metacarpal": -14.0, "Proximal": -8.0, "Distal": -12.0}  # thumb fold about the hand's long axis
+CURL = {"Index": (16.0, 26.0, 14.0), "Middle": (22.0, 32.0, 16.0), "Ring": (27.0, 36.0, 18.0), "Little": (32.0, 38.0, 18.0)}
+# the thumb, per segment: folded about the hand's long axis, and laid in against the index
+THUMB = {"Metacarpal": (-14.0, 16.0), "Proximal": (-8.0, 10.0), "Distal": (-12.0, 8.0)}
 # The resting curl lives: each finger curls in and out by FINGER_BREATH of it, slowly (each on its own period between
 # FINGER_PERIODS seconds, seeded), and a hand curls by FINGER_SWING of it more per unit of how far forward its arm
 # hangs (the arm's direction, forward share): a dangling hand closes a little as it swings forward and opens going back.
@@ -169,7 +170,8 @@ class Gait:
                     continue
                 rest = n[len(side):]
                 if rest.startswith("Thumb"):
-                    out[n] = rot_x(DEG * THUMB[rest[5:]])
+                    fold, lay = THUMB[rest[5:]]
+                    out[n] = rot_z(-sgn * DEG * lay) @ rot_x(DEG * fold)
                 for finger, curl in CURL.items():
                     for k, part in enumerate(("Proximal", "Intermediate", "Distal")):
                         if rest == finger + part:

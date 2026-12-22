@@ -84,6 +84,7 @@ Starforge stands on other people's work. [NOTICE](NOTICE) lists all of it with l
 | [Blender](https://www.blender.org) | Blender Foundation and contributors | GPL-3.0, run as a separate program |
 | [Newton](https://github.com/newton-physics/newton) | The Newton developers | Apache-2.0 |
 | [CorridorKey 2.0](https://github.com/nikopueringer/CorridorKey2.0) | Niko Pueringer and Corridor Digital; model by Zachary Harris | Corridor Key Licence: free to use, not to sell or repackage |
+| [MotionBricks](https://github.com/NVlabs/motionbricks) ([paper](https://doi.org/10.1145/3811334)) | NVIDIA (Wang et al., 2026); trained on Bones RigPlay 1 by Bones Studio | Code Apache-2.0, parts of it changed in `starforge/live/walker.py`; model NVIDIA Open Model Agreement, not bundled |
 | [three.js](https://github.com/mrdoob/three.js), [three-vrm](https://github.com/pixiv/three-vrm) | three.js authors; pixiv Inc. | MIT, bundled |
 | [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) | Daniel S. Wolf | MIT |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | SYSTRAN; Whisper by OpenAI | MIT |

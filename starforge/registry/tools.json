@@ -28,6 +28,7 @@
     {"name": "doctor",           "entry": "starforge.api:doctor",               "sync": true,  "desc": "Report runtimes, missing binaries and one-time network fetches"},
     {"name": "make_motion", "entry": "starforge.motion_tools:make_motion", "sync": true, "desc": "Write a motion clip from key poses, or from a recorded .bvh fitted to an avatar"},
     {"name": "check_motion", "entry": "starforge.motion_tools:check_motion", "sync": true, "desc": "Play a clip on an avatar without rendering: travel, steps, foot slide, glitches, and a sheet of the figure"},
+    {"name": "make_walk", "entry": "starforge.motionbricks:make_walk", "sync": false, "desc": "Walk an avatar through places (right, forward, facing; walk through or stop) with NVIDIA's MotionBricks: a clip with loose arms, checked, and a sheet"},
     {"name": "key_footage", "entry": "starforge.corridorkey:key_footage", "sync": false, "desc": "Key green- or blue-screen footage with CorridorKey 2.0: alpha, foreground, checkerboard preview and a sheet"}
   ]
 }
