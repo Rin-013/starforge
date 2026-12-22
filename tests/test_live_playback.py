@@ -1,8 +1,9 @@
 """Clips played one after another on the synthetic rig."""
 import numpy as np
 import pytest
+from test_live_arms import stiff
 
-from starforge.live.playback import Playback, _heading
+from starforge.live.playback import Playback, _heading, finished
 from starforge.live.retarget import Clip
 
 
@@ -43,3 +44,17 @@ def test_clips_of_other_bones_are_refused(her_rig):
     other = Clip(clip.bones[:-1], 30.0, clip.root, clip.quats[:, :-1], clip.planted)
     with pytest.raises(ValueError, match="same bones"):
         Playback([clip, other], her_rig)
+
+
+@pytest.mark.parametrize("first", ["finished", "raw"])
+def test_a_finished_clip_and_a_raw_one_follow_one_another_without_a_jump(her_rig, first):
+    raw = stiff(her_rig, seconds=4.0, stop=2.0)
+    done = finished(raw, her_rig)
+    assert len(done.bones) > len(raw.bones)
+    play = Playback([done, raw, done] if first == "finished" else [raw, done, raw], her_rig)
+    frames = [play.step(1 / 60) for _ in range(60 * 12)]
+    q = np.stack([f.rotations for f in frames])
+    turned = np.degrees(2.0 * np.arccos(np.abs(np.sum(q[1:] * q[:-1], -1)).clip(0.0, 1.0)))
+    legs = [k for k, b in enumerate(play.bones) if "Leg" in b]  # she sets off at once in the next clip
+    assert np.delete(turned, legs, 1)[np.r_[235:265, 475:505]].max() < 2.5
+    assert np.allclose(np.linalg.norm(q, axis=-1), 1.0, atol=1e-5)

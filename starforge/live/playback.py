@@ -27,19 +27,24 @@ def _heading(q: np.ndarray) -> float:
 
 class Playback:
     """Each clip starts where the last one left her hips and faced her; after the last she stands on in its final
-    pose. A clip without fingers gets her own resting curl; a finished one is only given life after its end."""
+    pose. A clip without fingers gets her own resting curl; a finished one is only given life after its end. Clips with
+    and without fingers, finished or not, play after one another."""
 
     def __init__(self, clips: list[Clip], rig: Rig, seed: int = 0):
         gait = Gait(rig, seed, np.zeros(2), 0.0)
-        body = clips[0].bones
-        if any(c.bones != body for c in clips):
+        curled = [b for b in gait.bones if b not in gait.body]
+        most = max(clips, key=lambda c: len(c.bones)).bones
+        body = self.bones = most + tuple(b for b in curled if b not in most)
+        if any({*c.bones} | {*curled} != {*body} for c in clips):
             raise ValueError("the clips do not drive the same bones")
-        self.fingers = tuple(b for b in gait.bones if b not in gait.body and b not in body)
-        self.bones = body + self.fingers
+        self.rows = [[body.index(b) for b in c.bones] for c in clips]  # a clip's bones among them all
+        self.bare = [[body.index(b) for b in curled if b not in c.bones] for c in clips]  # the fingers it does not move
+        self.curl = [[curled.index(body[k]) for k in bare] for bare in self.bare]
         self.gait, self.clips, self.time = gait, list(clips), 0.0
         self.settle, self.loose = Settle(rig, body, seed), Arms(rig, body)
         self.arms = [body.index(n) for n in ("leftShoulder", "leftUpperArm", "rightShoulder", "rightUpperArm")]
         self.i, self.at, self.left = 0, -1.0, None
+        self.slack = float(not clips[0].finished)  # how much Arms does: a finished clip's arms are loose already
         self.shown = None  # the last frame given
         self.turn, self.move = 0.0, np.zeros(3)  # what carries the clip in play to where she is
 
@@ -48,7 +53,8 @@ class Playback:
         at = min(max(self.at, 0.0) * c.fps, len(c.root) - 1.0)
         k = min(int(at), len(c.root) - 2)
         u = at - k
-        q = c.quats[k] * (1.0 - u) + _same_side(c.quats[k + 1], c.quats[k]) * u
+        q = np.tile([0.0, 0.0, 0.0, 1.0], (len(self.bones), 1))
+        q[self.rows[self.i]] = c.quats[k] * (1.0 - u) + _same_side(c.quats[k + 1], c.quats[k]) * u
         q[0] = _mul(_yaw_quat(self.turn), q[0])
         root = rot_z(self.turn) @ (c.root[k] * (1.0 - u) + c.root[k + 1] * u) + self.move
         if self.left and self.at < BLEND:
@@ -66,18 +72,28 @@ class Playback:
         if self.at > end + 1e-9 and self.i + 1 < len(self.clips):
             over, self.at = self.at - end, end
             self.left = root, q = self._pose()[:2]
+            q[self.bare[self.i]] = self.shown.rotations[self.bare[self.i]]
             self.i, self.at = self.i + 1, over
             c = self.clips[self.i]
             self.turn = _heading(q[0]) - _heading(c.quats[0, 0])
             self.move = np.append((root - rot_z(self.turn) @ c.root[0])[:2], 0.0)
         root, q, planted = self._pose()
         root, q = self.settle.step(dt, root, q, planted & (not c.finished or self.at > end + 1e-9))
-        if not c.finished:
-            q = self.loose.step(dt, root, q, planted)
+        more = dt / BLEND
+        self.slack = min(max(float(not c.finished), self.slack - more), self.slack + more)
+        if self.slack > 0.0 or self.i + 1 < len(self.clips):  # it runs through a finished clip to be in step at the next
+            loose = self.loose.step(dt, root, q, planted)
+            q = loose if self.slack == 1.0 else q + self.slack * (_same_side(loose, q) - q)
+            q = q / np.linalg.norm(q, axis=-1, keepdims=True)
         self.time += dt
-        if self.fingers:
+        if bare := self.bare[self.i]:
             a = matrices(q[self.arms])
-            q = np.concatenate([q, self.gait.fingers(self.time, [float(s * (a[k] @ a[k + 1])[1, 0]) for k, s in ((0, -1.0), (2, 1.0))])])
+            curl = self.gait.fingers(self.time, [float(s * (a[k] @ a[k + 1])[1, 0]) for k, s in ((0, -1.0), (2, 1.0))])[self.curl[self.i]]
+            if self.left and self.at < BLEND:
+                was = self.left[1][bare]
+                curl = was + (0.5 - 0.5 * np.cos(np.pi * self.at / BLEND)) * (_same_side(curl, was) - was)
+                curl /= np.linalg.norm(curl, axis=-1, keepdims=True)
+            q[bare] = curl
         self.shown = LiveFrame(self.time, root.astype(np.float32), q.astype(np.float32))
         return self.shown
 

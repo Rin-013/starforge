@@ -179,3 +179,28 @@ def test_the_resting_hand_curls_from_the_index_to_the_little_finger(her_rig):
     bend = [2.0 * np.degrees(np.arccos(abs(out.quats[-1, out.bones.index(f"left{f}Proximal"), 3])))
             for f in ("Index", "Middle", "Ring", "Little")]
     assert bend == sorted(bend) and 10.0 < bend[0] and bend[-1] < 45.0
+
+
+def test_a_hand_rests_beside_the_leg_under_a_soft_skirt_and_leaves_room_for_the_cloth(her_rig):
+    around, z = np.meshgrid(np.linspace(0.0, 2.0 * math.pi, 48), np.linspace(0.7, 0.95, 11))
+    skin = np.stack([0.15 * np.cos(around), 0.13 * np.sin(around), z], -1).reshape(-1, 3)  # it gives way to the leg
+    rig = dataclasses.replace(her_rig, hip_skin=skin, arm_radius=0.02, thigh_radius=0.08)
+    clip = stiff(rig)
+    out = loosen(clip, rig)
+    p, own = joint_positions(out, rig), out.bones.index
+    for side in ("left", "right"):
+        hip, knee = p[:, own(side + "UpperLeg")], p[:, own(side + "LowerLeg")]
+        for bone, room in (("MiddleProximal", 0.045), ("MiddleDistal", 0.03)):
+            hand = p[:, own(side + bone)]
+            along = np.clip(np.sum((hand - hip) * (knee - hip), 1) / np.sum((knee - hip) ** 2, 1), 0.0, 1.0)
+            far = np.linalg.norm(hand - hip - along[:, None] * (knee - hip), axis=1)
+            assert far[100:].min() > 0.08 + room, (side, bone)
+        upper = p[-1, own(side + "LowerArm")] - p[-1, own(side + "UpperArm")]
+        assert np.degrees(np.arcsin(abs(upper[0]) / np.linalg.norm(upper))) < 24.0  # and the arms are no wide A
+
+
+def test_the_first_swing_is_smaller_than_the_ones_after_it_and_a_stop_throws_no_hand_forward(her_rig):
+    out = loosen(stiff(her_rig, seconds=6.0, stop=5.0), her_rig)
+    reach = np.array([forward(out, her_rig, side, "UpperArm", "Hand") for side in ("left", "right")])
+    assert reach[0, 6:36].max() < reach[:, 60:120].max() - 4.0  # her left arm goes first
+    assert reach[1, 151:].max() < 16.0  # the other arm, which is on its way back as she stops

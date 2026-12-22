@@ -53,7 +53,7 @@ class Rig:
     toe_tip: np.ndarray | None = None  # (2, 3) left, right: from the toes joint to the tip of the shoe; None = unknown
     hip_skin: np.ndarray | None = None  # (N, 3) rest points of her outline about the hips, what she wears included
     arm_radius: float = 0.0  # how far her forearm's skin stands from its bone
-    thigh_radius: float = 0.0  # and her thigh's
+    thigh_radius: float = 0.0  # and how far the outer side of her thigh stands from its own, by the hand
 
     def index(self, name: str) -> int:
         return self.names.index(name)
@@ -145,7 +145,7 @@ def _toe_tips(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
 def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarray, rig: Rig) -> tuple[np.ndarray | None, float, float]:
     """Rest points of the mesh whose strongest joint is the hips or a joint under them that no other humanoid bone is
     over (what she wears there), up to 10 cm over the hips joint, at most 2000 of them; and the median distance of the
-    forearm's own vertices from its bone, and the same for the thigh."""
+    forearm's own vertices from its bone, and how far the outer side of the thigh stands from its own."""
     start = 28 + struct.unpack_from("<I", raw, 12)[0]
     parent = {c: i for i, n in enumerate(doc["nodes"]) for c in n.get("children", ())}
     named = {node: name for name, node in bones.items()}
@@ -180,11 +180,15 @@ def _hip_skin(doc: dict, raw: bytes, bones: dict[str, int], to_engine: np.ndarra
         along = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
         return along, np.linalg.norm(p - a - along[:, None] * (b - a), axis=1)
 
-    # a hem that hangs on the thigh is a dense ring far from the leg: each eighth of the thigh's length counts once
-    along, far = around(np.concatenate(thigh), "leftUpperLeg", "leftLowerLeg")
-    eighth = np.minimum((along * 8).astype(int), 7)
+    # the outer side of the upper quarter, where a hand hangs: her leg is widest there, and the hem of a skirt, a dense
+    # ring far from it, is lower
+    skin = np.concatenate(thigh)
+    along, far = around(skin, "leftUpperLeg", "leftLowerLeg")
+    hip, knee = (rig.rest_world[rig.index(n)].astype(float) for n in ("leftUpperLeg", "leftLowerLeg"))
+    off = skin - hip - along[:, None] * (knee - hip)
+    far = far[(along < 0.25) & (-off[:, 0] > np.abs(off[:, 1]))]
     return (hips[::-(-len(hips) // 2000)], float(np.median(around(arm, "leftLowerArm", "leftHand")[1])),
-            float(np.median([np.median(far[eighth == k]) for k in np.unique(eighth)])) if len(far) else 0.0)
+            float(np.median(far)) if len(far) else 0.0)
 
 
 def rig_from_gltf(doc: dict, raw: bytes | None = None) -> Rig:

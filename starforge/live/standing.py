@@ -28,6 +28,7 @@ SHIFT = (0.03, 0.05, 5.0, 12.0, 1.6)  # her pelvis stands this far off centre on
 # moving to the other leg every so many seconds (between), over the last number of seconds
 SWAY = ((0.003, 0.13), (0.002, 0.31), (0.0025, 0.19))  # the pelvis's slow drift (m, Hz): across, across, forward
 ROLL = math.radians(0.6) / 0.01  # pelvis roll per metre off centre (her free hip drops; her spine turns her chest
+FIRST = (1.0, 1.6)  # s after she has come to stand: her first shift to the other leg (between)
 LEAN = 0.4  # of that roll back the other way, so her shoulders tilt against her hips as a person's do)
 HEAD = ((2.0, 6.1), (1.5, 8.3), (1.2, 10.7))  # her neck's slow drift standing (degrees, period s): turn, nod, tilt
 
@@ -35,6 +36,7 @@ STILL = (0.04, 0.12)  # m/s: hips slower than the first stand, faster than the s
 QUIET = (2.0, 8.0)  # degrees/s: a trunk and head that turn faster than this have a life of their own
 UP, AWAY = 9.0, 13.0  # 1/s: how fast she comes to stand (0.4 s to nine tenths) and how fast she is given back
 STRAIGHT = 0.998  # of a leg's length: how straight the leg she stands on comes, a knee bent by about 7 degrees
+DROP = 0.4  # share of Life's hip drop in this stand: a dropped hip is most of what bends the free knee, and it showed
 CROUCH = (0.05, 0.09)  # m: hips this much lower than she would stand are meant to be, and stay there
 
 
@@ -51,11 +53,14 @@ class Life:
         self.breath = (60.0 / self.rng.uniform(*BREATHS), self.rng.uniform(0.0, 2.0 * math.pi))
         self.sway = self.rng.uniform(0.0, 2.0 * math.pi, len(SWAY))
         self.head = np.random.default_rng([seed, 3]).uniform(0.0, 2.0 * math.pi, len(HEAD))  # (its own draws)
+        self.roll = ROLL
         self.shifts = [(0.0, 0.0)]  # (when, how far off centre to her right, m)
 
     def lean(self, t: float, side: float) -> None:
-        """She comes to stand at `t`: her weight goes to one leg (`side`: -1 left, 1 right) from the middle."""
-        self.shifts = [(t, 0.0), (t, side * self.rng.uniform(SHIFT[0], SHIFT[1]))]
+        """She comes to stand at `t`: her weight goes to one leg (`side`: -1 left, 1 right) from the middle,
+        and soon to the other."""
+        self.shifts = [(t, 0.0)] + [(t + after, way * self.rng.uniform(SHIFT[0], SHIFT[1]))
+                                    for after, way in ((0.0, side), (self.rng.uniform(*FIRST), -side))]
 
     def put(self, t: np.ndarray, yaw: np.ndarray, hips: np.ndarray, q: np.ndarray, ix: dict[str, int],
             share: float = 1.0, wide: float = 1.0) -> None:
@@ -79,7 +84,7 @@ class Life:
         hips[:, 1] += s * across + c * ahead
         breath = share * np.sin(2.0 * math.pi * t / self.breath[0] + self.breath[1])
         spine, chest, shoulder = (math.radians(a) * breath for a in BREATH)
-        roll = -ROLL * across
+        roll = -self.roll * across
         q[:, 0] = quat_mul(q[:, 0], _about(1, roll))
         turn, nod, tilt = (share * math.radians(a) * np.sin(2.0 * math.pi * t / p + ph) for (a, p), ph in zip(HEAD, self.head))
         neck = quat_mul(quat_mul(_about(2, turn), _about(0, nod - spine - chest)), _about(1, tilt))
@@ -108,6 +113,7 @@ class Settle:
         self.trunk = [self.ix[n] for n in ("hips", "spine", "chest", "neck", "head")]
         self.footing = FootLayer(self.legs, upper, lower, float(rest[self.ix["leftToes"], 2]), [], None)
         self.life = Life(seed)
+        self.life.roll *= DROP
         self.time, self.was = 0.0, None  # was: the motion's last hips and rotations
         self.pace, self.turning = 0.0, 0.0  # m/s and degrees/s, smoothed
         self.stand, self.stand_v = 0.0, 0.0  # how much she stands (0 to 1)
