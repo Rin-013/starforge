@@ -80,7 +80,7 @@ export function openPanel(api, choice) {
     View: row('Camera', [...api.cams.map((name) => button(words(name), { run: () => api.camera(name), pressed: () => api.view.name === name })),
       button('Next', { key: 'KeyC', run: nextCamera }),
       button('Level', { key: 'Home', run: () => { api.view.level(); api.wake(); }, title: 'Undo your own turn and zoom' })])
-      .concat(row('Background', [['room', 'Room'], ['plain', 'Plain'], ['clear', 'Clear']].map(([name, label]) => button(label, {
+      .concat(row('Background', api.backgrounds.map((name) => button(words(name), {
         run: () => api.setBackground(name), pressed: () => api.background === name, title: name === 'clear' ? 'See-through, for OBS' : '' })))),
     Stage: row('Light', [...api.lights.map((label, i) => button(label, { run: () => api.setLight(i), pressed: () => api.light === i })),
       button('Next', { key: 'KeyL', run: () => api.setLight((api.light + 1) % api.lights.length) })])
@@ -131,8 +131,7 @@ export function openPanel(api, choice) {
   }
   function hide() {
     const hidden = document.body.dataset.panel !== 'hidden';
-    document.body.dataset.panel = hidden ? 'hidden' : 'shown';
-    choice.set('panel', document.body.dataset.panel);
+    api.setPanel(hidden ? 'hidden' : 'shown');
     if (!hidden) stir();
   }
   document.body.dataset.panel = choice.get('panel', 'shown');

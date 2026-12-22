@@ -43,6 +43,7 @@ SOURCE = web.AppKey("source", object)
 CLIENTS = web.AppKey("clients", set)
 WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 STROLL = web.AppKey("stroll", object)
+BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
 
@@ -166,6 +167,7 @@ async def _ticker(app: web.Application) -> None:
                 source.command(on)
             look, told = _gaze(source, told)
             data = stroll.frame = contract.pack(frame)
+            app[BEAT]["at"] = time.monotonic()
             if look:
                 await _tell(clients, look)
             await _tell(clients, data)
@@ -200,6 +202,14 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     return ws
 
 
+async def _health(request: web.Request) -> web.Response:
+    """How the stage is doing, for a program that watches over it."""
+    app = request.app
+    at, stroll = app[BEAT].get("at"), app[STROLL]
+    return web.json_response({"frame_age": None if at is None else round(time.monotonic() - at, 3), "viewers": len(app[CLIENTS]),
+                              "paused": stroll.paused, "roam": stroll.roam, "mind": bool(app[WORLD] and app[WORLD][0].teller)})
+
+
 async def _step(request: web.Request) -> web.WebSocketResponse:
     source = request.app[FACTORY]()
     ws = web.WebSocketResponse()
@@ -229,7 +239,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
-    app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
+    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT] = factory, factory(), set(), {}
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)
@@ -273,6 +283,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     app.router.add_get("/stage.json", stage)
     if plugin:
         app.router.add_static("/plugin", plugin.parent)  # aiohttp refuses a path that leads out of the folder
+    app.router.add_get("/health", _health)
     app.router.add_get("/live", _live)
     app.router.add_get("/step", _step)
     app.router.add_static("/", web_dir)

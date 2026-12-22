@@ -62,6 +62,47 @@ The page draws a picture only when she has moved, and for four seconds after, wh
 it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
 runs her. With a mind, pause and roam are the mind's business and are ignored.
 
+### In another program's window
+
+A program of this machine may show the page in a frame and talk with it by `postMessage`. The page's address names it:
+`http://127.0.0.1:<port>/?host=http://127.0.0.1:<its port>&cam=follow`. The channel is on only in a frame and only for
+an `http` address at `127.0.0.1` or `localhost`; messages from any other window or address are not read, and what the
+page says goes to that address only. The `follow` camera shows her whole with floor under her feet, from 1370 x 780
+down to 320 x 420.
+
+The page says:
+
+```
+{"type": "ready"}                                          her first pose is on the screen: from here on the page listens
+{"type": "view", "camera": "follow", "light": "Night", "background": "room", "panel": true, "expression": null,
+ "resting": false, "has": {"camera": [...], "light": [...], "background": [...], "expression": [...]}}
+                                                           what is chosen and what there is to choose: after ready, and on every change
+{"type": "frames", "fps": 60.0, "ms": 4.2}                 once a second while it draws; ms: the page's own work on a frame
+{"type": "error", "what": "load", "message": "..."}        load: she could not be shown; stream: the server is gone (the page
+                                                           keeps trying); graphics: the card let go of the picture (the page loads
+                                                           again, a new ready follows); view: no such choice
+{"type": "mended", "what": "stream"}                       the server is back
+```
+
+The host says (every key of `view` may be left out; the names are those of `has`):
+
+```
+{"type": "view", "camera": "close", "light": "Bright", "background": "clear", "panel": false, "expression": "happy"}
+{"type": "rest", "on": true}                               this page leaves the stream and draws nothing; others go on
+```
+
+The host's choices hold for this page only: the browser does not remember them. In a frame the page always draws straight
+to the canvas (no glow), so that a change of background needs no reload.
+
+A program outside the browser asks `GET /health`:
+
+```json
+{"frame_age": 0.012, "viewers": 1, "paused": false, "roam": false, "mind": true}
+```
+
+`frame_age` is the seconds since her last frame (it grows while she is paused, or nobody watches; `null` before the first),
+`mind` whether one is joined now.
+
 ### A plug-in
 
 `plugin` names one JavaScript module; its folder is served to the page at `/plugin/`, on this machine only. The page
