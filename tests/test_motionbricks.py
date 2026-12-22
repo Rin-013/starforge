@@ -76,7 +76,13 @@ def test_bad_goals_and_missing_pieces_are_named_before_anything_runs(project, mo
     monkeypatch.setattr(motionbricks, "NEEDS", (project / "weights.safetensors",))
     r = walk([{"at": [0, 1]}])
     assert r["code"] == "E_RUNTIME_MISSING" and "weights.safetensors" in r["message"]
+    (project / "weights.safetensors").write_bytes(b"version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n")
+    assert walk([{"at": [0, 1]}])["code"] == "E_RUNTIME_MISSING"  # what git leaves in place of a big file is not the file
     assert not list((project / "output").iterdir())
+
+
+def test_the_statistics_belong_to_a_complete_install():
+    assert {"mean.npy", "std.npy", "joints.npy"} <= {Path(p).name for p in motionbricks.NEEDS}
 
 
 def test_both_feet_moving_at_once_is_reported(project, her_rig):
@@ -88,3 +94,19 @@ def test_both_feet_moving_at_once_is_reported(project, her_rig):
     clip.save(project / "output" / "stutter.npz")
     seen = api.call_tool("check_motion", {"clip": "output/stutter.npz", "avatar": "ada.vrm"})
     assert [(i["code"], i["got"]) for i in seen["issues"]] == [("W_MOTION_BOTH_FEET", round(20 / 30, 3))]
+
+
+def test_hips_that_whirl_round_are_reported(project, her_rig):
+    from test_motion_tools import still
+
+    from starforge.live.footik import quats_from_matrices
+    from starforge.live.retarget import matrices
+    from starforge.live.walker import _turn
+    for name, frames in (("whirl", 15), ("turn", 45)):  # half round in 0.5 s, and in 1.5
+        clip = still(her_rig)
+        by = _turn("z", np.interp(np.arange(len(clip.root)), [5, 5 + frames], [0.0, 180.0]))
+        clip.quats[:, 0] = quats_from_matrices(by @ matrices(clip.quats[:, 0]))
+        clip.save(project / "output" / f"{name}.npz")
+        seen = api.call_tool("check_motion", {"clip": f"output/{name}.npz", "avatar": "ada.vrm"})
+        assert ("W_MOTION_SPIN" in [i["code"] for i in seen["issues"]]) is (name == "whirl"), seen["issues"]
+        assert seen["fastest_turn_deg_s"] == pytest.approx(180.0 / (frames / 30.0), rel=0.05)

@@ -42,7 +42,8 @@ through a list of places (metres right and forward, which way to face, walk thro
 `make_walk` needs NVIDIA's MotionBricks under the project's `external/MotionBricks`: the source (with
 `git lfs pull --include "tools/onnx/assets/*"`), the weights
 (`hf download nvidia/MotionBricks --include "soma/*" --local-dir checkpoints/MotionBricks`) and a virtualenv `venv` with
-numpy, torch and safetensors. It runs on a graphics card (0.9 GB) or, slower, without one.
+numpy, torch and safetensors. It runs on a graphics card (0.9 GB of its memory in use, up to 1.1 GB set aside) or, much
+slower, without one.
 
 Every result has `ok`. A failure carries `issues`: a code, the JSON path it is about, a message and, where one is
 known, a patch that fixes it. `doctor` says what is missing on the machine.

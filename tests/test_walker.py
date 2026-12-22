@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from walk_stand_in import load
 
-from starforge.live.walker import J, SPAN, Goal, Walker, _turn, heading, route
+from starforge.live.walker import APART, BEFORE, J, SPAN, Goal, Walker, _turn, heading, route
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def test_a_long_way_is_split_and_every_goal_kept():
     assert next(leg for leg in legs if leg.goal).facing == pytest.approx(45.0)  # halfway between the way in and out
 
 
-@pytest.mark.parametrize("turn, steps", [(10.0, 0), (45.0, 2), (-90.0, 3), (180.0, 4)])
+@pytest.mark.parametrize("turn, steps", [(10.0, 0), (45.0, 2), (-90.0, 3), (180.0, 5)])
 def test_turning_on_the_spot_is_done_in_steps(turn, steps):
     legs = route((1.0, 1.0), 30.0, [Goal((1.0, 1.0), 30.0 + turn, stop=True)])
     assert sum(leg.hips is not None for leg in legs) == steps and legs[-1].facing == pytest.approx(30.0 + turn)
@@ -43,11 +43,39 @@ def test_what_lies_behind_is_turned_to_in_steps_before_walking(walker):
     assert not any(leg.hips is not None for leg in route((0.0, 0.0), 0.0, [Goal((3.0, 0.0), 90.0, stop=True)]))
 
 
+def test_a_short_way_has_a_first_and_a_last_stretch():
+    legs = route((0.0, 0.0), 0.0, [Goal((0.0, 1.0), stop=True)])  # in one stretch she would leap to it
+    assert [leg.at[1] for leg in legs] == pytest.approx([0.5, 1.0])
+
+
+def test_who_faces_back_at_the_end_of_a_walk_stops_there_and_turns_in_steps():
+    legs = route((0.0, 0.0), 0.0, [Goal((0.0, 3.0), 180.0, stop=True)])
+    k = next(i for i, leg in enumerate(legs) if leg.stops)
+    assert legs[k].at == (0.0, 3.0) and abs(legs[k].facing) <= 50.0 and legs[k].goal is None
+    assert [leg.hips is not None for leg in legs[k + 1:]] == [True, True, True, False]
+    assert legs[-1].facing == pytest.approx(180.0) and legs[-1].goal
+
+
+def test_a_little_way_back_is_walked_backward():
+    legs = route((0.0, 0.0), 0.0, [Goal((0.0, -1.0), 0.0, stop=True)])
+    assert all(leg.hips == 0.0 for leg in legs[:-1])
+    assert np.abs(np.diff([0.0, *(leg.at[1] for leg in legs)])).max() < 0.35
+
+
 def test_a_turn_on_the_spot_lifts_one_foot_at_a_time(walker):
     still = walker.stand("left")
     new, _ = walker.go(still, [Goal((0.0, 0.0), 90.0, stop=True)])
     up = walker.places(new)[:, [J["LeftFoot"], J["RightFoot"]], 1] - 0.07
     assert (up.max(0) > 0.05).all() and up.min(1).max() < 0.03
+
+
+@pytest.mark.parametrize("turn", [90.0, -135.0, 180.0])
+@pytest.mark.parametrize("back", [0.0, 0.6])
+def test_the_legs_do_not_cross_in_a_turn_in_steps(walker, turn, back):
+    new, _ = walker.go(walker.stand("left"), [Goal((0.0, -back), turn, stop=True)])
+    p = walker.places(new)
+    y, d = np.radians(heading(p)), p[:, J["LeftFoot"]] - p[:, J["RightFoot"]]
+    assert (d[:, 0] * np.cos(y) - d[:, 2] * np.sin(y)).min() > 0.0  # the left foot stays to the left, as the hips face
 
 
 def test_a_leg_that_goes_through_the_other_is_a_fault_and_a_print_is_moved_clear(walker):
@@ -59,7 +87,7 @@ def test_a_leg_that_goes_through_the_other_is_a_fault_and_a_print_is_moved_clear
     assert walker.faults(replace(still, rot=rot), 5, False)["brush"] > 1.0
     on = walker.prints(still)
     near = replace(on[0], at=tuple(np.add(on[1].at, (0.0, 0.05))))
-    assert np.allclose(np.subtract(walker._clear(near, on[1]).at, on[1].at), (0.0, 0.17))
+    assert np.allclose(np.subtract(walker._clear(near, on[1]).at, on[1].at), (0.0, APART))
 
 
 @pytest.mark.parametrize("on", ["left", "right"])
@@ -73,6 +101,26 @@ def test_goals_are_reached_and_a_second_call_goes_on_from_the_last_frames(walker
     more, _ = walker.go(new[-4:], [Goal((1.0, 3.0), 0.0, stop=True)])  # four frames are enough to go on from
     assert np.linalg.norm(more.root[0] - new.root[-1]) < 0.05
     assert np.hypot(*(more.root[-1, [0, 2]] - [1.0, 3.0])) < 0.02
+
+
+def test_a_last_goal_walked_through_is_reached(walker):
+    new, reached = walker.go(walker.stand("left"), [Goal((0.0, 3.0))])
+    assert reached == [len(new) - 1] and abs(new.root[-1, 2] - 3.0) < 1e-6
+
+
+def test_no_way_is_looked_at_or_kept_from_its_beginning(walker, monkeypatch):
+    seen, held = [], walker._held
+    monkeypatch.setattr(walker, "_held", lambda f, since: seen.append((len(f), since)) or held(f, since))
+    new, _ = walker.go(walker.stand("left"), [Goal((0.0, 12.0), stop=True)])
+    assert len(new) > 250 and max(s for _, s in seen) <= BEFORE and max(n for n, _ in seen) < BEFORE + 64
+
+
+def test_a_halt_in_a_walk_is_a_fault(walker):
+    still = walker.stand("left", frames=20)
+    walk = lambda speed: replace(still, root=still.root + np.outer(np.cumsum(speed), [0.0, 0.0, 1.0 / 30.0]))  # noqa: E731
+    even, halting = np.ones(20), np.ones(20)
+    halting[10:16] = 0.4
+    assert walker.faults(walk(even), 5, False, True)["surge"] < 0.1 < 1.0 < walker.faults(walk(halting), 5, False, True)["surge"]
 
 
 def test_a_standing_foot_neither_slides_nor_turns(walker):

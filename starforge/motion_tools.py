@@ -14,6 +14,7 @@ SKELETONS = {"accad": "ACCAD", "bandai_namco": "BANDAI_NAMCO", "interact": "INTE
              "lafan1": "LAFAN1", "soma": "SOMA"}
 SLIDE, FLOAT = 0.03, 0.04  # metres: what a planted foot may move in one step, and stand off the floor
 BOTH, WALKS = 0.12, 2.0  # seconds both feet may be under way at once in a walk; m/s: no one walks faster
+SPIN = 250.0  # degrees a second: who turns about in steps stays under it
 FEET = ("left", "right")
 
 
@@ -125,6 +126,10 @@ def measure(motion, rig, joints, turned) -> tuple[dict, list[dict]]:
         a, b = max(both, key=lambda r: r[1] - r[0])
         issues.append(_issue("W_MOTION_BOTH_FEET", f"both feet move at once for {(b - a) / fps:.2f} s from {at(a)} s, with no foot "
                              f"to stand on ({len(both)} times in all)", "/clip", got=at(a)))
+    spin = np.abs(np.diff(np.unwrap(np.radians(turned)))) * fps if len(turned) > 1 else np.zeros(1)
+    spin, f = float(np.degrees(spin.max())), int(spin.argmax())
+    if spin > SPIN:
+        issues.append(_issue("W_MOTION_SPIN", f"the hips whirl round at {spin:.0f} degrees a second at {at(f)} s", "/clip", got=at(f)))
     raw = Clip(motion.bones, fps, np.zeros((len(hips), 3)), motion.quats[..., [1, 2, 3, 0]], motion.planted)
     jump = np.abs(despiked(raw).quats - raw.quats).max(-1) > 1e-6 if len(hips) > 2 else np.zeros((1, 1), bool)
     where = [{"time": at(f), "bones": [motion.bones[b] for b in np.flatnonzero(jump[f])]} for f in np.flatnonzero(jump.any(1))]
@@ -136,6 +141,7 @@ def measure(motion, rig, joints, turned) -> tuple[dict, list[dict]]:
     return {"seconds": round(motion.length, 3), "fps": fps, "frames": len(hips),
             "ends_at_m": {"right": round(float(hips[-1, 0] - hips[0, 0]), 3), "forward": round(float(hips[-1, 1] - hips[0, 1]), 3)},
             "path_length_m": round(float(speed.sum() / fps), 3), "turned_left_deg": round(float(turned[-1] - turned[0]), 1),
+            "fastest_turn_deg_s": round(spin, 1),
             "speed_m_s": {"start": round(float(speed[0]), 3), "top": round(float(speed.max()), 3), "end": round(float(speed[-1]), 3)},
             "hips_height_m": [round(float(hips[:, 2].min()), 3), round(float(hips[:, 2].max()), 3)],
             "first_to_last_pose_deg": round(math.degrees(2 * math.acos(float(ends.min()))), 1),
@@ -247,7 +253,7 @@ TOOLS = {
     "check_motion": {
         "description": (
             "Play a clip on an avatar without rendering and report: where it goes, turns and how fast, steps, foot slide, "
-            "feet off the floor, both feet moving at once, glitch frames, how far the last pose is from the first. "
+            "feet off the floor, both feet moving at once, hips that whirl round, glitch frames, how far the last pose is from the first. "
             "Warnings carry the time to look at. With out=<new .png> it also draws the figure at evenly spaced moments from the front and from its right side "
             "(blue = left limbs, orange = right, green = planted foot) and its path from above: LOOK at that sheet, the "
             "numbers do not say whether it looks natural. A few seconds."),

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -42,12 +43,21 @@ MIRROR = [J[n.replace("Left", "#").replace("Right", "Left").replace("#", "Right"
 SIDES = (("Left", 1.0), ("Right", -1.0))
 BALL = 0.022  # m: how high the joint at the ball of a standing foot is over the floor
 PACE = 1.0  # m/s through a goal that is walked through
+FIRST = 0.55  # m: from foot to foot, the first step of a walk
+RIPPLE = (0.12, 0.22)  # how far the hips' pace falls and rises within a step, in shares: the model's own, walking on and on
 SPAN = 1.25  # m: the longest stretch asked of the model at once (it was trained to about two seconds)
 LIFT, TOES_DOWN = 0.10, 25.0  # m and degrees: a foot lifted in a step on the spot
 WEIGHTS = "checkpoints/MotionBricks/soma"  # in the checkout, where its own guide puts them
-APART = 0.17  # m: a foot in a step on the spot goes round the standing one no nearer than this, ankle to ankle
-START = 0.9  # m: the first stretch of a longer way
-REACH, CLEAR = 0.66, 0.09  # m: how far from the standing foot a step lands, and how near one lower leg passes the other
+APART = 0.22  # m: a foot in a step on the spot goes round the standing one no nearer than this, ankle to ankle
+BACK = 1.5  # m: farther behind her she turns about and walks
+SHIFTS = (-0.15, 0.0, 0.15)  # m: a stretch between two goals may end this far on, wherever her step ends
+SPIN = 160.0  # degrees a second: how fast her hips turn in a turn that is not a fling
+ALIKE = 3  # ways kept that end in the same pose
+STOPS = 6  # times as many ways are kept before a stop
+AT_ONCE = 60  # requests the model answers in one go: more of them take more of the card
+START = 0.75  # m: the first and the last stretch of a way longer than that
+REACH, CLEAR = 0.66, 0.12  # m: how far from the standing foot a step lands, and how near one lower leg passes the other
+BEFORE = 46  # frames before a stretch that a look at its steps needs
 TOKENS = (6, 16)  # the lengths the model can give a stretch, in groups of four frames
 
 
@@ -169,10 +179,11 @@ class _Leg:
     left: int = 0  # steps on the spot still to come after this one
     stand: str | None = None  # the leg to stand on after them, if asked for
     wide: bool = False  # the foot comes down clear of the standing one, further out than in a stand there
+    still: bool = False  # she comes to a stand here, though it is no goal
 
     @property
     def stops(self) -> bool:
-        return self.goal is not None and self.goal.stop
+        return self.still or (self.goal is not None and self.goal.stop)
 
 
 @dataclass(frozen=True)
@@ -180,11 +191,15 @@ class _Way:
     """One way she may have come so far."""
 
     cost: float
-    frames: Frames
+    frames: Frames  # the last of them, as many as the next stretch is judged with
+    new: Frames | None = None  # what the last stretch added ...
+    before: _Way | None = None  # ... to this one
+    length: int = 0  # frames since the start
     reached: list = field(default_factory=list)  # the frame at which she was at each goal
     on: str | None = None  # turning on the spot: the leg she will stand on when done ...
     prints: list | None = None  # ... and where each foot is, or will be once it has come down
     walks: bool = False
+    into: int = 0  # which of the poses offered the last stretch ends in
 
 
 class Walker:
@@ -273,11 +288,14 @@ class Walker:
         pose = self.stands["right" if foot == 0 else "left"]
         by, base = _turn("y", facing), np.array(self.prints(pose)[1 - foot].at)
         at = np.array(prints[1 - foot].at) - (by @ [base[0], 0.0, base[1]])[[0, 2]]
-        middle = self._clear(_Print(tuple(0.5 * (np.array(prints[foot].at) + over.at)), over.facing), prints[1 - foot])
+        middle = _Print(tuple(0.5 * (np.array(prints[foot].at) + over.at)), over.facing)
         now = []
         for q in (middle if i == foot else prints[i] for i in range(2)):  # as seen from the hips
             x, _, z = by.T @ [q.at[0] - at[0], 0.0, q.at[1] - at[1]]
             now.append(_Print((x, z), q.facing - facing))
+        # straight from print to print it would pass behind the standing leg or through it: it goes round on its own side
+        k, x = SIDES[foot][1], now[1 - foot].at[0]
+        now[foot] = replace(now[foot], at=(x + k * max(k * (now[foot].at[0] - x), APART), now[foot].at[1]))
         rot = pose.rot[0] @ np.swapaxes(self.axes, -1, -2)
         self._legs(rot, pose.root[0], now, [LIFT * (i == foot) for i in range(2)])
         return tuple(at), replace(pose, rot=(rot @ self.axes)[None])[np.zeros(4, int)]
@@ -359,23 +377,36 @@ class Walker:
                 self.strides.append(self._put(replace(f, root=f.root - f.root[t] * [1.0, 0.0, 1.0])[t:t + 4], (0, 0), -heading(p[t])))
         return self.strides
 
-    def go(self, frames: Frames, goals: list[Goal], keep: int = 5) -> tuple[Frames, list[int]]:
+    def go(self, frames: Frames, goals: list[Goal], keep: int = 8) -> tuple[Frames, list[int]]:
         """The frames that take her on from `frames` through the goals, and at which of them each goal is reached."""
-        ways = [_Way(0.0, frames)]
-        for leg in route(frames.root[-1, [0, 2]], float(heading(self.places(frames[-1:]))[0]), goals):
+        ways = [_Way(0.0, frames[-BEFORE:])]
+        legs = route(frames.root[-1, [0, 2]], float(heading(self.places(frames[-1:]))[0]), goals)
+        for leg, then in zip(legs, legs[1:] + legs[-1:]):
             asked = [(way, *ask) for way in ways for ask in self._asks(way, leg)]
             found = []
             for (way, ask, on, prints), new in zip(asked, self.answers([(way.frames, ask) for way, ask, _, _ in asked])):
-                reached = way.reached + [len(way.frames) + len(new) - 2 - len(frames)] * (leg.goal is not None)
+                since, so_far = len(way.frames), way.length
+                reached = way.reached + [so_far + len(new) - 2] * (leg.goal is not None)
                 # the next stretch takes over from a stride a little before it is through
-                whole = self._held(way.frames + (new[1:] if ask.speed == 0.0 else new[1:-4]), len(way.frames))
-                cost = way.cost + sum(self.faults(whole, len(way.frames), leg.stops, way.walks).values())
-                found.append(_Way(cost, whole, reached, on, prints, ask.speed > 0.0))
+                whole = self._held(way.frames + (new[1:] if ask.speed == 0.0 or leg is legs[-1] else new[1:-4]), since)
+                cost = way.cost + sum(self.faults(whole, since, leg.stops, way.walks).values())
+                found.append(_Way(cost, whole[-BEFORE:], whole[since:], way, so_far + len(whole) - since, reached, on, prints,
+                                  ask.speed > 0.0, id(ask.pose)))
             found.sort(key=lambda w: w.cost)
-            ways = [w for on in (None, *self.stands) for w in [w for w in found if w.on == on][:keep]]
-        best = min(ways, key=lambda w: w.cost)
-        self.cost = best.cost
-        return best.frames[len(frames):], best.reached
+            # a stop comes out well only from the right place and moment of a stride, and asks little of the model for each
+            more = STOPS if then.stops and then.hips is None else 1
+            # not many that end alike: they would leave the next stretch no choice
+            ways, alike = [], Counter()
+            for w in found:
+                alike[w.on, w.walks and w.into] += 1
+                if alike[w.on, w.walks and w.into] <= (ALIKE if w.walks else keep) * more and sum(x.on == w.on for x in ways) < keep * more:
+                    ways.append(w)
+        best = way = min(ways, key=lambda w: w.cost)
+        self.cost, parts = best.cost, []
+        while way.before:
+            parts.append(way.new)
+            way = way.before
+        return Frames(*(np.concatenate(v) for v in zip(*(vars(p).values() for p in reversed(parts))))), best.reached
 
     def _asks(self, way: _Way, leg: _Leg) -> list[tuple]:
         """The ways of asking for a leg: each with the leg she will stand on at the goal and where her feet then are, if
@@ -391,7 +422,7 @@ class Walker:
                     over[foot] = self._clear(over[foot], prints[1 - foot])
                 at, pose = self._stepping(foot, leg.hips, prints, over[foot])
                 prints[foot] = over[foot]
-                out += [(_Ask(at, leg.hips, n, pose), on, prints) for n in (6, 7, 8, 9)]
+                out += [(_Ask(at, leg.hips, n, pose), on, prints) for n in (6, 7, 8)]
             return out
         far = float(np.hypot(*(way.frames.root[-1, [0, 2]] - leg.at)))
         round_ = abs(float(_wrap(leg.facing - heading(self.places(way.frames[-1:]))[0])))
@@ -402,8 +433,12 @@ class Walker:
             poses = [(self.stands[on][np.zeros(4, int)], 0.0) for on in sides]
         else:
             poses = [(None, PACE)] + [(s, PACE) for s in self.cycle()]
-        for k in sorted({min(max(round(n + d), TOKENS[0]), TOKENS[1]) for d in (-1, 0, 1, 2)}):
-            out += [(_Ask(leg.at, leg.facing, k, *pose), None, None) for pose in poses]
+        # out of a stand and into one takes longer than walking on; with too little time the model runs to catch up
+        more = (-1, 0, 1, 2) if way.walks and not leg.stops else range(6)
+        for k in sorted({min(max(round(n + d), TOKENS[0]), TOKENS[1]) for d in more}):
+            for by in (0.0,) if leg.stops or leg.goal else SHIFTS:
+                at = tuple(leg.at + by * _turn("y", leg.facing)[[0, 2], 2])
+                out += [(_Ask(at, leg.facing, k, *pose), None, None) for pose in poses]
         return out
 
     def _held(self, f: Frames, since: int) -> Frames:
@@ -456,6 +491,7 @@ class Walker:
         both = sum(max(b - a - 1, 0) for a, b in runs(~feet[0][4] & ~feet[1][4] & new)) / FPS
         pivot = slide = scuff = twist = snap = 0.0
         face = heading(p)
+        spin = np.abs(np.gradient(np.degrees(np.unwrap(np.radians(face))))) * FPS
         steps = []
         for s, (ball, ankle, speed, yaw, down) in enumerate(feet):
             flat = _flat(ball, ankle)
@@ -468,24 +504,42 @@ class Walker:
             slide += float((speed / FPS)[down & new].sum())
             scuff += float((flat & new & (speed > 0.5)).sum()) / FPS
             steps += [(b + 1, s, float(np.linalg.norm(ball[b + 1, [0, 2]] - ball[max(a_ - 1, 0), [0, 2]])), b - a_ + 1)
-                      for a_, b in runs(~down) if b + 1 < len(p) and b >= since - 2]
+                      for a_, b in runs(~down) if a_ > 0 and b + 1 < len(p)]
+        apart = lambda x: float(np.hypot(*(feet[1 - x[1]][0] - feet[x[1]][0])[x[0], [0, 2]]))  # noqa: E731
         steps.sort()
-        out = {"both": 10.0 * both, "pivot": pivot / 40.0, "slide": slide / 0.05, "scuff": 5.0 * scuff,
+        before, steps = [x for x in steps if x[0] < since - 1], [x for x in steps if x[0] >= since - 1]
+        long = [apart(x) for x in before[-1:] + steps]
+        out = {"both": 60.0 * both, "pivot": pivot / 40.0, "slide": slide / 0.05, "scuff": 5.0 * scuff,
+               "spin": float(np.maximum(spin - SPIN, 0.0)[new].max(initial=0.0)) / 30.0,
                "snap": snap / 6.0, "twist": twist / 20.0,  # a knee jumps; hips turned far over a standing foot
                "short": 0.5 * sum(n < 8 or far < 0.06 for _, _, far, n in steps),
-               "slow": sum(max(n - 18, 0) for _, _, _, n in steps) / 6.0,
+               "slow": sum(max(n - 18, 0) for _, _, _, n in steps) / 3.0,
                "again": 1.0 * sum(x[1] == y[1] for x, y in zip(steps, steps[1:])),
                "time": 0.8 * (len(p) - since) / FPS}
         look = np.degrees(np.arcsin(np.clip((f.rot[a:, J["Head"]] @ self.axes[J["Head"]].T)[new, 1, 2], -1.0, 1.0)))
         out["chin"] = float(np.maximum(np.abs(look) - 4.0, 0.0).mean()) / 4.0
         if stop and len(steps) > 1:  # the steps get shorter into a stop: a swing foot goes two steps' way
             out["lunge"] = 4.0 * max(steps[-1][2] / max(steps[-2][2], 0.1) - 0.75, 0.0)
-        other = [feet[1 - s][0][b, [0, 2]] - feet[s][0][b, [0, 2]] for b, s, _, _ in steps]
-        out["reach"] = 10.0 * sum(max(float(np.hypot(*o)) - REACH, 0.0) for o in other)  # a step that lands too far out
-        out["brush"] = float(np.maximum(CLEAR - self._between_legs(p)[new], 0.0).max()) / 0.02  # one leg goes through the other
-        pace = np.convolve(np.linalg.norm(np.gradient(p[:, 0, [0, 2]], axis=0), axis=1) * FPS, np.ones(15) / 15.0, "same")
-        if not stop and walks:
-            out["surge"] = 4.0 * float(np.maximum(np.abs(pace[since:-7] - PACE) - 0.2, 0.0).max(initial=0.0))
+            out["grows"] = 30.0 * sum(max(b - 0.92 * a, 0.0) for a, b in zip(long, long[1:]))
+        elif walks:  # one step like the other
+            out["uneven"] = 10.0 * sum(max(abs(b - a) - 0.05, 0.0) for a, b in zip(long, long[1:]))
+        elif long:  # the first step out of a stand is a short one
+            out["uneven"] = 10.0 * max(long[0] - FIRST, 0.0)
+        if walks:
+            out["hurry"] = sum(max(13 - x[3], 0) for x in steps[:-1 if stop else None]) / 3.0
+        out["reach"] = 17.0 * sum(max(apart(x) - REACH, 0.0) for x in steps)  # a step that lands too far out
+        out["brush"] = float(np.maximum(CLEAR - self._between_legs(p)[new], 0.0).max()) / 0.01  # one leg goes through the other
+        # every step carries her a little faster and slower, by as much as RIPPLE; what goes beyond is a surge or a halt
+        pace = np.linalg.norm(np.gradient(p[:, 0, [0, 2]], axis=0), axis=1)[since:] * FPS / PACE
+        most = 1.0 + RIPPLE[1]
+        if stop and walks:  # slower and slower
+            most = np.minimum(np.minimum.accumulate(pace) + sum(RIPPLE), most)
+        off = np.maximum(pace - most, 0.0)
+        if not stop:
+            off = off + np.maximum(1.0 - RIPPLE[0] - pace, 0.0) * (walks | (np.maximum.accumulate(pace) > 1.0 - RIPPLE[0]))
+        out["surge"] = 40.0 * PACE * float(off.sum()) / FPS
+        if walks and not stop:  # and one stretch as fast as the other
+            out["pace"] = 15.0 * max(abs(float(pace[2:].mean()) - 1.0) - 0.05, 0.0)
         out["wide"] = 6.0 * sum(max(far - 1.35 * PACE, 0.0) for _, _, far, _ in steps)
         return out
 
@@ -518,26 +572,39 @@ def route(at, facing: float, goals: list[Goal]) -> list[_Leg]:
             if np.hypot(*on) > 0.3:  # halfway between the way in and the way out
                 end = along + 0.5 * float(_wrap(np.degrees(np.arctan2(*on)) - along))
         round_ = float(_wrap(end - facing))
-        if goal.stop and far < 0.9 and abs(round_) > 20.0:
-            # (share of the way that foot goes, share of the turn the hips have made while it is in the air)
-            steps = ((1.0, 0.35), (1.0, 0.8))
-            if abs(round_) > 60.0:
-                steps = ((0.55, 0.25), (1.0, 0.6), (1.0, 0.95))
-            if abs(round_) > 140.0:
-                steps = ((0.4, 0.2), (0.7, 0.45), (1.0, 0.75), (1.0, 0.97))
-            out += [_Leg(tuple(at + (to - at) * share), facing + round_ * share, None, facing + round_ * hips, len(steps) - 1 - k,
-                         goal.stand, k < len(steps) - 2) for k, (share, hips) in enumerate(steps)]
-        else:
-            stood = far > SPAN and (i == 0 or goals[i - 1].stop)
-            first = START if stood else 0.0  # her first strides are shorter
+        # a little way back she steps backward
+        backward = goal.stop and 0.3 < far < BACK and abs(float(_wrap(along - facing))) > 100.0 and abs(round_) < 60.0
+        spot = goal.stop and far < 0.9 and abs(round_) > 20.0 or backward
+        if not spot:
+            stood = far > START and (i == 0 or goals[i - 1].stop)
+            # her first and last strides are shorter: in a longer stretch the model leaps to a stop instead
+            first = min(START, 0.5 * far) if stood else 0.0
+            last = min(START, 0.5 * far) if goal.stop and far > START else 0.0
             back = float(_wrap(along - facing))
-            if stood and abs(back) > 100.0:  # what lies behind her: she steps round before she walks
+            if stood and abs(back) > (60.0 if far < 2.0 * START else 100.0):  # what lies behind her: she steps round before she walks
                 out += [_Leg(tuple(at), facing + back * share, None, facing + back * hips, left, None, True)
                         for share, hips, left in (((0.4, 0.2, 2), (0.75, 0.5, 1), (1.0, 0.8, 0)) if abs(back) > 140.0 else
                                                   ((0.55, 0.25, 1), (1.0, 0.6, 0)))]
-            n = int(np.ceil((far - first) / SPAN - 1e-6))
-            out += [_Leg(tuple(at + (to - at) * share), along) for share in np.linspace(first / far, 1.0, n + 1)[first == 0.0:-1]
-                    ] if n else []
+            n = int(np.ceil((far - first - last) / SPAN - 1e-6))
+            out += [_Leg(tuple(at + (to - at) * by / far), along) for by in np.linspace(first, far - last, n + 1) if 0.0 < by < far]
+            over = float(_wrap(end - along))
+            if goal.stop and far > 0.3 and abs(over) > 100.0:  # the last stretch has no time to turn about in: she does it there
+                facing, round_, spot, at = along + 0.25 * over, 0.75 * over, True, to
+                out.append(_Leg(tuple(to), facing, still=True))
+        if spot:
+            # (share of the way that foot goes, share of the turn the hips have made while it is in the air)
+            steps = ((1.0, 0.35), (1.0, 0.8))
+            # on the way somewhere she needs more of them, or one leg has to cross the other
+            much = abs(round_) * (2.0 if np.hypot(*(to - at)) > 0.3 else 1.0)
+            if much > 60.0:
+                steps = ((0.55, 0.25), (1.0, 0.6), (1.0, 0.95))
+            if much > 140.0:
+                steps = ((0.25, 0.12), (0.5, 0.35), (0.75, 0.6), (1.0, 0.85), (1.0, 0.98))
+            if backward:
+                n = int(np.ceil(far / 0.3))
+                steps = [(k / n, (k - 0.5) / n) for k in range(1, n + 1)] + [(1.0, 1.0)]
+            out += [_Leg(tuple(at + (to - at) * share), facing + round_ * share, None, facing + round_ * hips, len(steps) - 1 - k,
+                         goal.stand, k < len(steps) - 2) for k, (share, hips) in enumerate(steps)]
         out.append(_Leg(tuple(to), end, goal))
         at, facing = to, end
     return out
@@ -572,10 +639,12 @@ def load(folder: Path | str, device: str | None = None):
     torch.backends.cudnn.allow_tf32 = False
 
     def net(*arrays):
-        given = (torch.tensor(a.astype(np.int32 if a.dtype == bool else np.float32), device=device) for a in arrays)
-        with torch.inference_mode():
-            motion, tokens = model(*given)
-        return motion.cpu().numpy(), tokens.cpu().numpy()
+        out = []
+        for i in range(0, len(arrays[0]), AT_ONCE):
+            given = (torch.tensor(a[i:i + AT_ONCE].astype(np.int32 if a.dtype == bool else np.float32), device=device) for a in arrays)
+            with torch.inference_mode():
+                out.append([v.cpu().numpy() for v in model(*given)])
+        return tuple(np.concatenate(v) for v in zip(*out))
 
     return net, np.load(next(weights.rglob("joints.npy"))), np.load(tools / "assets" / "soma_model_rig.npz")["standard_offsets"]
 

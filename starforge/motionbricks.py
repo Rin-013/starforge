@@ -17,12 +17,21 @@ PYTHON = ROOT / ("venv/Scripts/python.exe" if os.name == "nt" else "venv/bin/pyt
 _NET = "checkpoints/MotionBricks/soma/soma-v6-nova-4n8g-ea43dd8-fp32-v1"
 _PART = "nova-4n8g-ea43dd8-fp32-v1/version_0"
 NEEDS = (PYTHON, ROOT / "tools/onnx/models/soma/model.py", ROOT / "tools/onnx/assets/soma_model_rig.npz",
-         *(ROOT / _NET / f"{n}-{_PART}/checkpoints/model-step=1500000.safetensors"
-           for n in ("mmm-v6-soma-pose", "mmm-v6-soma-root", "vqvae-v6-soma")))
+         *(ROOT / _NET / f"{n}-{_PART}" / f for n in ("mmm-v6-soma-pose", "mmm-v6-soma-root", "vqvae-v6-soma")
+           for f in ("checkpoints/model-step=1500000.safetensors", "stats/motion/mean.npy", "stats/motion/std.npy",
+                     "skeleton/joints.npy")))
+_POINTER = b"version https://git-lfs"  # what a checkout holds in place of a big file that was not fetched
 # the engine comes last on the path, so that Python keeps its own numpy and torch
 RUN = "import sys; sys.path.append(sys.argv[1]); from starforge.live.walker import main; main(*sys.argv[2:])"
 FARTHEST = 50.0  # m between two goals
 LONGEST = 60.0  # s of standing at the end
+
+
+def _there(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as f:
+        return f.read(len(_POINTER)) != _POINTER
 
 
 def command(request: Path, out: Path) -> list[str]:
@@ -99,7 +108,7 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, hold: float 
     vrm, err = motion_tools._vrm(avatar)
     if err:
         return err
-    missing = [api._rel(p) for p in NEEDS if not p.is_file()]
+    missing = [api._rel(p) for p in NEEDS if not _there(p)]
     if missing:
         return api._fail("E_RUNTIME_MISSING", f"MotionBricks is not complete here, missing: {missing}", kind="runtime")
 
@@ -127,7 +136,7 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, hold: float 
         motion_tools.sheet(motion, rig, joints, 16).save(picture)
         hips = joint_positions(clip, rig)[:, clip.bones.index("hips"), :2]
         there = [{"time": round(int(t) / clip.fps, 3), "off_by_m": round(math.dist(hips[t], goal["at"]), 3)}
-                 for t, goal in zip(np.minimum(reached, len(hips) - 1), way)]
+                 for t, goal in zip(reached, way)]
         return {"ok": True, "issues": issues, "result": {"clip": api._rel(target), "sheet": api._rel(picture), "goals": there,
                                                          "model_seconds": run["seconds"], **report}}
     job = jobs.create("walk", params={"goals": way, "start": begin, "hold": hold, "avatar": avatar, "out": out})
@@ -143,7 +152,7 @@ TOOLS = {"make_walk": {
         "turn: the engine lays the steps. Writes a clip with loose arms and a living stand to out (a new .npz), a sheet of the figure beside "
         "it (.png), and returns what check_motion would, with the time each goal is reached: LOOK at the sheet. Play the "
         "clip with a /tracks/motion cue, layer 'full'; it starts where the actor stands. The motion is made by NVIDIA's "
-        "MotionBricks (external/MotionBricks). A job on the graphics card, some seconds to half a minute."),
+        "MotionBricks (external/MotionBricks). A job on the graphics card, some seconds to a minute."),
     "input_schema": {"type": "object", "additionalProperties": False, "required": ["goals", "avatar", "out"], "properties": {
         "goals": {"type": "array", "minItems": 1, "items": {
             "type": "object", "additionalProperties": False, "required": ["at"], "properties": {
