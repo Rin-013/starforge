@@ -5,6 +5,7 @@ import json
 import time
 
 import numpy as np
+import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from starforge.live import server
@@ -82,11 +83,38 @@ def test_a_sender_without_a_lead_is_followed_as_it_comes():
         now = 100.0 + i / RATE + 0.02  # the piece has just been played
         if message := voice.hear(piece(x[i:i + n], 100.0 + i / RATE), now):
             m = json.loads(message)
-            assert m["at"] >= now - 1e-3 and (not ends or 0 <= m["at"] - ends[-1] + 1e-3 < 0.012)  # not over before it comes, no gap to see
+            assert m["at"] >= now - 1e-3 and (not ends or abs(m["at"] - ends[-1]) < 0.02)  # not over before it comes, no gap to see
             ends.append(m["at"] + m["every"] * len(m["shapes"]))
     assert ends[-1] - 101.0 < 0.06
     m = json.loads(voice.hear(piece(x, 200.0), 205.0))  # long over: it stays where it belongs
     assert m["at"] < 200.0
+
+
+def test_dates_that_are_a_little_off_do_not_shut_her_mouth():
+    x, voice, off = vowel(800, 1300, 6.0), Voice(), np.random.default_rng(2)
+    n, starts, rows = int(0.08 * RATE), [], []
+    for i in range(0, len(x), n):
+        m = json.loads(voice.hear(piece(x[i:i + n], 100.0 + 1.0002 * i / RATE + off.uniform(-0.02, 0.02)), 99.0))
+        starts.append(m["at"] - 100.0 - 0.01 * len(rows))
+        rows += m["shapes"]
+    assert np.sum(rows, 1)[30:].min() > 0.95
+    assert np.abs(np.diff(starts)).max() < 0.005 and abs(np.mean(starts[-20:]) + LEAD) < 0.01
+
+
+def test_after_one_late_piece_the_mouth_comes_back_on_time():
+    x, voice, n, late = vowel(800, 1300, 4.0), Voice(), int(0.08 * RATE), []
+    for i in range(0, len(x), n):
+        at = 100.0 + i / RATE
+        m = json.loads(voice.hear(piece(x[i:i + n], at), at + 0.1 if 1.0 < i / RATE < 1.2 else at - 0.3))
+        late.append(m["at"] - at)
+    assert max(late) > 0.1 and max(late[:10]) < 0 and max(late[-10:]) < 0
+
+
+def test_a_piece_that_is_a_mistake_is_refused():
+    for wrong in (piece(np.zeros(11 * RATE), 100.0), piece(np.zeros(2400), 100000.0),
+                  {"type": "loudness", "at": 100.0, "every": 0.01, "loudness": [0] * 2000}):
+        with pytest.raises(ValueError):
+            Voice().hear(wrong, 100.0)
 
 
 def test_loudness_alone_moves_the_mouth_too():
@@ -110,6 +138,7 @@ def test_pages_hear_the_mouth_and_a_sender_that_goes_or_hushes_shuts_it(tmp_path
             await voice.send_str("[1]")
             await voice.send_json({"type": "sound"})
             await voice.send_json(piece(vowel(800, 1300, 0.4), float("nan")))
+            await voice.send_json({"type": "sound", "rate": float("inf"), "pcm": ""})
             soon = time.time() + 5
             await voice.send_json(piece(vowel(800, 1300, 0.4), soon))
             m = await mouth(page)
@@ -120,9 +149,19 @@ def test_pages_hear_the_mouth_and_a_sender_that_goes_or_hushes_shuts_it(tmp_path
             assert await mouth(page) == await mouth(late) == {"type": "mouth", "shapes": []}
             await voice.send_json(piece(vowel(800, 1300, 0.4), soon))
             assert (await mouth(page))["shapes"]
+            old, voice = voice, await client.ws_connect("/voice")
+            await voice.send_json(piece(vowel(800, 1300, 0.4), soon + 0.4))
+            assert (await mouth(page))["shapes"]
+            await old.close()  # an older socket that goes says nothing for the one that speaks
+            await voice.send_json(piece(vowel(800, 1300, 0.4), soon + 0.8))
+            assert (await mouth(page))["shapes"]
             await voice.close()
             assert await mouth(page) == {"type": "mouth", "shapes": []}
             assert (await client.get("/voice", headers={"Origin": "https://site.example"})).status == 403
             assert client.app[server.SOURCE].commands == []
+            silent = await client.ws_connect("/voice")  # it never reads: the server stops all the same
+            await silent.send_json(piece(vowel(800, 1300, 0.4), time.time()))
+            since = time.monotonic()
+        assert time.monotonic() - since < 4
 
     asyncio.run(body())

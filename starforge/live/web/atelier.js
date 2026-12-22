@@ -159,11 +159,12 @@ export async function openAtelier(stage) {
 
   // ---- the frames: a page nobody can see, or one its host has laid to rest, hears and draws nothing ----
   const note = document.getElementById('note');
-  let wanted = false, met = false, resting = false, lost = false;
+  let wanted = false, met = false, resting = false, lost = false, left = null;
   const away = () => document.hidden || resting;
   async function join() {
     if (wanted || away()) return;
     wanted = true;
+    stage.mouth?.hear({ shapes: [] });  // she may have been cut off meanwhile; the server sends what is still to be heard
     socket = await stage.connect('/live', (f) => {
       stage.take(f);
       wake();
@@ -175,11 +176,10 @@ export async function openAtelier(stage) {
     });
     const again = () => {
       wanted = false;
-      if (!away()) {
-        note.textContent = 'The stage server does not answer. Trying again.';
-        if (!lost) say('error', { what: 'stream', message: note.textContent });
-        lost = true;
-      }
+      if (left === socket || away()) return join();  // the page went itself, and may be wanted again by now
+      note.textContent = 'The stage server does not answer. Trying again.';
+      if (!lost) say('error', { what: 'stream', message: note.textContent });
+      lost = true;
       setTimeout(join, 1000);
     };
     if (socket.readyState === WebSocket.CLOSED) return again();  // the server is not there yet
@@ -187,12 +187,20 @@ export async function openAtelier(stage) {
     if (lost) say('mended', { what: 'stream' });
     lost = false;
     socket.addEventListener('close', again);
-    if (away()) socket.close();
+    if (away()) leave();
     // Once only: a page that comes back takes the stage as it finds it, someone else may have chosen since.
     if (!met && choice.get('roam', false) && !about.mind) stage.send({ type: 'roam', on: true });
     met = true;
   }
-  const attend = () => (away() ? socket?.close() : join());
+  function leave() {
+    left = socket;
+    socket?.close();
+  }
+  function attend() {
+    last = 0;
+    if (away()) leave();
+    else join();
+  }
   document.addEventListener('visibilitychange', attend);
 
   const api = {

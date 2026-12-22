@@ -23,8 +23,11 @@ import numpy as np
 SHAPES = ("aa", "ih", "ou", "ee", "oh")  # the order in a row of weights
 STEP, WINDOW = 0.01, 0.032  # s
 LEAD = 0.03  # s
-JOIN = 0.03  # s: a piece dated this near the end of the one before goes on from it without a seam
-LATE = 0.15  # s: a sender that hands pieces over only as they sound has its rows moved on by as much as they come late, up to this
+JOIN = 0.07  # s: a piece dated this near the end of the one before goes on from it; later than that, there was a pause
+SETTLE = 1.0  # s: so slowly the count of samples follows the dates, whose error no mouth should show
+LATE = 0.4  # s: pieces that come after their moment have their rows moved on by as much as they come late, up to this
+CATCH = 0.5  # s: so soon the rows are back on time once the pieces are
+LONGEST, FURTHEST = 10.0, 60.0  # s: a piece longer than this, or dated further from now, is a mistake
 LOUD, QUIETEST = -24.0, -36.0  # dB of full scale: her loud vowels until heard, and the least that is taken for loud
 RANGE = 26.0  # dB under her loud vowels: the mouth is shut
 SILENT = -52.0  # dB of full scale: nothing under this opens it, whoever speaks
@@ -66,17 +69,18 @@ class Voice:
         """The mouth message for a piece of her voice ({"at", "rate", "pcm"} or {"at", "every", "loudness"}, docs/live.md),
         or None: too short to say anything yet. at and now: seconds since 1970."""
         at = float(piece.get("at", max(now, self.end)))
+        if not abs(at - now) <= FURTHEST:
+            raise ValueError("at")
         if "pcm" in piece:
             rate = int(piece["rate"])
             sound = np.frombuffer(base64.b64decode(piece["pcm"]), "<i2").astype(np.float32) / 32768.0
-            if not (math.isfinite(at) and 8000 <= rate <= 96000):
-                raise ValueError("at or rate")
-            hop, size = round(rate * STEP), round(rate * WINDOW)
-            if rate != self.rate or abs(at - self.end) > JOIN:  # she begins to speak: the first row is where the sound begins
-                self._still()
-                self.rest, self.end = np.zeros(size // 2, np.float32), at
-                if rate != self.rate:
-                    self.rate, self.bands = rate, self._bands(rate, size)
+            if not (8000 <= rate <= 96000 and len(sound) <= LONGEST * rate):
+                raise ValueError("rate or length")
+            hop, size, seconds = round(rate * STEP), round(rate * WINDOW), len(sound) / rate
+            if rate != self.rate:
+                self.bands = self._bands(rate, size)
+            if self._begins(at, seconds, rate):  # the first row is where the sound begins
+                self.rest = np.zeros(size // 2, np.float32)
             sound = np.concatenate([self.rest, sound])
             start = self.end - (len(self.rest) - size // 2) / rate
             self.end += (len(sound) - len(self.rest)) / rate
@@ -86,24 +90,35 @@ class Voice:
             heard = self._spectrum(np.lib.stride_tricks.sliding_window_view(sound, size)[::hop][:count]) if count else ()
         else:
             loudness, every = np.asarray(piece["loudness"], np.float64).reshape(-1), float(piece["every"])
-            if not (math.isfinite(at) and 0.005 <= every <= 0.1 and np.isfinite(loudness).all()):
-                raise ValueError("at, every or loudness")
-            if self.rate or abs(at - self.end) > JOIN:
-                self._still()
-                self.rate, self.end = 0, at
-            start, count = self.end, len(loudness)
-            self.end += count * every
+            count = len(loudness)
+            seconds = count * every
+            if not (0.005 <= every <= 0.1 and seconds <= LONGEST and np.isfinite(loudness).all()):
+                raise ValueError("every or loudness")
+            self._begins(at, seconds, 0)
+            start = self.end
+            self.end += seconds
             level = 20 * np.log10(np.clip(loudness, 1e-6, 1.0))
             heard = level, level, *(np.full(count, v) for v in PLAIN), np.zeros(count)
         if not count:
             return None
         behind = now - (start - LEAD)
+        self.late *= math.exp(-seconds / CATCH)
         if self.late < behind <= LATE:
             self.late = behind + 0.01  # a little over, so that the next piece does not come late again
         message = json.dumps({"type": "mouth", "at": round(start - LEAD + self.late, 4), "every": every, "shapes": self._ease(*heard, every)})
         self.ahead(now)
         self.sent.append((self.end + self.late, message))
         return message
+
+    def _begins(self, at: float, seconds: float, rate: int) -> bool:
+        """Sets the count to where a piece dated at goes on: True if she begins to speak with it, after a pause or anew."""
+        off = at - self.end
+        if rate != self.rate or off > JOIN:
+            self._still()
+            self.rate, self.end = rate, at
+            return True
+        self.end += off if off < -JOIN else off * (1 - math.exp(-seconds / SETTLE))
+        return False
 
     @staticmethod
     def _bands(rate: int, size: int) -> tuple[np.ndarray, np.ndarray]:
@@ -137,7 +152,7 @@ class Voice:
         rows = []
         for db, over, mix, hissing in zip(level.tolist(), body.tolist(), mixes, hiss.tolist()):
             self.loud = max(self.loud - 1.0 * every, QUIETEST)
-            self.loud += max(0.0, db - self.loud) * share(0.05)
+            self.loud += max(0.0, db - self.loud) * share(0.15)  # not for one knock
             self.peak = max(over, self.peak - 60 * every)
             goal = float(_rise(db, max(self.loud - RANGE, SILENT), self.loud)) * (1 - 0.75 * hissing)
             shut = float(_rise(self.peak - over, 6, 12))

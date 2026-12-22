@@ -46,6 +46,7 @@ CLIENTS = web.AppKey("clients", set)
 WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 STROLL = web.AppKey("stroll", object)
 VOICE = web.AppKey("voice", Voice)
+SENDERS = web.AppKey("senders", list)  # who hands over her voice, the last to speak at the end
 BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
@@ -209,9 +210,12 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
 
 async def _voice(request: web.Request) -> web.WebSocketResponse:
     """Her voice from whoever plays it. Nothing is answered; when the sender goes, her mouth closes."""
-    voice, clients = request.app[VOICE], request.app[CLIENTS]
-    ws = web.WebSocketResponse(heartbeat=20)
+    voice, clients, senders = request.app[VOICE], request.app[CLIENTS], request.app[SENDERS]
+    # No heartbeat: a sender that never reads would not answer it. One that is gone closes its socket, on this machine.
+    ws = web.WebSocketResponse(timeout=1)
     await ws.prepare(request)
+    senders.insert(0, ws)
+    wrong = False
     try:
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
@@ -219,13 +223,19 @@ async def _voice(request: web.Request) -> web.WebSocketResponse:
             try:
                 piece = json.loads(msg.data)
                 shapes = voice.hush() if piece["type"] == "hush" else voice.hear(piece, time.time())
-            except (ValueError, TypeError, KeyError) as e:
-                log.warning("not a piece of her voice, ignored: %s", type(e).__name__)  # never what it held
+            except (ValueError, TypeError, KeyError, OverflowError) as e:
+                if not wrong:  # said once for a sender
+                    log.warning("not a piece of her voice, ignored: %s", type(e).__name__)  # never what it held
+                wrong = True
                 continue
+            senders.append(senders.pop(senders.index(ws)))
             if shapes:
                 await _tell(clients, shapes)
     finally:
-        await _tell(clients, voice.hush())
+        last = senders[-1] is ws
+        senders.remove(ws)
+        if last:  # not an old socket that goes while a new one speaks
+            await _tell(clients, voice.hush())
     return ws
 
 
@@ -266,7 +276,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
-    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE] = factory, factory(), set(), {}, Voice()
+    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE], app[SENDERS] = factory, factory(), set(), {}, Voice(), []
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)
@@ -289,7 +299,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
         app.cleanup_ctx.append(ticking)
 
     async def shutdown(app: web.Application) -> None:
-        for ws in list(app[CLIENTS]):
+        for ws in [*app[CLIENTS], *app[SENDERS]]:
             await ws.close()
 
     app.on_shutdown.append(shutdown)
