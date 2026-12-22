@@ -401,12 +401,18 @@ class Walker:
                 alike[w.on, w.walks and w.into] += 1
                 if alike[w.on, w.walks and w.into] <= (ALIKE if w.walks else keep) * more and sum(x.on == w.on for x in ways) < keep * more:
                     ways.append(w)
-        best = way = min(ways, key=lambda w: w.cost)
-        self.cost, parts = best.cost, []
+        self.ways = sorted(ways, key=lambda w: w.cost)  # the others are walks there too
+        self.cost = self.ways[0].cost
+        return self.came(self.ways[0]), self.ways[0].reached
+
+    @staticmethod
+    def came(way: _Way) -> Frames:
+        """All the frames of a way."""
+        parts = []
         while way.before:
             parts.append(way.new)
             way = way.before
-        return Frames(*(np.concatenate(v) for v in zip(*(vars(p).values() for p in reversed(parts))))), best.reached
+        return Frames(*(np.concatenate(v) for v in zip(*(vars(p).values() for p in reversed(parts)))))
 
     def _asks(self, way: _Way, leg: _Leg) -> list[tuple]:
         """The ways of asking for a leg: each with the leg she will stand on at the goal and where her feet then are, if

@@ -1,6 +1,7 @@
 """The stage server's two WebSocket modes and files, with a tiny fake source. No private assets."""
 import asyncio
 import json
+import random
 import re
 from pathlib import Path
 
@@ -123,6 +124,7 @@ def test_step_is_lockstep_with_a_fresh_source_per_connection(tmp_path):
                 assert frame.time == 0.5 * (k + 1)  # each step advances exactly dt, from zero on every connection
             await ws.send_str(json.dumps({"type": "walk_to", "x": 1.0, "y": 0.5}))
             await ws.send_str("not json")
+            await ws.send_str(json.dumps({"type": "walk_to", "x": float("nan"), "y": 0.5}))  # no place to go to
             await ws.send_str(json.dumps({"type": "step", "dt": 0.25}))
             assert contract.unpack((await ws.receive()).data, 2).time == 1.75
             await ws.close()
@@ -250,24 +252,56 @@ def test_the_shared_source_rests_while_nobody_watches_and_while_paused(tmp_path)
     _run(tmp_path, body, tick=True)
 
 
-def test_roaming_she_is_sent_on_only_after_she_has_stood():
-    stroll = server.Stroll({"spots": {"a": {}, "b": {}, "c": {}}})
-    assert all(stroll.next((0, 0), 0.1) is None for _ in range(200))  # it is off until switched on
+ROOM = {"walkable": {"min": [-1.0, -1.0], "max": [1.0, 1.0]}, "obstacles": [],
+        "spots": {"a": {"pos": [0.5, 0.5]}, "b": {"pos": [-0.5, 0.5], "look": [-0.5, 3.0, 1.4]}}}
+
+
+def _roamed(monkeypatch, seconds, seed=1, sways=0.0):
+    """Every command a roaming body is given, with its time: a body that walks at half a metre a second."""
+    monkeypatch.setattr(server, "random", random.Random(seed))
+    stroll, at, goal, out = server.Stroll(ROOM), np.zeros(2), np.zeros(2), []
+    assert not any(stroll.next(at, 0.1) for _ in range(200))  # it is off until switched on
     assert not stroll.switch({"type": "go", "spot": "a"}) and stroll.switch({"type": "roam", "on": True})
-    first = stroll.next((0, 0), 0.1)
-    assert first["type"] == "go"
-    assert all(stroll.next((0.1 * k, 0), 0.1) is None for k in range(300))  # half a minute of walking
-    waits = [stroll.next((30, 0), 0.1) for _ in range(95)]
-    sent = [(k, c["spot"]) for k, c in enumerate(waits) if c]
-    assert sent[0][0] >= 39 and sent[0][1] != first["spot"]
+    for k in range(int(seconds * 20)):
+        gap = goal - at
+        at = at + gap * min(0.025 / max(np.linalg.norm(gap), 1e-9), 1.0)
+        for cmd in stroll.next(at + [sways * np.sin(k / 5.0), 0.0], 0.05, 0.0):
+            out.append((k / 20, cmd, float(np.linalg.norm(goal - at))))
+            goal = {"go": lambda: np.array(ROOM["spots"][cmd["spot"]]["pos"]), "walk_to": lambda: np.array([cmd["x"], cmd["y"]]),
+                    "stop": at.copy}.get(cmd["type"], lambda: goal)()
+    return out
 
 
-def test_a_swaying_stand_is_a_stand():
+def test_roaming_she_goes_and_looks_about_as_a_person_does(monkeypatch):
+    told = _roamed(monkeypatch, 1200)
+    went = [(t, c, left) for t, c, left in told if c["type"] in ("go", "walk_to")]
+    assert went[0][0] < 1.5  # she sets off at once
+    assert {c["type"] for _, c, _ in told} == {"go", "walk_to", "look", "stop"}
+    assert all(abs(c["x"]) <= 1.0 and abs(c["y"]) <= 1.0 for _, c, _ in went if c["type"] == "walk_to")
+    waits = np.diff([t for t, _, _ in went])
+    assert waits.min() < 3.0 and waits.max() > 12.0 and len(set(waits.round(1))) > len(waits) / 3  # no beat to it
+    assert 0.03 < np.mean([left > 0.05 for _, _, left in went]) < 0.4  # now and then she changes her mind on the way
+    looks = [c for _, c, _ in told if c["type"] == "look"]
+    assert all(len(b) == 1 for a, b in zip(looks, looks[1:]) if len(a) > 1)  # every look is let go of again
+    assert [c for _, c, _ in _roamed(monkeypatch, 60, seed=2)] != [c for t, c, _ in told if t < 60]
+
+
+def test_a_swaying_stand_is_a_stand(monkeypatch):
     """Her weight shifts carry her hips a few centimetres, faster at times than a slow step: she is sent on all the same."""
-    stroll = server.Stroll({"spots": {"a": {}, "b": {}}})
+    assert max(np.diff([t for t, c, _ in _roamed(monkeypatch, 600, sways=0.04) if c["type"] != "look"])) < 80.0
+
+
+def test_a_page_that_sends_her_somewhere_is_not_overruled(monkeypatch):
+    monkeypatch.setattr(server, "random", random.Random(3))
+    stroll = server.Stroll(ROOM)
     stroll.switch({"type": "roam", "on": True})
-    sent = [k / 60 for k in range(60 * 60) if stroll.next((0.04 * np.sin(k / 60 * 4.0), 0), 1 / 60)]
-    assert max(np.diff(sent)) < server.Stroll.STAND[1] + 0.1
+    stroll.next((0, 0), 0.1)
+    stroll.steered({"type": "walk_to"})
+    told = [c for k in range(80) for c in stroll.next((0.02 * k, 0), 0.05)]  # four seconds on the way there
+    assert all(c == {"type": "look"} for c in told)
+    stroll.switch({"type": "roam", "on": False})
+    stroll.next((2, 0), 0.05)
+    assert not any(stroll.next((2, 0), 0.1) for _ in range(600)) and not stroll.looking
 
 
 def test_a_page_that_joins_a_paused_stage_is_given_her_last_frame(tmp_path):

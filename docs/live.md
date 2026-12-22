@@ -42,7 +42,7 @@ turn the wheel (or spread two fingers) to come nearer. The panel at the foot of 
 | Key | What it does |
 |---|---|
 | K | pause, resume |
-| H | roam (she goes from spot to spot on her own) or stay |
+| H | roam (she goes about her room on her own) or stay |
 | 1 to 9 | her acts |
 | Space | stop: she ends her act and comes to a stand |
 | M | the first of her acts, a wave |
@@ -61,6 +61,12 @@ her expression and your own turn and zoom start fresh. The address may set `cam`
 The page draws a picture only when she has moved, and for four seconds after, while hair and cloth come to rest. Paused,
 it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
 runs her. With a mind, pause and roam are the mind's business and are ignored.
+
+Roaming (`server.Stroll`) she stands for a while, never the same while (3 s as often under as over, at most 20), then
+looks at something for a moment or goes: to one of the room's spots, a few steps, or anywhere. More often than not she
+looks there first; one time in five she thinks of something else on the way, sometimes after standing a moment; at a spot
+with a `look` she mostly looks at it for a few seconds. All of it is drawn anew each time. What the page asks of her
+meanwhile goes first, and she roams on from there.
 
 ### In another program's window
 
@@ -207,17 +213,40 @@ the set covers, past 25 degrees, she still turns on the spot first); frames foll
 alike; a stop that leaves her facing as the spot asks is preferred; and she stands as her last step left her, her
 feet under her hips. Where she has come to stand, a facing within 15 degrees of the one asked is left alone.
 
-Standing, she plays an idle take whole and then another (never the same one twice running where the set holds more
-than one). On top of it she breathes (12 to 16 breaths a minute, a degree or so in her spine and chest, her
-shoulders rising by a few degrees, enough to be seen at the close camera), her head drifts by a degree or two, and
-her weight shifts: her pelvis drifts by millimetres and every 5 to 12 s moves 3 to 5 cm onto her other leg, her free
-hip dropping a little and her shoulders tilting a little the other way. Her feet stay where the take planted them.
+Standing, she plays an idle take whole, each time at a pace of its own, and then another (never the same one twice
+running where the set holds more than one). What is put on top of it is the larger motion and never repeats: she
+breathes (12 to 16 breaths a minute, no two alike, now and then a sigh; her shoulders and chest show it), every 3 to 7 s
+her weight goes to one leg, which stands straight while the other bends and sometimes lifts its heel, her chest and
+shoulders answering; her head turns, nods and tilts to a new place every few seconds; each arm settles anew. About one
+shift in three she lifts the foot she has left and puts it down a few centimetres on. Otherwise a foot on the floor
+stays where it stands.
 All of it is seeded.
 
 Both feet must step in a turn clip. A foot that stands through a change of clip, or lands as it comes, is kept
 exactly as it stood (its rotation held as a turn of the new clip's own, so it does not turn on the floor as it rolls
 onto its toe) until it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
+
+### A library of whole trips
+
+With `trips/*.npz` in the data folder she walks on whole trips made beforehand (`trips.TripController`, before the
+`matched` set and `clips`, neither of which is then loaded or needed). No model runs beside her. `tools/make_trips.py`
+makes the folder in one warm process of the walk model (NVIDIA's MotionBricks, `starforge/live/walker.py`), from a
+stand to a stand each, and can be run again with a larger count to add to it (it goes on where it was stopped):
+
+```
+external/MotionBricks/venv/Scripts/python tools/make_trips.py <avatar.vrm> <data>/trips 400
+```
+
+Every second frame of every trip, and of its mirror image, is a place she can come in at. A new goal is answered from
+the pose she is in: in mid-step where a place carries that step on, else when the foot in the air is down. The rest of
+that trip is bent and turned to end on the goal, the change shared out over the distance her feet travel, and planted
+feet stay where they are. Among the places that fit about equally well she takes one by chance, the ones used lately
+last. At a landing she may also go over to another trip unasked where one follows smoothly. A goal no trip reaches is
+walked towards, and looked for again at every landing. No trip is walked faster than `trips.HASTE`, however far it is
+stretched. She stands as the last trip left her, with the standing life above on it, and now and then takes a small
+step that keeps to where she came to stand. A trip is chosen in one step of the clock and laid out in the
+next, so neither is too much for one step. `trips.CHANCE` says how much luck weighs against fit. `tests/test_live_trips.py` checks this on trips of the coded gait.
 
 ### A learned walker
 
@@ -325,7 +354,7 @@ does the same to a live stream. The hand hangs from its wrist, and rests at what
 
 A walk that has stopped is not left standing in its last pose: `standing.Settle` (`starforge/live/standing.py`) takes any
 motion frame by frame and, while it is held still on both feet, lets her rise out of the bent knees and gives her the
-breath, weight shifts and head drift of her own idles, her feet where the motion has them; it hands her back as the motion
+breath, weight shifts, looks and small steps of her own idles (a foot she has moved stays until the motion lifts it); it hands her back as the motion
 moves on. `playback.Playback` does both to every clip it plays, so give it clips as they come, not loosened ones.
 `playback.finished(clip, rig, hold)` writes what Playback shows into a clip, for players that show frames as they are;
 such a clip is marked (`finished`) and Playback leaves it alone until its end. `make_walk` writes these.
