@@ -134,6 +134,25 @@ exactly as it stood (its rotation held as a turn of the new clip's own, so it do
 onto its toe) until it lifts, so a recorded pivot in which one foot swivels on the floor without lifting leaves that foot pointing
 where it pointed before the turn.
 
+### A library of whole trips
+
+With `trips/*.npz` in the data folder she walks on whole trips made beforehand (`trips.TripController`, before the
+`matched` set; `clips` still has to be there for her other movements). No model runs beside her. `tools/make_trips.py`
+makes the folder in one warm process of the walk model (NVIDIA's MotionBricks, `starforge/live/walker.py`), from a stand to a stand each, and can
+be run again with a larger count to add to it:
+
+```
+external/MotionBricks/venv/Scripts/python tools/make_trips.py <avatar.vrm> <data>/trips 400
+```
+
+Every second frame of every trip, and of its mirror image, is a place she can come in at. A new goal is answered from
+the pose she is in: in mid-step where a place carries that step on, else when the foot in the air is down. The rest of
+that trip is bent and turned to end on the goal, the change shared out over the distance her feet travel, and planted
+feet stay where they are. Among the places that fit about equally well she takes one by chance, the ones used lately
+last. At a landing she may also go over to another trip unasked where one follows smoothly. A goal no trip reaches is
+walked towards, and looked for again at every landing. She stands as the last trip left her, breathing and shifting
+her weight, and now and then takes a small step. `tests/test_live_trips.py` checks this on trips of the coded gait.
+
 ### A learned walker
 
 With `learned/walk.npz` in the data folder she walks by a small learned model instead (`learned.LearnedWalker`; the

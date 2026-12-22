@@ -224,6 +224,7 @@ class Reel:
         self.to_pos, self.to_yaw, self.stride = self.centre.copy(), self.yaw.copy(), 1.0
         self.splices: list[int] = []  # reel indices where a walk may be cut short or redirected
         self.end = n - 1.0  # the reel index at which what follows takes over
+        self.holds = False  # a foot that lands as the reel begins stays where it lands, though the reel never lifts it again
 
     def flight(self, side: int, held: bool) -> tuple[float, float] | None:
         """The first stretch of the reel in which a foot is in the air, as (lift, landing) reel times; for a foot
@@ -692,7 +693,7 @@ class ClipController:
             # change) and lifts again, has no time to shed what was left behind: it lands with it, stands so, and sheds
             # it in its next flight; only its height goes, over SHED, so it stands on the floor (one the reel never
             # lifts again settles where it stands, so she does not stand on with it turned off her)
-            soon = [not hold[s] and (bool(reel.planted[0, s]) and len(reel.stances[s]) > 1
+            soon = [not hold[s] and (bool(reel.planted[0, s]) and (len(reel.stances[s]) > 1 or reel.holds)
                                      or flight[s] is not None and flight[s][1] < SHED * reel.fps) for s in (0, 1)]
             height = [0.0, 0.0]
             for s in (0, 1):
@@ -754,7 +755,8 @@ class ClipController:
 
 def walker(cfg: dict | None = None) -> MotionSource:
     """What drives her on the stage (server.SOURCE_FACTORY), from the local settings' data folder: the learned walker
-    if it holds a model (learned/walk.npz, learned.LearnedWalker), else the matched walker if it holds takes to walk
+    if it holds a model (learned/walk.npz, learned.LearnedWalker), else whole trips (trips/*.npz, trips.TripController),
+    else the matched walker if it holds takes to walk
     with (matched/turn_left*.npz, turn_right*.npz, idle*.npz, at least one of each, and a take under another name), else
     the clip controller if it holds its clips (clips/walk.npz, turn_left*.npz, turn_right*.npz and at least one
     idle*.npz), else the coded gait. Where the data folder holds acts/acts.json, that walker carries the acts on its body
@@ -763,12 +765,16 @@ def walker(cfg: dict | None = None) -> MotionSource:
     from starforge.live.learned import LearnedWalker
     from starforge.live.match import MatchController
     from starforge.live.server import load_config
+    from starforge.live.trips import TripController
 
     cfg = load_config() if cfg is None else cfg
     rig, room = load_rig(cfg["avatar"]), load_room(cfg["room"]) if cfg.get("room") else load_room()
     model = Path(cfg["data"]) / "learned" / "walk.npz"
     source = LearnedWalker(rig, room, model) if model.exists() else None
-    takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))
+    if source is None and (trips := sorted((Path(cfg["data"]) / "trips").glob("*.npz"))):
+        source = TripController(rig, room, {p.stem: Clip.load(p) for p in trips}, int(np.random.default_rng().integers(2 ** 31)))
+    takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz")) if source is None}
+                    for folder in ("matched", "clips"))
     for controller, held, walks in ((MatchController, takes, [n for n in takes if not n.startswith(("idle", "turn_"))]),
                                     (ClipController, clips, [n for n in clips if n == "walk"])):
         if source is not None:

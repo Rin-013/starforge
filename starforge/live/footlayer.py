@@ -35,12 +35,14 @@ class FootLayer:
     def reset(self) -> None:
         self.sink, self.sink_v = 0.0, 0.0  # how far the hips are lowered for a leg out of reach (m), and how fast
         self.air = [0.0, 0.0]  # how long each foot has been off the floor (s)
+        self.down, self.rests = [1.0, 1.0], 1.0  # ... and on it; and how much she stands on both (0 to 1)
         self.bend = [0.0, 0.0]  # how far each foot's toes are bent up (radians)
 
     def solve(self, state: list[np.ndarray], stood: np.ndarray, dt: float, *, walking: bool = False) -> tuple[np.ndarray, np.ndarray]:
         """The hips position and body rotations with the legs solved, from `state` [hips, body rotations, balls of the
         feet (2, 3), foot rotations (2, 4)] and which feet stand (`stood`, left and right)."""
         self.air = [0.0 if stood[s] else self.air[s] + dt for s in (0, 1)]
+        self.down = [self.down[s] + dt if stood[s] else 0.0 for s in (0, 1)]
 
         hips, quats = state[0].copy(), state[1].copy()
         m, feet = matrices(quats), matrices(state[3])
@@ -53,9 +55,14 @@ class FootLayer:
             # Leave bend in the loaded knee before toe-off. A few millimetres
             # of missing reach near extension otherwise produce a big angular
             # step. Ease into the reserve and let the pelvis rise more slowly
-            # than it lowers, while retaining the capture's vertical motion.
-            reserve = min(max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s],
-                                          self.upper + self.lower, .978) for s in (0, 1))
+            # than it lowers, while retaining the capture's vertical motion. A leg
+            # that swings may land straight and bends as her weight comes onto it, and
+            # once she has come to a stand both may be straight: asked for at once, the
+            # bend dropped her hips by centimetres in one frame.
+            self.rests += min(max(float(min(self.down) > .25) - self.rests, -dt / .3), dt / .4)
+            rests = smoothstep(self.rests)
+            reserve = min(max_hips_height(hips[2], hips + hips_rot @ self.legs[s][3], ankles[s], self.upper + self.lower,
+                                          MAX_REACH - (1. - rests) * (.009 + .012 * smoothstep(self.down[s] / .2))) for s in (0, 1))
             need = hips[2] - reserve
             ramp = .009
             if -ramp < need < ramp:
