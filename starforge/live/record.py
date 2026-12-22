@@ -29,7 +29,7 @@ from aiohttp import web
 from PIL import Image
 
 from starforge.live.contract import MotionSource
-from starforge.live.server import load_config, make_app
+from starforge.live.server import files, load_config, make_app
 
 FPS = 30
 SIZE = (1920, 1080)
@@ -94,15 +94,14 @@ def _free_port() -> int:
 class _Server(threading.Thread):
     """The stage server on its own event loop in a daemon thread."""
 
-    def __init__(self, avatar: Path, port: int, look: Path | None = None,
-                 factory: Callable[[], MotionSource] | None = None) -> None:
+    def __init__(self, avatar: Path, port: int, factory: Callable[[], MotionSource] | None = None, **named) -> None:
         super().__init__(daemon=True)
         self.factory = factory
-        self.avatar, self.port, self.look, self.ready = avatar, port, look, threading.Event()
+        self.avatar, self.port, self.named, self.ready = avatar, port, named, threading.Event()
 
     def run(self) -> None:
         self.loop = asyncio.new_event_loop()
-        self.runner = web.AppRunner(make_app(self.avatar, factory=self.factory, tick=False, look=self.look))
+        self.runner = web.AppRunner(make_app(self.avatar, factory=self.factory, tick=False, **self.named))
         self.loop.run_until_complete(self.runner.setup())
         self.loop.run_until_complete(web.TCPSite(self.runner, "127.0.0.1", self.port).start())
         self.ready.set()
@@ -208,7 +207,7 @@ def record(seconds: float, out: Path, script: dict | None = None, *, cfg: dict |
     encoder = shutil.which("ffmpeg")
     if encoder is None:
         raise RuntimeError("ffmpeg is not on PATH")
-    server = _Server(Path(cfg["avatar"]), _free_port(), look or Path(cfg["data"]) / "look.json", factory)
+    server = _Server(Path(cfg["avatar"]), _free_port(), factory, **{**files(cfg), **({"look": look} if look else {})})
     server.start()
     server.ready.wait(30)
     debug_port = _free_port()

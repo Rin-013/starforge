@@ -765,7 +765,7 @@ def walker(cfg: dict | None = None) -> MotionSource:
     from starforge.live.server import load_config
 
     cfg = load_config() if cfg is None else cfg
-    rig, room = load_rig(cfg["avatar"]), load_room()
+    rig, room = load_rig(cfg["avatar"]), load_room(cfg["room"]) if cfg.get("room") else load_room()
     model = Path(cfg["data"]) / "learned" / "walk.npz"
     source = LearnedWalker(rig, room, model) if model.exists() else None
     takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))

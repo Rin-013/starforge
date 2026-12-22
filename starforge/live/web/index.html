@@ -3,10 +3,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Starforge live stage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier</title>
+<link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f24; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  html:has(body[data-background]), body[data-background] { background: none; }
+  body[data-background=plain] { background: radial-gradient(110% 90% at 47% 32%, #f3eff4, #d5d7ea 55%, #9aa0c1); }
+  html:has(body[data-background=room]) { background: #0b0f24; }
+  #note { position: fixed; left: 0; right: 0; top: 14px; margin: 0 auto; width: fit-content; max-width: 80vw; padding: 8px 14px;
+    border-radius: 10px; background: rgb(17 20 42 / .88); color: #e8ebff; font: 500 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+  #note:empty, body[data-panel=hidden] #note { display: none; }
 </style>
 <script type="importmap">
 {
@@ -19,6 +27,13 @@
 </script>
 </head>
 <body>
+<p id="note" role="status"></p>
+<script>
+  // Whatever stops the page before she is ready is said on it, not only in the console.
+  for (const kind of ['error', 'unhandledrejection']) addEventListener(kind, (e) => {
+    if (!window.stage?.ready) document.getElementById('note').textContent = `She could not be loaded: ${(e.reason ?? e).message ?? 'a file of the page is missing'}. Reload the page to try again.`;
+  }, true);
+</script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
