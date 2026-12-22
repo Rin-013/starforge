@@ -71,6 +71,17 @@ def test_standing_she_breathes_and_shifts_her_weight_the_same_for_the_same_seed(
     assert not np.array_equal(out.quats, settled(clip, her_rig, seed=1).quats)
 
 
+def test_her_weight_first_goes_to_the_other_leg_within_three_seconds_of_a_stop(her_rig):
+    clip = crouched(her_rig, seconds=9.0)
+    for seed in range(4):
+        out = settled(clip, her_rig, seed)
+        across, bent = out.root[:, 0] - clip.root[:, 0], knees(out, her_rig)
+        side = np.sign(across[105])  # half a second after the stop she leans one way
+        assert (across[180] * side) < -0.01  # and after three the other
+        assert np.linalg.norm(np.diff(out.root[105:], 2, axis=0), axis=1).max() * FPS ** 2 < 1.0  # softly
+        assert bent[:, 180:].max() < 16.0
+
+
 def test_each_frame_comes_from_the_past_only(her_rig):
     clip = crouched(her_rig)
     cut = Clip(clip.bones, clip.fps, clip.root[:120], clip.quats[:120], clip.planted[:120])

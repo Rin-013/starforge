@@ -13,7 +13,7 @@ frame and the ones before it, so it serves a clip (loosen) and a live stream ali
   and the body's own speeding up and slowing down pulls at them: they lag, swing through, and settle after a stop;
 - the hand droops from its wrist toward the plumb line, its thumb to the front and its palm to the thigh;
 - an arm that comes too near her hips or thighs is swung out at the shoulder, its forearm hanging in from the elbow: the
-  hand rests at her skirt, which gives a little.
+  hand rests at her skirt, which gives a little, but never so far that the hand or its fingers press it into her leg.
 
 An arm that is doing something is left as it came: one whose hand is not hanging under its shoulder, or whose elbow
 is bent as no hanging arm's is; and so are both arms of a body that is not upright on its feet at a walking pace.
@@ -42,7 +42,7 @@ CARRY = 0.8  # s: what an arm does slower than this is how it is held
 SWING, AHEAD = 0.7, 4.0 * DEG  # the arm's swing per swing of the legs, and how far before the plumb line it is centred
 BEND, BEND_SWING = 18.0 * DEG, 0.5  # walking: the elbow's bend with the arm at the plumb line, and more per arm swing
 LEAD = 0.07  # s: how far ahead of the legs the arm is asked, for it comes that much late off its spring
-PULL = 0.6  # share of the pull a loose pendulum would feel when the body speeds up or slows down
+PULL = 0.3  # share of the pull a loose pendulum would feel when the body speeds up or slows down
 # damped springs, frequency (1/s) and damping: upper arm, forearm, hand, fingers
 UPPER, FORE, HAND, FINGER = (13.0, 0.45), (12.0, 0.45), (9.0, 0.45), (9.0, 0.6)
 WRIST = 25.0 * DEG  # the most a hand trails its forearm
@@ -51,6 +51,9 @@ PALM = 15.0 * DEG  # how far a hanging hand's thumb points in from straight ahea
 WRIST_SIDE = 12.0 * DEG  # and is bent sideways at most this much on the way there
 MARGIN = 0.008  # m: how much further than touching an arm keeps from the body, so it need not be pushed suddenly
 ELBOW = 0.5  # share of that swing its forearm is turned by; the rest it hangs back in from the elbow
+REST = 8.0 * DEG  # how far before the plumb line a hand comes to hang
+SET_OFF, STOP = 6.0, 18.0  # 1/s: how fast the swing comes to a walk that begins, and leaves one that ends
+THIN = 0.01  # m: how much thinner a finger is than the forearm whose girth keeps the arm off the body
 GIVE = 0.03  # m: how far what she wears about the hips gives to an arm that rests on it
 
 EARLY = 0.05  # s: how far ahead it looks for the body
@@ -109,6 +112,7 @@ class Arms:
         # as far as the knuckles: the hand is stiff to there; a quarter of the forearm where the rig has no fingers
         self.palm = [rig.offsets[rig.index(f"{s}MiddleProximal")].astype(float) if f"{s}MiddleProximal" in rig.names
                      else 0.25 * self.off[h] for (s, _), (_, _, h) in zip(SIDES, self.arms)]
+        self.tips = [self._tip(rig, s) if f"{s}MiddleDistal" in rig.names else p for (s, _), p in zip(SIDES, self.palm)]
         self.skin = None if live.hip_skin is None else live.hip_skin - live.rest_world[0]
         if self.skin is not None:
             wide = np.linalg.norm(self.skin[:, :2], axis=1, keepdims=True)
@@ -121,6 +125,17 @@ class Arms:
             out.append(k)
             k = int(self.parents[k])
         return out
+
+    @staticmethod
+    def _tip(rig: Rig, side: str) -> np.ndarray:
+        """Where the longest finger ends in her resting curl, from the wrist in the hand's frame (palm down)."""
+        gait = Gait(rig, 0, np.zeros(2), 0.0)
+        curl = dict(zip((n for n in gait.bones if n not in gait.body), matrices(gait.finger_q)))
+        tip, turned = np.zeros(3), np.eye(3)
+        for name in ("Proximal", "Intermediate", "Distal"):
+            off = rig.offsets[rig.index(f"{side}Middle{name}")].astype(float)
+            tip, turned = tip + turned @ off, turned @ curl[f"{side}Middle{name}"]
+        return tip + turned @ off + [0.0, 0.0, THIN]  # (the last joint is about as long as the one before it)
 
     def reset(self) -> None:
         self.root = None  # where the hips were; None: no frame yet
@@ -149,7 +164,8 @@ class Arms:
             self.pull += (np.clip((was - self.vel) / dt, -4.0, 4.0) - self.pull) * (1.0 - math.exp(-dt / 0.06))
         self.root = root
         pace = float(np.linalg.norm(self.vel))
-        self.walk, self.walk_v = spring(self.walk, self.walk_v, smoothstep((pace - 0.25) / 0.45), 10.0, dt)
+        aim = smoothstep((pace - 0.25) / 0.45)
+        self.walk, self.walk_v = spring(self.walk, self.walk_v, aim, SET_OFF if aim > self.walk else STOP, dt)
         thigh = [_angles(ahead @ world[up] @ self.unit[lo], sgn)[0] for (up, lo), (_, sgn) in zip(self.legs, SIDES)]
         apart = 0.5 * (thigh[0] - thigh[1])  # half the angle the left leg is before the right
         step = apart + LEAD * (0.0 if first else (apart - self.step_was) / dt)
@@ -201,10 +217,14 @@ class Arms:
             if self.skin is not None:
                 front = hips[:, 1]
                 arm = np.concatenate([np.linspace(r_up @ self.off[lo], r_up @ self.off[lo] + r_lo @ self.off[hand], 8),
-                                      (r_up @ self.off[lo] + r_lo @ self.off[hand] + r_hand @ self.palm[a])[None]])
+                                      r_up @ self.off[lo] + r_lo @ self.off[hand] + np.stack([self.tips[a], self.palm[a]]) @ r_hand.T])
                 own = (arm - pos[0] + pos[up]) @ hips  # as the hips see it: where it is and where it is going
                 going = own if o.own is None else own + EARLY / dt * (own - o.own)
                 o.own = own
+                # an arm still before her when she stops comes down beside her skirt, not onto it: it makes way before
+                at = (pos[up] - pos[0]) @ hips
+                back = (1.0 - self.walk) * max(math.atan2(own[-1, 1] - at[1], at[2] - own[-1, 2]) - REST, 0.0)
+                going = (going - at) @ rot_x(-back).T + at
                 both = np.concatenate([own, going]) @ hips.T + pos[0] - pos[up]
                 if fresh:  # it was clear as it came
                     self.push[a] = min(max(-o.off[1], 0.0), OUT * DEG)
@@ -249,8 +269,10 @@ class Arms:
         skin = root - shoulder + self.skin @ hips.T
         up, lo = self.legs[a]
         thigh = pos[up] - shoulder + np.linspace(0.0, 1.0, 12)[:, None] * (world[up] @ self.off[lo])
-        return max(clear_angle(arm, body, front, -sgn, radius, self.push[a], elbow, ELBOW)
-                   for body, radius in ((skin, wide), (thigh, wide + self.rig.thigh_radius)))
+        # her fingers may sink into the skirt, not into the leg under it
+        upper = np.arange(len(arm)) % (len(arm) // 2) != len(arm) // 2 - 2
+        return max(clear_angle(arm[k], body, front, -sgn, radius, self.push[a], elbow[k], ELBOW)
+                   for k, body, radius in ((upper, skin, wide), (slice(None), thigh, wide + self.rig.thigh_radius)))
 
 
 def loosen(clip: Clip, rig: Rig) -> Clip:
