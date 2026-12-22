@@ -171,6 +171,7 @@ class _Playing:
         self.t, self.fresh, self.told = begin, True, False  # told: done or cut has been reported
         self.stopped = False
         self.cut = False  # another act has taken one of its channels
+        self.waits = False  # one of its hands is still behind her back
 
     def sample(self, t: float, cols: list[int]) -> np.ndarray:
         f = min(max(t, 0.0) * self.fps, len(self.quats) - 1.0)
@@ -328,9 +329,15 @@ class Layered:
                     a, b = act.clip.root[[j, min(j+1, len(act.clip.root)-1)]]
                     cue += a + (f-j)*(b-a)
             self.base.balance_target = np.clip(cue, [-.04, -.025, -.02], [.04, .025, .006])
+        if hasattr(self.base, "called"):  # an arm that is called to an act lets go of what it held
+            self.base.called = tuple(self.playing[ch] is not None for ch in HANDS)
         frame = self.base.step(dt)
         base = frame.rotations.astype(float)
+        hidden = self.base.holds.hidden if hasattr(self.base, "called") else (False, False)
         for p in self._running():
+            p.waits = p.fresh and any(away and self.playing[ch] is p for away, ch in zip(hidden, HANDS))
+            if p.waits:  # a hand behind her back comes out before the act begins, not through her
+                continue
             if p.fresh:
                 p.fresh = False
             else:
@@ -339,12 +346,12 @@ class Layered:
                 self._release(p, "done")
 
         # what each layered bone follows now, its pose and its rate
-        follow = [p if (p := self.playing[ch]) is not None and j in p.col else None for j, ch in self.layered]
+        follow = [p if (p := self.playing[ch]) is not None and not p.waits and j in p.col else None for j, ch in self.layered]
         target = base[self.rows]
         per_s = 1.0 / dt if dt > 0.0 else 0.0  # a step of no time carries no rate
         rate = np.zeros((len(self.rows), 3)) if self.base_prev is None else _log(_mul(target, _inv(self.base_prev[self.rows]))) * per_s
         for p in self._running():
-            if p.start is None:
+            if p.start is None and not p.waits:
                 p.start = (base if self.last is None else self.last).copy()
             ks = [k for k, f in enumerate(follow) if f is p]
             if ks:

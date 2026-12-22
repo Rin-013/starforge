@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -97,11 +98,22 @@ class Moves:
         return out
 
 
-def _breaths(rng: np.random.Generator) -> Iterator:
+@dataclass
+class Way:
+    """How she feels, for her standing life (holds.Carriage sets it): shares of her own pace of breath, its depth, how often
+    her weight goes over and how far her head goes about; and the side her weight is wanted on (1 her right, 0 either)."""
+    breath: float = 1.0
+    deep: float = 1.0
+    shifts: float = 1.0
+    looks: float = 1.0
+    side: float = 0.0
+
+
+def _breaths(rng: np.random.Generator, way: Way) -> Iterator:
     """In over two fifths of a breath, out over half, and a rest."""
     own, wait = 60.0 / rng.uniform(*BREATHS), rng.uniform(0.0, 1.0)
     while True:
-        long, deep = own * rng.uniform(1.0 - UNEVEN, 1.0 + UNEVEN), rng.uniform(0.85, 1.15)
+        long, deep = own * rng.uniform(1.0 - UNEVEN, 1.0 + UNEVEN) / way.breath, rng.uniform(0.85, 1.15) * way.deep
         if rng.random() < SIGH[0]:
             deep, long = deep * SIGH[1], long * SIGH[2]
         yield wait, 0.4 * long, np.array([deep])
@@ -109,7 +121,7 @@ def _breaths(rng: np.random.Generator) -> Iterator:
         wait = 0.6 * long
 
 
-def _weight(rng: np.random.Generator) -> Iterator:
+def _weight(rng: np.random.Generator, way: Way) -> Iterator:
     """Off centre to her right (m); pelvis and chest turned (radians); how far the free heel comes up (radians); then of
     the left foot and of the right: how many steps it has made, and its PLACE (m, m, radians)."""
     side, wait = 1.0 if rng.random() < 0.5 else -1.0, rng.uniform(*FIRST)
@@ -121,21 +133,23 @@ def _weight(rng: np.random.Generator) -> Iterator:
         to = np.array([side * (SHIFT[1] if steps else rng.uniform(*SHIFT[:2])), *np.radians(
             [hips, -hips * rng.uniform(0.5, 1.0) + rng.uniform(-1.0, 1.0) * (TWIST[1] - TWIST[0]), ease])])
         yield wait, over, np.append(to, feet)
-        wait, often = rng.uniform(*SHIFT[2:4]), STEP[1]
+        wait, often = rng.uniform(*SHIFT[2:4]) / way.shifts, STEP[1]
         if steps:  # the leg she has left is free: its foot goes to another place and stands flat there
             k, to[3] = 0 if side > 0.0 else 1, 0.0
             feet[k] = feet[k, 0] + 1.0, *(rng.uniform(*a) for a in PLACE[:2]), math.radians(rng.uniform(*PLACE[2]))
             yield 0.85 * over + rng.uniform(0.0, 0.5), rng.uniform(*STEP[2:]), np.append(to, feet)
         side = side if rng.random() < STAYS else -side
+        if way.side:  # as she holds herself now, on this leg mostly
+            side = way.side if rng.random() > 0.5 * STAYS else -way.side
 
 
-def _looks(rng: np.random.Generator) -> Iterator:
+def _looks(rng: np.random.Generator, way: Way) -> Iterator:
     """Her head's turn, nod and tilt (radians). A wider turn takes longer, as it does a person."""
     was = np.zeros(3)
     while True:
         to = np.array([rng.uniform(*LOOK[1]) * rng.choice((-1.0, 1.0)), rng.uniform(*LOOK[2]), rng.uniform(-LOOK[3], LOOK[3])])
-        to *= rng.choice((1.0, 0.25))
-        yield rng.uniform(*LOOK[0]), 0.6 + 0.03 * float(np.abs(to - was).max()), np.radians(to)
+        to *= rng.choice((1.0, 0.25)) * way.looks
+        yield rng.uniform(*LOOK[0]) / max(way.looks, 0.7), 0.6 + 0.03 * float(np.abs(to - was).max()), np.radians(to)
         was = to
 
 
@@ -151,18 +165,19 @@ def raised(through):
 
 class Life:
     def __init__(self, seed: int):
+        self.way = way = Way()
         own = [np.random.default_rng([seed, k]) for k in range(1, 7)]  # each part its own draws
         self.sway = own[0].uniform(0.0, 2.0 * math.pi, len(SWAY))
         self.drift = own[0].uniform(0.0, 2.0 * math.pi, len(HEAD))
-        self.breath, self.head, self.leaning = Moves(_breaths(own[1]), 1), Moves(_looks(own[3]), 3), own[2]
-        self.weight = Moves(_weight(self.leaning), 12)
+        self.breath, self.head, self.leaning = Moves(_breaths(own[1], way), 1), Moves(_looks(own[3], way), 3), own[2]
+        self.weight = Moves(_weight(self.leaning, self.way), 12)
         self.arms = [Moves(_arm(rng), 3) for rng in own[4:]]
 
     def begin(self, t: float) -> None:
         """She comes to stand at `t`: on both legs, her head level, and soon on one."""
         for part in (self.breath, self.head, *self.arms):
             part.begin(t)
-        self.weight = Moves(_weight(self.leaning), 12)
+        self.weight = Moves(_weight(self.leaning, self.way), 12)
         self.weight.begin(t)
 
     def put(self, t: np.ndarray, yaw: np.ndarray, hips: np.ndarray, q: np.ndarray, ix: dict[str, int],

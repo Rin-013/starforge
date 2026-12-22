@@ -26,7 +26,9 @@ LEAD = 0.03  # s
 JOIN = 0.07  # s: a piece dated this near the end of the one before goes on from it; later than that, there was a pause
 SETTLE = 1.0  # s: so slowly the count of samples follows the dates, whose error no mouth should show
 LATE = 0.4  # s: pieces that come after their moment have their rows moved on by as much as they come late, up to this
+MISSED = 0.04  # s: so much of a line's first rows may be over as they come: she begins in the middle of them, on time
 CATCH = 0.5  # s: so soon the rows are back on time once the pieces are
+LINE = 0.3  # s of nothing from a sender: what it says next is a new line
 LONGEST, FURTHEST = 10.0, 60.0  # s: a piece longer than this, or dated further from now, is a mistake
 LOUD, QUIETEST = -24.0, -36.0  # dB of full scale: her loud vowels until heard, and the least that is taken for loud
 RANGE = 26.0  # dB under her loud vowels: the mouth is shut
@@ -48,10 +50,14 @@ class Voice:
     def __init__(self) -> None:
         self.loud = LOUD  # her loud vowels lately, dB of full scale
         self.sent: list[tuple[float, str]] = []  # (when it ends, the message) of what is still to be heard
+        self.who, self.fresh, self.lines = None, False, {}  # who speaks for her now; sender -> [when its line began, when what it sent is over]
         self.hush()
 
-    def hush(self) -> str:
-        """She is cut off, or has nothing more to say: what was not heard yet is forgotten."""
+    def hush(self, who=None) -> str | None:
+        """She is cut off, or who spoke is gone: what was not heard yet is forgotten. None: it was not the one speaking."""
+        self.lines.pop(who, None)
+        if who is not self.who:
+            return None
         self.sent.clear()
         self.rest, self.rate, self.end = np.zeros(0, np.float32), 0, -math.inf
         self._still()
@@ -65,10 +71,11 @@ class Voice:
         self.sent = [(end, m) for end, m in self.sent if end > now]
         return [m for _, m in self.sent]
 
-    def hear(self, piece: dict, now: float) -> str | None:
+    def hear(self, piece: dict, now: float, who=None) -> str | None:
         """The mouth message for a piece of her voice ({"at", "rate", "pcm"} or {"at", "every", "loudness"}, docs/live.md),
-        or None: too short to say anything yet. at and now: seconds since 1970."""
-        at = float(piece.get("at", max(now, self.end)))
+        or None: too short to say anything yet, or someone else's line is newer. who: whose piece it is, anything that
+        tells one sender from another. at and now: seconds since 1970."""
+        at = float(piece.get("at", max(now, self.lines.get(who, (0, now))[1])))
         if not abs(at - now) <= FURTHEST:
             raise ValueError("at")
         if "pcm" in piece:
@@ -77,9 +84,11 @@ class Voice:
             if not (8000 <= rate <= 96000 and len(sound) <= LONGEST * rate):
                 raise ValueError("rate or length")
             hop, size, seconds = round(rate * STEP), round(rate * WINDOW), len(sound) / rate
+            if not self._turn(who, at, seconds, now):
+                return None
             if rate != self.rate:
                 self.bands = self._bands(rate, size)
-            if self._begins(at, seconds, rate):  # the first row is where the sound begins
+            if begun := self._begins(at, seconds, rate):  # the first row is where the sound begins
                 self.rest = np.zeros(size // 2, np.float32)
             sound = np.concatenate([self.rest, sound])
             start = self.end - (len(self.rest) - size // 2) / rate
@@ -94,7 +103,9 @@ class Voice:
             seconds = count * every
             if not (0.005 <= every <= 0.1 and seconds <= LONGEST and np.isfinite(loudness).all()):
                 raise ValueError("every or loudness")
-            self._begins(at, seconds, 0)
+            if not self._turn(who, at, seconds, now):
+                return None
+            begun = self._begins(at, seconds, 0)
             start = self.end
             self.end += seconds
             level = 20 * np.log10(np.clip(loudness, 1e-6, 1.0))
@@ -103,12 +114,30 @@ class Voice:
             return None
         behind = now - (start - LEAD)
         self.late *= math.exp(-seconds / CATCH)
-        if self.late < behind <= LATE:
+        if self.late < behind <= LATE and not (begun and behind <= min(MISSED, seconds)):
             self.late = behind + 0.01  # a little over, so that the next piece does not come late again
-        message = json.dumps({"type": "mouth", "at": round(start - LEAD + self.late, 4), "every": every, "shapes": self._ease(*heard, every)})
+        message = json.dumps({"type": "mouth", "at": round(start - LEAD + self.late, 4), "every": every,
+                              "shapes": self._ease(*heard, every), **({"fresh": True} if self.fresh else {})})
+        self.fresh = False
         self.ahead(now)
         self.sent.append((self.end + self.late, message))
         return message
+
+    def _turn(self, who, at: float, seconds: float, now: float) -> bool:
+        """Of several who speak at once the one whose line began last is heard: False if that is another one. When it
+        becomes this one, what the one before had still to say is forgotten, on the pages too (fresh)."""
+        mine = self.lines.setdefault(who, [now, at])
+        if at > mine[1] + LINE:
+            mine[0] = now
+        mine[1] = at + seconds
+        if who is self.who:
+            return True
+        if self.who in self.lines and self.lines[self.who][1] > now and self.lines[self.who][0] > mine[0]:
+            return False
+        self.who, self.fresh = who, True
+        self.sent.clear()
+        self.rate, self.end = 0, -math.inf
+        return True
 
     def _begins(self, at: float, seconds: float, rate: int) -> bool:
         """Sets the count to where a piece dated at goes on: True if she begins to speak with it, after a pause or anew."""

@@ -26,6 +26,7 @@ from starforge.live.contract import LiveFrame, MotionSource
 from starforge.live.footik import MAX_REACH, quats_from_matrices, rot_z
 from starforge.live.footlayer import FootLayer
 from starforge.live.gait import Gait, smoothstep, spring, wrap
+from starforge.live.holds import Carriage
 from starforge.live.locomotion import LocomotionController, Planner, load_room
 from starforge.live.retarget import Clip, joint_positions, matrices, pin, runs
 from starforge.live.rig import Rig, load_rig
@@ -423,6 +424,8 @@ class ClipController:
         self.rng = np.random.default_rng(seed)
         self.idle = None  # the idle take played last
         self.life = Life(seed)  # her breath and weight shifts on her idles
+        self.holds = Carriage(rig, body, self.bones[len(body):], seed, self.life.way)
+        self.called = (False, False)  # the arms an act has (layers.Layered says so)
         self.body_ix = {n: body.index(n) for n in body}
         live = rig.subset(body)
         self.legs = []
@@ -451,6 +454,7 @@ class ClipController:
         self.last, self.prev, self.stood = None, None, np.array([True, True])
         self.fade, self.fade_t = None, 0.0  # what the last reel left behind, and the seconds since
         self.footing.reset()
+        self.holds.begin()
         self._play("idle", self._alive(self._standing(self.tracks[self._next_idle()])))
 
     # --- reels ------------------------------------------------------------------------------------------------
@@ -468,7 +472,6 @@ class ClipController:
         reel.fps *= self.rng.uniform(*SLOWER)
         t = self.time + np.arange(len(reel.yaw)) / reel.fps
         up = self.life.put(t, reel.to_yaw, reel.hips, reel.body, self.body_ix)
-        self.life.hands(t, reel.body, self.body_ix)
         through, place = self.life.steps(t)
         reel.planted = reel.planted & (through.T == 0.0)
         reel.stances = [runs(reel.planted[:, s]) for s in (0, 1)]
@@ -670,6 +673,8 @@ class ClipController:
             self.goal, self.halt = None, True
         elif kind == "reset":  # a body that got out of its room starts again
             return self._begin()
+        elif kind == "mood":  # what she feels and is doing (mood.Mood)
+            return self.holds.feel(str(cmd["label"]), float(cmd["strength"]), str(cmd["state"]))
         else:
             return
         self.fresh = True
@@ -767,6 +772,8 @@ class ClipController:
         hips, quats = self.footing.solve(state, self.stood, dt, walking=self.kind == "walk")
         arms = matrices(quats[self.arm_rows])  # her fingers curl a little more as each arm hangs further forward
         fingers = self.gait.fingers(self.time, [float(sgn * (arms[k] @ arms[k + 1])[1, 0]) for k, sgn in ((0, -1.0), (2, 1.0))])
+        going = self.kind != "idle" and (self.goal is not None or self.halt)  # a small step on the spot leaves her hands be
+        self.holds.step(dt, quats, fingers, going, self.called)
         return LiveFrame(self.time, hips.astype(np.float32), np.concatenate([quats, fingers]).astype(np.float32))
 
 
