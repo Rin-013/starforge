@@ -8,9 +8,10 @@ export const CAMS = {
   follow: { fov: 30, dist: 3.9, height: 1.15, lookY: 0.82 },
   close: { fov: 26, dist: 1.7, height: 1.4, lookY: 1.28 },
   portrait: { fov: 17, dist: 1.42, height: 1.38, lookY: 1.357 },
+  // one with a yaw (degrees, her left positive) stands that far round her and goes wherever she goes: a plug-in's own
 };
 const LEVEL = { yaw: 0, pitch: 0, lift: 0, zoom: 1 };
-const { clamp } = THREE.MathUtils;
+const { clamp, DEG2RAD: RAD } = THREE.MathUtils;
 
 export function stageCamera(camera, name) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), goalPos = new THREE.Vector3(), goalLook = new THREE.Vector3();
@@ -39,6 +40,7 @@ export function stageCamera(camera, name) {
       } else {
         goalLook.set(her.x, cam.lookY, her.z);
         goalPos.set(her.x * 0.85, cam.height, her.z + cam.dist);
+        if (cam.yaw !== undefined) goalPos.set(her.x, cam.height, her.z).addScaledVector(out.set(Math.sin(cam.yaw * RAD), 0, Math.cos(cam.yaw * RAD)), cam.dist);
       }
       const k = snap ? 1 : 1 - Math.exp(-2.5 * dt);
       pos.lerp(goalPos, k);

@@ -3,8 +3,8 @@
 A Python motion source drives the avatar at 60 Hz; a browser page draws her in her room
 (three.js + three-vrm, all libraries vendored in `starforge/live/web/vendor/`, no network needed).
 
-For rehearsal, click the floor to walk and press Space to stop. Keys 1 to 6 select the centre, desk, window,
-bed, shelf and tank. W waves, R raises a hand, H offers a hand and C cycles cameras. Recorder mode ignores keys.
+That page is the Atelier: her stage with a small panel of controls (see "The Atelier"). The recorder draws the same
+stage without them.
 
 ## Configure
 
@@ -20,6 +20,9 @@ One git-ignored file in the project folder (where you start it), `live.local.jso
   `starforge/live/web/look.js`). Without it she is drawn as her model file says.
 - `port`: the HTTP port; the server binds to 127.0.0.1 only.
 - `gpu`: part of the name of the graphics card the recorder draws on (only the recorder reads it).
+- `room` (optional): a floor plan of your own in place of `starforge/live/room.json`: where she may walk, and the spots.
+- `look` (optional): a look file kept outside the data folder.
+- `plugin` (optional): a JavaScript module of the avatar's own, see "A plug-in".
 - `mind` (optional): who chooses what she does, see "A mind chooses".
 
 ## Start
@@ -28,8 +31,57 @@ One git-ignored file in the project folder (where you start it), `live.local.jso
 python -m starforge.live
 ```
 
-Then open `http://127.0.0.1:<port>/` (the wide camera). Other cameras: `?cam=follow` (keeps her
-framed, full body) and `?cam=close` (waist up). Clicking the floor sends her a `walk_to`.
+Then open `http://127.0.0.1:<port>/`.
+
+## The Atelier
+
+Click the floor and she walks there. Drag to turn round her, drag with the right button (or Shift) to go up and down,
+turn the wheel to come nearer. The panel at the foot of the page fades when the mouse rests; Tab reaches every control.
+
+| Key | What it does |
+|---|---|
+| K | pause, resume |
+| H | roam (she goes from spot to spot on her own) or stay |
+| 1 to 9, Space | her acts, stop |
+| M | the first of her acts, a wave |
+| Shift + 1 to 9 | her expressions (those of her model); the same again takes it off |
+| C, Home | next camera; the camera level again |
+| arrows, + and - | turn and zoom without a mouse |
+| L | next light |
+| I, U | frame stats; hide every control |
+
+Cameras are `wide`, `follow` (keeps her framed, full body), `close` (waist up) and `portrait`. The background is the
+room, plain, or clear (see-through, for OBS). Quality `lite` draws fewer pixels with no glow, no cast shadows and smaller
+textures. The browser remembers each choice; the address may set `cam`, `background`, `quality`, `light` and `panel`
+(`hidden`) instead.
+
+The page draws a picture only when she has moved, and for four seconds after, while hair and cloth come to rest. Paused,
+it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
+runs her. With a mind, pause and roam are the mind's business and are ignored.
+
+### A plug-in
+
+`plugin` names one JavaScript module; its folder is served to the page at `/plugin/`, on this machine only. The page
+imports it before it draws anything and uses what it exports. Everything is optional, and without a plug-in the page
+is complete for any VRM. The recorder uses the same module.
+
+| Export | Called | For |
+|---|---|---|
+| `direct` | (a constant) | `true`: draw straight to the page, without glow and darkened corners |
+| `cams` | (a constant) | more cameras, or others under the same names (`camera.js` shows the shape) |
+| `loader(loader)` | before her file is read | plug-ins of the GLTF loader |
+| `room({scene, renderer})` | once | a room in place of the drawn one: `{group, update(dt, camera)}` |
+| `look(stage)` | once she is loaded | her materials, before the light is applied |
+| `dress(stage)` | once, after the light | what else she wears; may be async. `stage.how.lite` and `stage.lockstep` say how she is drawn |
+| `pose(stage, hips)` | each frame | a last word on her pose |
+| `face(dt, blink, eyesAt, front, aim)` | each frame | her resting face in place of the stage's |
+| `before()`, `after(dt)` | each frame, round the springs | cloth |
+| `draw(camera)` | before each picture | passes of its own |
+| `lights` | (a constant) | `[{label, run()}]` in place of the panel's lights |
+| `options` | (a constant) | `[{label, key, on(), run()}]`, more switches on the panel |
+| `faces(names)` | once | which expressions the panel offers |
+
+A room with other walls needs its own `room` file too, or she walks through the furniture.
 
 What drives her is `SOURCE_FACTORY` in `starforge/live/server.py`: `clipwalk.walker`. She idles, and walks
 to a clicked floor point or a named spot of `room.json` (`{"type": "go", "spot": "desk"}`, `walk_to`, `stop`, `reset`).
@@ -286,9 +338,10 @@ of her, the elbow bent. Its apex, where that take waves, is held still by `softe
 
 ## OBS
 
-Add a Browser source with the URL `http://127.0.0.1:<port>/?cam=wide`, width 1920, height 1080,
-and "Control audio via OBS" off (the page plays nothing). The page has no UI or text: what you see is
-the picture.
+Add a Browser source with the URL
+`http://127.0.0.1:<port>/?background=clear&panel=hidden&cam=follow&quality=lite`, width 1920, height 1080, and
+"Control audio via OBS" off (the page plays nothing). She stands on a see-through background; `background=room`
+keeps the room. Steer her from the same page in a browser: both show the same stream.
 
 ## Record
 

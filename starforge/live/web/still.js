@@ -50,13 +50,40 @@ export function joinStill(room, run) {
   return made;
 }
 
-// Once a texture is on the card its decoded picture is only a second copy in memory. A lost card then needs a new page.
-export function dropPictures(root) {
+// The decoded pictures her materials draw with: Map of source -> its textures.
+function pictures(root) {
+  const found = new Map();
   root.traverse((o) => {
     for (const m of [o.material ?? []].flat()) {
       for (const t of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) {
-        if (t?.isTexture && t.source.data instanceof ImageBitmap) t.source.data.close();
+        if (!t?.isTexture || !(t.source.data instanceof ImageBitmap)) continue;
+        found.has(t.source) ? found.get(t.source).add(t) : found.set(t.source, new Set([t]));
       }
     }
+  });
+  return found;
+}
+
+// Light quality: no picture wider or higher than most, made smaller before the card ever sees it.
+export async function limitPictures(root, most) {
+  for (const [source, textures] of pictures(root)) {
+    const whole = source.data, scale = most / Math.max(whole.width, whole.height);
+    if (scale >= 1) continue;
+    source.data = await createImageBitmap(whole, { resizeWidth: Math.round(whole.width * scale), resizeHeight: Math.round(whole.height * scale),
+      resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    whole.close();
+    for (const t of textures) t.needsUpdate = true;
+  }
+}
+
+// Once she is on the card, the decoded pictures and the shapes her expressions blend are only second copies in memory;
+// so are her corners, if nothing moves them here (corners). A lost card then needs a new page.
+export function dropCopies(root, corners) {
+  for (const source of pictures(root).keys()) source.data.close();
+  root.traverse(({ geometry: g }) => {
+    if (!g) return;
+    const parts = Object.values(g.morphAttributes).flat();
+    if (corners) parts.push(...Object.values(g.attributes), g.index ?? []);
+    for (const a of parts.flat()) a.array = new a.array.constructor(0);
   });
 }

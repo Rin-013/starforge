@@ -6,7 +6,7 @@
 // has no panel to click (OBS): ?background=clear&panel=hidden&cam=follow&quality=lite
 import * as THREE from 'three';
 import { CAMS } from './camera.js';
-import { dropPictures, joinStill } from './still.js';
+import { dropCopies, joinStill, limitPictures } from './still.js';
 
 const KEY = 'atelier';
 const address = new URLSearchParams(location.search);
@@ -235,12 +235,13 @@ export async function openAtelier(stage) {
   }, { passive: false });
 
   // ---- ready the picture before it is shown ----
+  if (how.lite && !extra.look) await limitPictures(her, 1024);
   if (!extra.room) joinStill(room.group, (dt) => room.update(dt, camera));
   backdrop(how.background);
   light(api.light);
   fit();
   addEventListener('resize', fit);
-  canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));  // the pictures are gone (dropPictures)
+  canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));  // the pictures are gone (dropCopies)
   renderer.info.autoReset = false;
   const target = composer?.renderTarget2 ?? null;
   renderer.setRenderTarget(target);  // a shader is built for where it draws
@@ -249,7 +250,7 @@ export async function openAtelier(stage) {
   canvas.style.visibility = 'hidden';  // until she has her first pose
   stage.simulate(1 / 60);
   stage.draw();  // everything goes to the card now, not at the first step she takes
-  dropPictures(her);
+  dropCopies(her, !extra.after);
 
   const { openPanel } = await import('./panel.js');
   openPanel(api, choice);

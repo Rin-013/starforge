@@ -70,6 +70,7 @@ if (LOCKSTEP) {
   resize();
 }
 
+Object.assign(CAMS, extra.cams);
 const view = stageCamera(camera, LOCKSTEP ? params.get('cam') : atelier.choice.get('cam'));
 const herPos = new THREE.Vector3(), footPos = new THREE.Vector3(), toesPos = new THREE.Vector3();
 
