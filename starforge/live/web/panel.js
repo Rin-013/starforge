@@ -100,6 +100,7 @@ export function openPanel(api, choice) {
   function show(name) {
     open = open === name ? null : name;
     refresh();
+    stir();
   }
   for (const [name, inside] of Object.entries(sheets)) {
     if (!inside.length) continue;
