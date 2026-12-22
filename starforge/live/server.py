@@ -3,9 +3,11 @@
 """The stage server: serves the page, the avatar and the room, and streams poses over two WebSockets.
 
 /live  one shared MotionSource ticking at 60 Hz; every client gets hello, then every frame.
-/voice who plays her voice hands it over here as it plays it, and every page moves her mouth to it (voice.py).
+/voice who plays her voice hands it over here as it plays it, and every page moves her mouth to it (voice.py). It may
+       say here too what she feels and does (mood.py): her body and her face are told as it changes.
 /step  lockstep for the recorder: a fresh MotionSource per connection, one frame per {"type": "step", "dt": s}.
-Any other text message from a client goes to the source's command(), but for the stage's own two on /live:
+Any other text message from a client goes to the source's command(), but on /live for a feeling or context, taken as on
+/voice, and for the stage's own two:
 {"type": "pause", "on": bool} holds the shared source and {"type": "roam", "on": bool} lets her go about the room
 as she likes (Stroll). Both are for a stage nobody else steers: with a mind they are ignored. Every page hears them in a
 {"type": "stage"} message. With no page open and no mind the shared source rests.
@@ -35,6 +37,7 @@ from starforge.live.contract import MotionSource
 from starforge.live.gait import wrap
 from starforge.live.layers import Layered
 from starforge.live.locomotion import Planner
+from starforge.live.mood import Mood
 from starforge.live.statetell import heading
 from starforge.project import ROOT
 from starforge.live.voice import Voice
@@ -50,7 +53,9 @@ CLIENTS = web.AppKey("clients", set)
 WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 STROLL = web.AppKey("stroll", object)
 VOICE = web.AppKey("voice", Voice)
-SENDERS = web.AppKey("senders", list)  # who hands over her voice, the last to speak at the end
+SENDERS = web.AppKey("senders", set)  # who may hand over her voice
+MOOD = web.AppKey("mood", Mood)
+FELT = web.AppKey("felt", dict)  # who said last what she feels, and what was told of it
 BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
@@ -241,6 +246,31 @@ async def _tell(clients: set, message: str | bytes) -> None:
             clients.discard(ws)
 
 
+def _hear_mood(app: web.Application, message: dict, ws) -> None:
+    app[MOOD].hear(message, time.monotonic())
+    app[FELT]["by"] = ws
+
+
+def _gone(app: web.Application, ws) -> None:
+    if app[FELT].get("by") is ws:
+        app[MOOD].left(time.monotonic())
+
+
+def _mood(app: web.Application) -> dict:
+    label, strength, state = app[MOOD].at(time.monotonic())
+    return {"type": "mood", "label": label, "strength": round(strength, 2), "state": state}
+
+
+async def _tell_mood(app: web.Application) -> None:
+    """Her body and every page hear what she feels when it is no longer what they were told last."""
+    now, told = _mood(app), app[FELT].get("told")
+    if now != told:
+        app[FELT]["told"] = now
+        if told or now["label"] != "neutral" or now["state"] != "idle":  # as she begins she is neutral, and nobody need be told
+            app[SOURCE].command(now)
+            await _tell(app[CLIENTS], json.dumps(now))
+
+
 async def _ticker(app: web.Application) -> None:
     """Steps the shared source at FPS on a deadline clock and sends each frame to every /live client."""
     source, clients, dt = app[SOURCE], app[CLIENTS], 1.0 / FPS
@@ -249,6 +279,7 @@ async def _ticker(app: web.Application) -> None:
     take, state = getattr(source, "take_events", None), getattr(source, "state", None)  # a body with layers
     deadline, told = time.perf_counter(), None
     while True:
+        await _tell_mood(app)
         if world is None and (stroll.paused or not clients):  # nobody watches her and nobody acts through her
             await asyncio.sleep(0.1)
             continue
@@ -285,6 +316,7 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     if look := _gaze(app[SOURCE], None)[0]:  # she is looking at something as this page joins
         await ws.send_str(look)
     await ws.send_str(app[STROLL].told())
+    await ws.send_str(json.dumps(_mood(app)))
     if app[STROLL].paused and app[STROLL].frame:
         await ws.send_bytes(app[STROLL].frame)
     for message in app[VOICE].ahead(time.time()):  # she is speaking as this page joins
@@ -297,6 +329,12 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
                     if app[WORLD] is None and app[STROLL].switch(cmd):
                         await _tell(app[CLIENTS], app[STROLL].told())
                     continue
+                if cmd.get("type") in ("feeling", "context"):
+                    try:
+                        _hear_mood(app, cmd, ws)
+                    except (ValueError, TypeError):
+                        log.warning("not a feeling or context she knows, ignored")
+                    continue
                 if app[WORLD] and cmd.get("type") in STEER:  # the page takes her walk over
                     for message in app[WORLD][0].steered():
                         app[WORLD][1].put_nowait(message)
@@ -305,6 +343,7 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
                 app[SOURCE].command(cmd)
     finally:
         app[CLIENTS].discard(ws)
+        _gone(app, ws)
     return ws
 
 
@@ -314,7 +353,8 @@ async def _voice(request: web.Request) -> web.WebSocketResponse:
     # No heartbeat: a sender that never reads would not answer it. One that is gone closes its socket, on this machine.
     ws = web.WebSocketResponse(timeout=1)
     await ws.prepare(request)
-    senders.insert(0, ws)
+    senders.add(ws)
+    request.app[MOOD].back()
     wrong = False
     try:
         async for msg in ws:
@@ -322,20 +362,22 @@ async def _voice(request: web.Request) -> web.WebSocketResponse:
                 continue
             try:
                 piece = json.loads(msg.data)
-                shapes = voice.hush() if piece["type"] == "hush" else voice.hear(piece, time.time())
+                if piece["type"] in ("feeling", "context"):
+                    _hear_mood(request.app, piece, ws)
+                    continue
+                shapes = voice.hush(ws) if piece["type"] == "hush" else voice.hear(piece, time.time(), ws)
             except (ValueError, TypeError, KeyError, OverflowError) as e:
                 if not wrong:  # said once for a sender
                     log.warning("not a piece of her voice, ignored: %s", type(e).__name__)  # never what it held
                 wrong = True
                 continue
-            senders.append(senders.pop(senders.index(ws)))
             if shapes:
                 await _tell(clients, shapes)
     finally:
-        last = senders[-1] is ws
-        senders.remove(ws)
-        if last:  # not an old socket that goes while a new one speaks
-            await _tell(clients, voice.hush())
+        senders.discard(ws)
+        _gone(request.app, ws)
+        if shapes := voice.hush(ws):  # not from an old socket that goes while a new one speaks
+            await _tell(clients, shapes)
     return ws
 
 
@@ -376,7 +418,8 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
-    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE], app[SENDERS] = factory, factory(), set(), {}, Voice(), []
+    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE], app[SENDERS] = factory, factory(), set(), {}, Voice(), set()
+    app[MOOD], app[FELT] = Mood(random.getrandbits(32)), {}
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)

@@ -201,7 +201,7 @@ const socialHands = expressions?.getExpression('smile2') && expressions.getExpre
   ? ['leftHand', 'rightHand'].map(n => vrm.humanoid.getNormalizedBoneNode(n)).filter(Boolean) : [];
 const wrist = new THREE.Vector3();
 let warmth = 0, lift = 0;
-function updateSmile(dt, blink) {
+function updateSmile(dt, blink, glad) {
   if (!socialHands.length) return;
   const top = Math.max(...socialHands.map(hand => hand.getWorldPosition(wrist).y));
   const raised = THREE.MathUtils.smoothstep(top - eyesAt.y, -.27, -.065);
@@ -210,8 +210,8 @@ function updateSmile(dt, blink) {
   warmth = THREE.MathUtils.damp(warmth, raised, raised > warmth ? 8 : 3.4, dt);
   lift = THREE.MathUtils.damp(lift, warmth, 4, dt);
   const opening = .20 * warmth + .58 * Math.max(warmth - lift, 0);
-  expressions.setValue('smile2', (.055 + .49 * warmth) * (1 - blink));
-  expressions.setValue('smile', opening * (1 - blink));
+  expressions.setValue('smile2', (.055 + .49 * warmth) * (1 - blink) * glad);
+  expressions.setValue('smile', opening * (1 - blink) * glad);
 }
 function updateFace(dt) {
   vrm.lookAt.getLookAtWorldPosition(eyesAt);
@@ -223,6 +223,7 @@ function updateFace(dt) {
   if (gaze) aim.copy(gaze);
   else if (onCamera) aim.copy(camera.position);
   else aim.copy(eyesAt).addScaledVector(face, 3);
+  const feeling = stage.feeling;  // the live page's (feeling.js)
   aimDir.subVectors(aim, eyesAt).normalize();
   if (aimed && aimDir.dot(lastDir) < BLINK_SHIFT && blinkAge < 0) {
     blinkAge = 0;
@@ -230,28 +231,33 @@ function updateFace(dt) {
   }
   lastDir.copy(aimDir);
   aimed = true;
-  nextBlink -= dt;
-  if (nextBlink <= 0) {
+  nextBlink -= dt * (feeling?.often ?? 1);
+  if (nextBlink <= 0 || (feeling?.blinks() && blinkAge < 0)) {
     blinkAge = 0;
     nextBlink = rand() < 0.15 ? 0.3 : 2 + rand() * 4;
   }
   let blink = 0;
   if (blinkAge >= 0) {
     blinkAge += dt;
-    const close = 0.065, open = 0.15;
+    const slow = feeling?.slow ?? 1, close = 0.065 * slow, open = 0.15 * slow;
     blink = blinkAge < close ? THREE.MathUtils.smoothstep(blinkAge, 0, close)
       : 1 - THREE.MathUtils.smoothstep(blinkAge, close + .018, close + open);
     if (blinkAge > close + open) blinkAge = -1;
   }
   vrm.expressionManager?.setValue('blink', blink);
-  if (extra.face) extra.face(dt, blink, eyesAt, face, aimDir);
-  else updateSmile(dt, blink);
-  stage.wear?.(dt);
+  feeling?.look(dt, aim, eyesAt, gaze);
+  feeling?.update(dt, stage.mouth);
+  if (extra.face) extra.face(dt, blink, eyesAt, face, aimDir, feeling);
+  else {
+    updateSmile(dt, blink, feeling ? (1 - feeling.gloom) * (1 - feeling.picked) : 1);
+    feeling?.show();
+  }
+  stage.wear?.(dt, blink);
   stage.mouth?.update(dt);
   nextSaccade -= dt;
   if (nextSaccade <= 0) {
     nextSaccade = 0.4 + rand() * 2.2;
-    saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05);
+    saccade.set((rand() - 0.5) * 0.09, (rand() - 0.5) * 0.05).multiplyScalar(feeling?.wander ?? 1);
   }
   const d = aim.distanceTo(herPos);
   right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(saccade.x * d);

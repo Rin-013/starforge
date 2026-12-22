@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { CAMS } from './camera.js';
 import { host, openHost, say } from './host.js';
+import { openFeeling } from './feeling.js';
 import { openMouth } from './mouth.js';
 import { dropCopies, joinStill, limitPictures } from './still.js';
 
@@ -94,7 +95,7 @@ export async function openAtelier(stage) {
   const faces = extra.faces?.(names) ?? names;
   const weights = new Map();
   let faceNow = null;
-  stage.wear = (dt) => {  // called after her own face each frame
+  stage.wear = (dt, blink) => {  // called after her own face each frame
     for (const [name, w] of weights) {
       const next = THREE.MathUtils.damp(w, name === faceNow ? 1 : 0, 9, dt);
       if (next < 0.002 && name !== faceNow) {
@@ -105,9 +106,12 @@ export async function openAtelier(stage) {
         manager.setValue(name, Math.max(next, manager.getValue(name) ?? 0));
       }
     }
+    stage.feeling.picked = Math.max(0, ...weights.values());  // an expression chosen here wins over what she feels
+    stage.feeling.close(blink, weights);
   };
 
   stage.mouth = openMouth(vrm, wake);
+  stage.feeling = openFeeling(vrm, wake);
 
   // ---- the one drawing loop ----
   const seen = { fps: 0, ms: 0, draws: 0, triangles: 0, width: 0, height: 0 };
@@ -170,6 +174,7 @@ export async function openAtelier(stage) {
       wake();
     }, (msg) => {
       if (msg.type === 'mouth') return stage.mouth?.hear(msg);
+      if (msg.type === 'mood') return stage.feeling.hear(msg);
       if (msg.type !== 'stage') return;
       state = msg;
       tell();

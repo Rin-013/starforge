@@ -16,7 +16,10 @@ Wire format, version 1, over one WebSocket:
   server -> stage, text:    hello(...), once, first
   server -> stage, text:    gaze(point), when what she looks at changes (a source with a gaze): where her eyes go
   server -> stage, text:    {"type": "mouth", "at": s since 1970, "every": s, "shapes": [[aa, ih, ou, ee, oh], ...]}, while
-                            she speaks (voice.py); no shapes: what was sent is forgotten and her mouth closes
+                            she speaks (voice.py); no shapes: what was sent is forgotten and her mouth closes; "fresh": true:
+                            what was sent before is forgotten, another voice speaks from here on
+  server -> stage, text:    {"type": "mood", "label": one of mood.EASE, "strength": 0..1, "state": one of mood.STATES}, as a
+                            page joins and as it changes (mood.py). Her body hears the same through command()
   server -> stage, binary:  pack(frame), once per tick: little-endian float32
                             [time, px, py, pz, (qx, qy, qz, qw) * len(bones)], stage convention
   stage -> server, text:    a command as JSON, handed to MotionSource.command unchanged,

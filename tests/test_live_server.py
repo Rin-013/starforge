@@ -108,7 +108,7 @@ def test_every_module_the_page_imports_is_in_the_tree():
     found, missing = page_modules(Path(server.__file__).parent / "web")
     assert not missing, sorted(p.name for p in missing)
     assert {"three.module.js", "three.core.js", "GLTFLoader.js", "room.js"} <= {p.name for p in found}
-    ours = {"atelier.js", "host.js", "mouth.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
+    ours = {"atelier.js", "feeling.js", "host.js", "mouth.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
     assert ours <= {p.name for p in found}
     assert not ours & {p.name for p in page_modules(Path(server.__file__).parent / "web", live=False)[0]}
 
@@ -166,6 +166,7 @@ def test_live_streams_the_shared_source_at_60_hz(tmp_path):
         ws = await client.ws_connect("/live")
         assert json.loads((await ws.receive()).data) == json.loads(contract.hello(("hips", "head"), 60))
         assert json.loads((await ws.receive()).data) == {"type": "stage", "paused": False, "roam": False}
+        assert json.loads((await ws.receive()).data) == {"type": "mood", "label": "neutral", "strength": 0.0, "state": "idle"}
         await ws.send_str(json.dumps({"type": "walk_to", "x": -1.0, "y": 0.0}))
         times = []
         loop = asyncio.get_running_loop()
@@ -312,9 +313,9 @@ def test_a_page_that_joins_a_paused_stage_is_given_her_last_frame(tmp_path):
         await ws.send_str(json.dumps({"type": "pause", "on": True}))
         await asyncio.sleep(0.3)
         late = await client.ws_connect("/live")
-        heard = [await late.receive(2) for _ in range(3)]
-        assert [m.type for m in heard] == [WSMsgType.TEXT, WSMsgType.TEXT, WSMsgType.BINARY]
-        assert abs(contract.unpack(heard[2].data, 2).time - made[0].time) < 1e-5
+        heard = [await late.receive(2) for _ in range(4)]
+        assert [m.type for m in heard] == [*[WSMsgType.TEXT] * 3, WSMsgType.BINARY]
+        assert abs(contract.unpack(heard[3].data, 2).time - made[0].time) < 1e-5
 
     _run(tmp_path, body, tick=True)
 
