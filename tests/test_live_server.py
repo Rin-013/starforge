@@ -108,7 +108,7 @@ def test_every_module_the_page_imports_is_in_the_tree():
     found, missing = page_modules(Path(server.__file__).parent / "web")
     assert not missing, sorted(p.name for p in missing)
     assert {"three.module.js", "three.core.js", "GLTFLoader.js", "room.js"} <= {p.name for p in found}
-    ours = {"atelier.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
+    ours = {"atelier.js", "host.js", "mouth.js", "panel.js", "still.js"}  # the recorder's lockstep page never loads the controls
     assert ours <= {p.name for p in found}
     assert not ours & {p.name for p in page_modules(Path(server.__file__).parent / "web", live=False)[0]}
 
@@ -319,6 +319,26 @@ def test_a_page_that_joins_a_paused_stage_is_given_her_last_frame(tmp_path):
     _run(tmp_path, body, tick=True)
 
 
+def test_health_tells_a_program_beside_the_browser_how_the_stage_is_doing(tmp_path):
+    async def body(client, made):
+        async def health():
+            return await (await client.get("/health")).json()
+
+        assert await health() == {"frame_age": None, "viewers": 0, "paused": False, "roam": False, "mind": False}
+        ws = await client.ws_connect("/live")
+        while (await ws.receive(2)).type != WSMsgType.BINARY:
+            pass
+        now = await health()
+        assert now["viewers"] == 1 and now["frame_age"] < 0.2
+        await ws.send_str(json.dumps({"type": "roam", "on": True}))
+        await ws.send_str(json.dumps({"type": "pause", "on": True}))
+        await asyncio.sleep(0.4)
+        now = await health()
+        assert now["paused"] and now["roam"] and now["frame_age"] > 0.2
+
+    _run(tmp_path, body, tick=True)
+
+
 def test_a_page_of_another_site_is_refused(tmp_path):
     async def body(client, made):
         own = f"http://{client.host}:{client.port}"
@@ -327,7 +347,7 @@ def test_a_page_of_another_site_is_refused(tmp_path):
         await (await client.ws_connect("/live", headers={"Origin": own})).close()
         for headers in ({"Origin": "https://site.example"}, {"Origin": "null"}, {"Host": "site.example"},
                         {"Origin": "http://site.example", "Host": "site.example"}):
-            for path in ("/stage.json", "/avatar.vrm", "/live", "/step"):
+            for path in ("/stage.json", "/avatar.vrm", "/health", "/live", "/step"):
                 assert (await client.get(path, headers=headers)).status == 403, (path, headers)
         assert len(made) == 1  # nobody else's /step built a source
 
@@ -375,11 +395,12 @@ def test_a_mind_is_joined_to_the_room_and_a_body_that_strays_is_put_back(tmp_pat
         avatar.write_bytes(b"glTF-fake")
         url = f"ws://127.0.0.1:{site._server.sockets[0].getsockname()[1]}/"
         app = server.make_app(avatar, Runaway, mind={"url": url, "name": "Mira"})
-        async with TestClient(TestServer(app)):
+        async with TestClient(TestServer(app)) as client:
             for _ in range(100):
                 if any("back in her room" in m.get("data", {}).get("message", "") for m in seen):
                     break
                 await asyncio.sleep(0.05)
+            assert (await (await client.get("/health")).json())["mind"] is True
         await runner.cleanup()
         return app[server.SOURCE].commands
 
