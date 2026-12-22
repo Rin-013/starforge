@@ -69,7 +69,7 @@ class Hold:
     other: Hand
     often: float
     likes: dict[str, float]  # so much more, or less, often in a feeling or a state
-    stays: tuple[float, float] = (6.0, 20.0)
+    stays: tuple[float, float] = (5.0, 13.0)
     lean: float = 0.0  # 1: her weight is on the main hand's leg, -1: on the other
     tilt: float = 0.0  # degrees her head tilts to that side
     joined: bool = False  # the hands touch: neither stays when the other is called away
@@ -78,11 +78,11 @@ class Hold:
 DOWN = Hand("down", (72.0, 0.945, -0.03), (0.04, 0.12, -1.0), (-1.0, 0.1, 0.0), (0.35, -1.0, 0.0), 1.0)
 HOLDS = {
     "down": Hold(DOWN, replace(DOWN, at=(62.0, 0.94, -0.02)), 0.9, {"sad": 1.5, "tired": 1.8, "angry": 1.4}, (4.0, 12.0)),
-    "clasp": Hold(Hand("hips", (-2.0, -0.20, 0.004), (-0.7, 0.05, -0.7), (0.0, -1.0, 0.0), (1.0, -0.6, 0.0), 0.8),
-                  Hand("hips", (-2.0, -0.17, 0.03), (-0.6, 0.05, -0.8), (0.0, -1.0, 0.0), (1.0, -0.6, 0.0), 0.9),
-                  1.5, {"happy": 1.4, "listening": 1.5, "sad": 1.4, "sassy": 0.3, "angry": 0.3}, joined=True),
-    "arm": Hold(Hand("other", (0.5, 0.0, 0.0), (-0.95, 0.0, -0.1), (-0.1, -1.0, 0.0), (0.8, 0.15, -0.5), 1.1),
-                Hand("hips", (26.0, -0.2, 0.004), (-0.25, 0.05, -1.0), (-0.1, -1.0, 0.0), (0.9, -0.6, 0.0), 1.0), 1.1, {"sad": 2.0, "tired": 1.6, "thinking": 1.3, "excited": 0.4},
+    "clasp": Hold(Hand("hips", (-2.0, -0.20, 0.004), (-0.7, 0.05, -0.7), (0.0, -1.0, 0.0), (0.6, -1.0, 0.0), 0.8),
+                  Hand("hips", (-2.0, -0.17, 0.03), (-0.6, 0.05, -0.8), (0.0, -1.0, 0.0), (0.6, -1.0, 0.0), 0.9),
+                  1.5, {"happy": 1.4, "listening": 1.5, "sad": 1.4, "sassy": 0.15, "angry": 0.15}, joined=True),
+    "arm": Hold(Hand("other", (0.65, 0.0, 0.0), (-0.95, 0.0, -0.1), (-0.1, -1.0, 0.0), (0.8, 0.15, -0.5), 1.4),
+                Hand("hips", (12.0, -0.2, 0.03), (-0.25, 0.05, -1.0), (-0.1, -1.0, 0.0), (0.9, -0.6, 0.0), 1.0), 1.1, {"sad": 2.0, "tired": 1.6, "thinking": 1.3, "excited": 0.4},
                 lean=-1.0, tilt=2.0, joined=True),
     "hip": Hold(Hand("hips", (80.0, 0.07, 0.0), (-0.3, 0.6, -0.75), (-1.0, -0.2, 0.0), (1.0, -0.65, -0.25), 0.7),
                 replace(DOWN, at=(60.0, 0.94, -0.02)), 1.0, {"sassy": 3.5, "happy": 1.3, "angry": 1.5, "sad": 0.1, "tired": 0.6},
@@ -94,8 +94,8 @@ HOLDS = {
                  Hand("hips", (182.0, 0.02, 0.035), (-0.8, 0.0, -0.6), (0.0, 1.0, 0.0), (1.0, -0.7, 0.0), 1.2, (-8.0, 0.0)),
                  1.1, {"happy": 1.7, "excited": 1.4, "listening": 1.5, "angry": 0.4, "tired": 0.5, "speaking": 0.5}, joined=True),
     "behind": Hold(Hand("other", (0.15, 0.0, 0.0), (-0.8, -0.2, -0.3), (0.0, 1.0, 0.0), (1.1, -0.7, 0.0), 1.2, (-10.0, 0.0)),
-                   replace(DOWN, at=(84.0, 0.94, -0.02)), 0.7, {"sad": 1.5, "listening": 1.4, "angry": 0.2, "speaking": 0.6},
-                   lean=-1.0, tilt=3.0, joined=True),
+                   replace(DOWN, at=(84.0, 0.94, -0.02)), 0.4, {"sad": 1.5, "listening": 1.4, "angry": 0.0, "speaking": 0.6},
+                   (4.0, 9.0), lean=-1.0, tilt=3.0, joined=True),
     "chin": Hold(Hand("head", (0.028, 0.092, -0.052), (-0.5, -0.1, 0.85), (-0.4, -0.75, 0.3), (0.4, 0.7, -1.0), 1.9),
                  Hand("chest", (-28.0, 0.42, 0.012), (-0.95, 0.25, 0.1), (0.0, -1.0, 0.1), (1.0, 0.0, -0.8), 0.9),
                  0.25, {"thinking": 14.0, "sassy": 1.5, "listening": 2.0, "excited": 0.2, "speaking": 0.2}, (4.0, 12.0),
@@ -119,10 +119,10 @@ POSTURE = {  # her spine and chest bend forward, head bows, tilts, shoulders ris
     # breaths, their depth, how often her weight goes over and how far her head goes about
     "happy": (-1.0, -3.0, -2.5, 3.5, 0.5, -3.0, 1.15, 1.08, 1.1, 1.25, 1.2),
     "excited": (-1.5, -4.0, -3.5, 3.0, 2.5, -4.0, 1.4, 1.35, 1.25, 1.9, 1.5),
-    "sassy": (-2.0, -3.0, -2.5, 6.0, 0.0, -4.0, 0.95, 0.95, 1.1, 1.0, 1.0),
+    "sassy": (-2.0, -3.0, -2.5, 8.0, 0.0, -4.0, 0.95, 0.95, 1.1, 1.0, 1.0),
     "sad": (3.5, 7.0, 16.0, 4.0, -2.5, 9.0, 0.65, 0.85, 1.2, 0.6, 0.6),
     "angry": (1.0, -2.5, 6.0, 0.0, 3.0, -2.0, 1.25, 1.35, 1.35, 0.6, 0.5),
-    "surprised": (-2.0, -3.5, -3.5, 1.0, 4.5, -2.0, 1.4, 1.4, 1.3, 0.7, 0.5),
+    "surprised": (-3.0, -6.0, -5.0, 1.0, 9.0, -3.0, 1.4, 1.4, 1.3, 0.7, 0.5),
     "thinking": (0.5, 1.0, 2.0, 5.0, 0.0, 0.0, 0.85, 0.95, 1.0, 0.8, 1.6),
     "tired": (3.5, 7.0, 13.0, 4.0, -3.0, 7.0, 0.6, 0.78, 1.5, 0.8, 0.6)}
 DOING = {"listening": (1.5, 0.5, -0.5, 2.5, 0.0, 0.0, 1.0, 1.0, 1.0, 0.8, 0.45),
@@ -227,7 +227,7 @@ class Carriage:
         if label != self.label:
             self.felt, self.own = self.time, self.rng.uniform(0.7, 1.25, 6)
             self.own[3] *= self.rng.choice((-1.0, 1.0))  # her head tilts to either side
-            if label != "neutral" and self.rng.random() < 0.85:
+            if label != "neutral" and self.rng.random() < (1.0 if label == "surprised" else 0.85):
                 self.until = min(self.until, self.time + self.rng.uniform(*REACT))
         if state != self.state:
             self.nod = self.time + self.rng.uniform(1.0, NODS[1]) if state == "listening" else 1e9, 1.0, 0.0
@@ -266,15 +266,18 @@ class Carriage:
         self.name, self.side, self.settle = name, side, self.time + rng.uniform(*SETTLES)
         self.way.side = hold.lean * (1.0 if side else -1.0)
         both = rng.normal(0.0, 1.0, 8)
-        first = rng.uniform(0.0, 0.22)
-        for k, hand, wait in ((side, hold.main, 0.0), (1 - side, hold.other, first)):
+        first, held = rng.uniform(0.0, 0.22), self.was[1 - side][1]
+        late = self._over(hold.other, 1 - side)
+        across = hold.main.on == "other" and SIDES[1 - side][1] * held[0] < 0.12 and (held[1] < 0.0) != hold.main.behind
+        # an arm on the far side of her comes round first: a hand that ran after it would go round her the wrong way
+        for k, hand, wait in ((side, hold.main, first + 0.7 * late if across else 0.0), (1 - side, hold.other, first)):
             own = both if hold.joined else rng.normal(0.0, 1.0, 8)  # hands that touch differ together
             was = self.was[k][1]
             if hand.on in ("head", "chest") and was[1] < -0.05 or hand.behind and was[2] > 0.15:  # up from behind her, or
                 # back there from high up, it comes by her side
                 self._take(DOWN, k, 0.8, 0.0, np.zeros(8))
-                wait = 0.35
-            self._take(hand, k, over or self._over(hand, k), 0.0 if over else wait, own.clip(-1.8, 1.8))
+                wait = max(wait, 0.35)
+            self._take(hand, k, over or (late if k != side else self._over(hand, k)), 0.0 if over else wait, own.clip(-1.8, 1.8))
 
     def _way(self, hand: Hand, k: int) -> float:
         """How far arm k's hand is from there (m)."""
@@ -292,6 +295,7 @@ class Carriage:
         hold = HOLDS[name]
         self.take(name, int(self.rng.random() < 0.5))
         self.until = self.time + 1.0 + self.rng.uniform(*hold.stays) * self.rng.uniform(0.7, 1.4) / min(max(self.bear[6], 0.6), 1.5)
+        self.next = max(self.next, self.time + 1.2)  # her hands are on their way: what they say waits till they are there
 
     def _plan(self, going: bool, called: tuple[bool, bool]) -> None:
         """What her hands do next. `called`: an act has that arm."""
@@ -323,16 +327,18 @@ class Carriage:
             if not self.beats:  # she begins: with one hand mostly, the one that lies free
                 self.beats, self.back = int(rng.integers(1, 5)) + 1, (self.name or "down", self.side)
                 joined = HOLDS[self.back[0]].joined
-                self.hands = (0, 1) if rng.random() < (0.55 if joined else 0.25) else (1 - self.side if self.name in ("hip", "hair") else int(rng.integers(2)),)
+                self.hands = (0, 1) if rng.random() < (0.4 if joined else 0.2) else (1 - self.side if self.name in ("hip", "hair") else int(rng.integers(2)),)
                 if joined and len(self.hands) == 1:  # the one that held on to it goes down
                     self._take(DOWN, 1 - self.hands[0], self._over(DOWN, 1 - self.hands[0]), 0.0, np.zeros(8))
             self.beats -= 1
             if self.beats:
-                own = rng.normal(0.0, 1.0, 8).clip(-1.8, 1.8)
-                at = (rng.uniform(18.0, 60.0), rng.uniform(0.2, 0.58), rng.uniform(0.1, 0.21))
-                for k in self.hands:
-                    self._take(replace(TALK, at=at), k, rng.uniform(0.38, 0.6) / min(max(self.bear[6], 0.7), 1.5) ** 0.5
-                               + (0.2 if self.stack[k][-1][0] is None or self.stack[k][-1][0].on != "chest" else 0.0), rng.uniform(0.0, 0.05), own)
+                at, first = np.array([rng.uniform(18.0, 60.0), rng.uniform(0.2, 0.58), rng.uniform(0.1, 0.21)]), int(rng.integers(2))
+                for k in self.hands:  # two hands say about the same, but never as in a mirror
+                    own, there = rng.normal(0.0, 1.0, 8).clip(-1.8, 1.8), at + (k != first) * rng.uniform(-1.0, 1.0, 3) * (16.0, 0.12, 0.05)
+                    self._take(replace(TALK, at=tuple(there.clip((12.0, 0.18, 0.09), (64.0, 0.6, 0.23)))), k,
+                               rng.uniform(0.38, 0.6) / min(max(self.bear[6], 0.7), 1.5) ** 0.5
+                               + (0.2 if self.stack[k][-1][0] is None or self.stack[k][-1][0].on != "chest" else 0.0),
+                               rng.uniform(0.0, 0.04) + (k != first) * rng.uniform(0.05, 0.16), own)
                 self.next = t + rng.uniform(*BEATS) + 0.1
             else:
                 if t >= self.until or HOLDS[self.back[0]].likes.get("speaking", 1.0) < 1.0:  # nor behind her again at once

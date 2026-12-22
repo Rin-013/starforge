@@ -184,6 +184,8 @@ class TripController(ClipController):
 
     def command(self, cmd: dict) -> None:
         super().command(cmd)
+        if cmd.get("type") == "mood":  # what she feels changes nothing of where she is going
+            return
         self.whim = False
         if self.fresh:
             self.asked, self.via = self.time, False

@@ -88,6 +88,28 @@ def test_from_any_hold_to_any_other_her_hands_go_round_her(her_rig):
     assert inside(body) < 0.04 and body.turns() < 1200.0
 
 
+@pytest.mark.parametrize("before, name", [("behind", "arm"), ("arm", "behind"), ("clasp", "behind")])
+def test_a_hand_takes_her_other_arm_by_the_near_way_wherever_that_arm_was(her_rig, before, name):
+    for side in (0, 1):
+        body = Body(her_rig).hold(before, 1 - side)
+        was = len(body.shown)
+        body.held.take(name, side)
+        wrist = body.run(4.0).joints()[was:, body.bones.index(SIDES[side][0] + "Hand")]
+        far = SIDES[side][1] * wrist[:, 0] < -0.02  # past her middle, on the other side of her
+        ahead = wrist[:, 1] - body.held.axis
+        assert far.any() and not (far & (ahead > 0.03 if name == "behind" else ahead < -0.03))[30:].any(), side
+
+
+def test_a_forearm_across_her_front_lies_before_her_not_in_her(her_rig):
+    for seed in range(1, 9):
+        for side in (0, 1):
+            held = Body(her_rig, seed).hold("arm", side).held
+            elbow, wrist = held.was[side]
+            for u in (0.15, 0.3, 0.45, 0.6, 0.75, 0.9):
+                x, y, z = elbow + u * (wrist - elbow) + held.rest["hips"]
+                assert held._far(math.atan2(x, y - held.axis), z) - math.hypot(x, y - held.axis) < 0.01, (seed, side, u)  # her sleeve may touch
+
+
 @pytest.mark.parametrize("name", list(HOLDS))
 def test_walking_has_her_arms_back_at_once_and_without_a_jump(her_rig, name):
     body = Body(her_rig).hold(name)

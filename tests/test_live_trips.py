@@ -150,3 +150,12 @@ def test_the_asks_of_a_library_are_the_same_every_time_and_cover_what_she_is_sen
     assert {a[0].split("_")[0] for a in asks} == set(tool.KINDS) and len({a[0] for a in asks}) == 400
     far = [math.hypot(*a[2][-1].at) for a in asks]
     assert min(far) == 0.0 and max(far) > 4.0 and all(a[2][-1].stop for a in asks)
+
+
+def test_what_she_feels_changes_nothing_of_where_she_is_going(her_rig, trips):
+    ctl = TripController(her_rig, OPEN, trips)
+    ctl.command({"type": "walk_to", "x": 0.0, "y": 2.0})
+    ctl.whim, asked = True, ctl.asked
+    ctl.time += 0.5
+    ctl.command({"type": "mood", "label": "sad", "strength": 0.5, "state": "idle"})
+    assert ctl.whim and ctl.asked == asked and ctl.goal is not None

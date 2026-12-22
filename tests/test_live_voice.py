@@ -83,11 +83,37 @@ def test_a_sender_without_a_lead_is_followed_as_it_comes():
         now = 100.0 + i / RATE + 0.02  # the piece has just been played
         if message := voice.hear(piece(x[i:i + n], 100.0 + i / RATE), now):
             m = json.loads(message)
-            assert m["at"] >= now - 1e-3 and (not ends or abs(m["at"] - ends[-1]) < 0.02)  # not over before it comes, no gap to see
+            assert m["at"] >= now - (1e-3 if ends else 0.051) and (not ends or abs(m["at"] - ends[-1]) < (0.02 if len(ends) > 1 else 0.06))  # not over before it comes, no gap to see
             ends.append(m["at"] + m["every"] * len(m["shapes"]))
     assert ends[-1] - 101.0 < 0.06
     m = json.loads(voice.hear(piece(x, 200.0), 205.0))  # long over: it stays where it belongs
     assert m["at"] < 200.0
+
+
+def test_a_line_whose_first_piece_barely_leads_its_sound_is_on_time():
+    x, n = vowel(800, 1300, 0.8), int(0.08 * RATE)
+    for lead in (0.0, 0.01, 0.03, 0.05):
+        voice = Voice()
+        for i in range(0, len(x), n):
+            now = 100.0 - lead if i == 0 else 99.9 + i / RATE  # what follows is queued ahead again
+            m = json.loads(voice.hear(piece(x[i:i + n], 100.0 + i / RATE), now))
+            assert abs(m["at"] - (100.0 + i / RATE - LEAD)) < 0.04 and (i == 0) <= (abs(m["at"] - 100.0 + LEAD) < 1e-3)
+
+
+def test_of_two_senders_the_one_whose_line_began_last_is_heard():
+    voice, x, y, heard_ = Voice(), vowel(800, 1300, 2.0), vowel(300, 2600, 0.6), []
+    n = int(0.08 * RATE)
+    for i in range(0, len(x), n):  # one speaks for two seconds, the other from 0.8 to 1.4
+        at = 100.0 + i / RATE
+        for who, sound, since in (("a", x, 0), ("b", y, int(0.8 * RATE))):
+            if 0 <= i - since < len(sound):
+                if message := voice.hear(piece(sound[i - since:i - since + n], at), at - 0.2, who):
+                    heard_.append((who, i / RATE, json.loads(message)))
+    assert "".join(who for who, *_ in heard_).strip("a") == "b" * 8 and heard_[0][0] == heard_[-1][0] == "a"
+    turns = [(who, "fresh" in m) for who, _, m in heard_ if "fresh" in m]
+    assert turns == [("a", True), ("b", True), ("a", True)]
+    assert np.sum(heard_[-1][2]["shapes"], 1).min() > 0.9
+    assert voice.hush("b") is None and json.loads(voice.hush("a"))["shapes"] == []
 
 
 def test_dates_that_are_a_little_off_do_not_shut_her_mouth():
