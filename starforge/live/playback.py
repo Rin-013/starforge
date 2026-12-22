@@ -80,11 +80,12 @@ class Playback:
         root, q, planted = self._pose()
         root, q = self.settle.step(dt, root, q, planted & (not c.finished or self.at > end + 1e-9))
         more = dt / BLEND
-        self.slack = min(max(float(not c.finished), self.slack - more), self.slack + more)
+        self.slack = min(max(float(not c.finished or self.at > end + 1e-9), self.slack - more), self.slack + more)
         if self.slack > 0.0 or self.i + 1 < len(self.clips):  # it runs through a finished clip to be in step at the next
             loose = self.loose.step(dt, root, q, planted)
             q = loose if self.slack == 1.0 else q + self.slack * (_same_side(loose, q) - q)
             q = q / np.linalg.norm(q, axis=-1, keepdims=True)
+        q = self.settle.hands(q)
         self.time += dt
         if bare := self.bare[self.i]:
             a = matrices(q[self.arms])
@@ -102,9 +103,12 @@ class Playback:
 
 
 def finished(clip: Clip, rig: Rig, hold: float = 0.0) -> Clip:
-    """The clip as Playback shows it, and `hold` seconds of standing on in its last pose."""
+    """The clip as Playback shows it, and `hold` seconds of standing on in its last pose (and the rest of a step)."""
     play, n = Playback([clip], rig), len(clip.root) + round(hold * clip.fps)
-    frames, at = [play.step(1.0 / clip.fps) for _ in range(n)], np.minimum(np.arange(n), len(clip.root) - 1)
+    frames = [play.step(1.0 / clip.fps) for _ in range(n)]
+    while play.settle.lift.any():  # never ends with a foot in the air
+        frames.append(play.step(1.0 / clip.fps))
+    at = np.minimum(np.arange(len(frames)), len(clip.root) - 1)
     bones = tuple(b for b in rig.names if b in play.bones)
     return Clip(bones, clip.fps, np.stack([f.root_position for f in frames]),
                 np.stack([f.rotations for f in frames])[:, [play.bones.index(b) for b in bones]], clip.planted[at],

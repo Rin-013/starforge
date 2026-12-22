@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Her standing life (starforge/live/clipwalk.py, ClipController._alive): breath and weight shifts on a recorded idle,
+"""Her standing life (starforge/live/clipwalk.py, ClipController._alive): breath, weight shifts and small steps on a recorded idle,
 on the clip controller over the clips recorded from the coded gait (test_live_clipwalk)."""
 import math
 
@@ -8,7 +8,7 @@ from test_live_clipwalk import FPS, ROOM, clips  # noqa: F401  (clips is a fixtu
 
 from starforge.live.clipwalk import ClipController
 from starforge.live.retarget import matrices
-from starforge.live.standing import BREATHS, SHIFT, SWAY
+from starforge.live.standing import BREATHS, LIFT, SHIFT, SWAY
 
 DT = 1.0 / FPS
 
@@ -32,17 +32,20 @@ def stand(rig, clips, seconds, seed=0):
     return np.array(hips), np.array(feet), np.array(chest)
 
 
-def test_she_breathes_and_shifts_her_weight_with_her_feet_where_they_stood(her_rig, clips, monkeypatch):
-    """Against the same idle without the life on it: her feet are exactly where they were; her pelvis shifts across
-    by three to five centimetres (and drifts by millimetres), never more; her chest lifts with a breath 12 to 20 times
-    a minute, by one to five degrees top to bottom (enough to be seen at the close camera). The same seed gives the same body, another seed another."""
+def test_she_breathes_and_shifts_her_weight_and_her_feet_stand_still_but_for_small_steps(her_rig, clips, monkeypatch):
+    """Against the same idle without the life on it: a foot on the floor stays there; her pelvis shifts across
+    by two and a half to five centimetres (and drifts by millimetres), never more; her chest lifts with a breath 12 to 20 times
+    a minute, by one to eight degrees top to bottom, a sigh the most (enough to be seen at the close camera). The same seed gives the same body, another seed another."""
     hips, feet, chest = stand(her_rig, clips, 40.0)
     again = stand(her_rig, clips, 40.0)
     other = stand(her_rig, clips, 40.0, seed=3)
     assert all(np.array_equal(a, b) for a, b in zip((hips, feet, chest), again)) and not np.array_equal(hips, other[0])
     monkeypatch.setattr(ClipController, "_alive", lambda self, reel: reel)
     hips0, feet0, chest0 = stand(her_rig, clips, 40.0)
-    assert np.abs(feet - feet0).max() < 1e-4, np.abs(feet - feet0).max()
+    up = feet[:, :2, 2] - feet[0, :2, 2]
+    down = (up[1:] < 1e-4) & (up[:-1] < 1e-4)
+    assert np.linalg.norm(np.diff(feet[:, :2, :2], axis=0), axis=-1)[down].max() < 1e-3
+    assert up.max() < 1.05 * LIFT and np.abs(feet - feet0)[:, :2, :2].max() < 0.1
     across = np.abs(hips[:, :2] - hips0[:, :2]).max(axis=1)
     print(f"pelvis off the idle's own: at most {100 * across.max():.2f} cm")
     assert 0.009 <= across.max() <= SHIFT[1] + sum(a for a, _ in SWAY) + 1e-3
@@ -50,7 +53,7 @@ def test_she_breathes_and_shifts_her_weight_with_her_feet_where_they_stood(her_r
     spec = np.abs(np.fft.rfft(breath - breath.mean()))
     hz = np.fft.rfftfreq(len(breath), DT)[1 + int(np.argmax(spec[1:]))]
     print(f"breath: {60 * hz:.1f} a minute, chest {np.ptp(breath):.2f} degrees top to bottom")
-    assert BREATHS[0] - 1.0 <= 60 * hz <= BREATHS[1] + 1.0 and 1.0 < np.ptp(breath) < 5.0
+    assert BREATHS[0] - 1.0 <= 60 * hz <= BREATHS[1] + 1.0 and 1.0 < np.ptp(breath) < 8.0
 
 
 def test_she_never_plays_the_same_idle_twice_running_when_she_has_another(her_rig, clips):
