@@ -9,6 +9,7 @@ from conftest import glb_bytes, vrm_doc
 
 pytest.importorskip("pydantic", reason="the agent tools need the studio extra")
 from starforge import api, cache, motion_tools, motionbricks
+from starforge.live.retarget import Clip
 from starforge.stage import motion as stage_motion
 
 RUN = f"""
@@ -46,6 +47,16 @@ def test_a_walk_lands_on_its_goals_on_this_avatar(project):
     assert r["ends_at_m"]["right"] == pytest.approx(1.2, abs=0.05) and r["ends_at_m"]["forward"] == pytest.approx(1.5, abs=0.05)
     assert api.call_tool("job_status", {"job_id": r["job_id"]})["status"] == "done"
     assert walk([{"at": [0, 1]}])["code"] == "E_OUTPUT_EXISTS"
+
+
+def test_she_stands_on_and_lives_at_a_last_stop(project):
+    r = walk([{"at": [0, 0.6]}], hold=3)
+    assert r["ok"], r
+    clip = Clip.load(project / "output" / "w.npz")
+    assert clip.finished and len(clip.root) / clip.fps - r["goals"][0]["time"] > 3.0
+    assert np.ptp(clip.quats[-60:], axis=0).max() > 1e-3  # not a held pose
+    r = api.call_tool("make_walk", {"goals": [{"at": [0, 1], "stop": False}], "avatar": "ada.vrm", "out": "output/x.npz", "hold": 1})
+    assert (r["code"], r["issues"][0]["path"]) == ("E_BAD_ARGUMENT", "/hold")
 
 
 def test_a_failure_says_where_the_log_is(project, monkeypatch):

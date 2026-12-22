@@ -5,7 +5,7 @@ import numpy as np
 from test_live_arms import stiff
 
 from starforge.live.footik import quats_from_matrices, rot_x
-from starforge.live.playback import Playback
+from starforge.live.playback import Playback, finished
 from starforge.live.retarget import Clip, joint_positions, matrices
 from starforge.live.standing import Settle
 
@@ -93,6 +93,23 @@ def test_a_clip_that_has_ended_lives_on_and_the_next_one_takes_over_without_a_ju
     step = np.degrees(2 * np.arccos(np.abs(np.sum(turn[1:] * turn[:-1], -1)).clip(0, 1))).max()
     assert step < 1.0
     assert np.linalg.norm(np.diff(root, axis=0), axis=1).max() < 1.1 * 1.15 / 60
+
+
+def test_a_finished_clip_is_what_playback_shows_and_is_not_finished_twice(her_rig, tmp_path):
+    raw = crouched(her_rig, seconds=4.5)
+    clip = finished(raw, her_rig, hold=2.0)
+    play = Playback([raw], her_rig)
+    shown = [play.step(1 / 30) for _ in range(len(clip.root))]
+    assert len(clip.root) == len(raw.root) + 60 and set(clip.bones) == set(play.bones)
+    assert np.allclose(clip.root, [f.root_position for f in shown])
+    clip.save(tmp_path / "c.npz")
+    again = Playback([Clip.load(tmp_path / "c.npz")], her_rig)
+    frames = [again.step(1 / 30) for _ in range(len(clip.root) + 90)]
+    assert again.bones == clip.bones
+    assert np.allclose([f.rotations for f in frames[:len(clip.root)]], clip.quats, atol=1e-6)
+    root = np.array([f.root_position for f in frames])
+    assert np.linalg.norm(np.diff(root[-60:], axis=0), axis=1).max() > 1e-5  # after its end she lives on
+    assert np.linalg.norm(np.diff(root[len(clip.root) - 10:], axis=0), axis=1).max() < 0.15 / 30
 
 
 def test_no_time_passes_in_a_step_of_none(her_rig):

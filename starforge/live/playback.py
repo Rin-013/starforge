@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """A MotionSource that plays finished clips one after another: what a take looks like on her body. Held still on both
-feet, between two clips or after the last, she stands and lives (standing.Settle), and her arms hang loose (arms.Arms)."""
+feet, between two clips or after the last, she stands and lives (standing.Settle), and her arms hang loose (arms.Arms).
+finished() writes that into a clip, for players that show a clip's frames as they are."""
 
 from __future__ import annotations
 
@@ -26,14 +27,15 @@ def _heading(q: np.ndarray) -> float:
 
 class Playback:
     """Each clip starts where the last one left her hips and faced her; after the last she stands on in its final
-    pose. Clips carry no fingers, so she gets her own resting curl."""
+    pose. A clip without fingers gets her own resting curl; a finished one is only given life after its end."""
 
     def __init__(self, clips: list[Clip], rig: Rig, seed: int = 0):
         gait = Gait(rig, seed, np.zeros(2), 0.0)
         body = clips[0].bones
         if any(c.bones != body for c in clips):
             raise ValueError("the clips do not drive the same bones")
-        self.bones = body + tuple(b for b in gait.bones if b not in gait.body and b not in body)
+        self.fingers = tuple(b for b in gait.bones if b not in gait.body and b not in body)
+        self.bones = body + self.fingers
         self.gait, self.clips, self.time = gait, list(clips), 0.0
         self.settle, self.loose = Settle(rig, body, seed), Arms(rig, body)
         self.arms = [body.index(n) for n in ("leftShoulder", "leftUpperArm", "rightShoulder", "rightUpperArm")]
@@ -69,13 +71,25 @@ class Playback:
             self.turn = _heading(q[0]) - _heading(c.quats[0, 0])
             self.move = np.append((root - rot_z(self.turn) @ c.root[0])[:2], 0.0)
         root, q, planted = self._pose()
-        root, q = self.settle.step(dt, root, q, planted)
-        q = self.loose.step(dt, root, q, planted)
+        root, q = self.settle.step(dt, root, q, planted & (not c.finished or self.at > end + 1e-9))
+        if not c.finished:
+            q = self.loose.step(dt, root, q, planted)
         self.time += dt
-        a = matrices(q[self.arms])
-        fingers = self.gait.fingers(self.time, [float(s * (a[k] @ a[k + 1])[1, 0]) for k, s in ((0, -1.0), (2, 1.0))])
-        self.shown = LiveFrame(self.time, root.astype(np.float32), np.concatenate([q, fingers]).astype(np.float32))
+        if self.fingers:
+            a = matrices(q[self.arms])
+            q = np.concatenate([q, self.gait.fingers(self.time, [float(s * (a[k] @ a[k + 1])[1, 0]) for k, s in ((0, -1.0), (2, 1.0))])])
+        self.shown = LiveFrame(self.time, root.astype(np.float32), q.astype(np.float32))
         return self.shown
 
     def command(self, cmd: dict) -> None:
         """Nothing is asked of a take: it plays."""
+
+
+def finished(clip: Clip, rig: Rig, hold: float = 0.0) -> Clip:
+    """The clip as Playback shows it, and `hold` seconds of standing on in its last pose."""
+    play, n = Playback([clip], rig), len(clip.root) + round(hold * clip.fps)
+    frames, at = [play.step(1.0 / clip.fps) for _ in range(n)], np.minimum(np.arange(n), len(clip.root) - 1)
+    bones = tuple(b for b in rig.names if b in play.bones)
+    return Clip(bones, clip.fps, np.stack([f.root_position for f in frames]),
+                np.stack([f.rotations for f in frames])[:, [play.bones.index(b) for b in bones]], clip.planted[at],
+                None if clip.lift is None else clip.lift[at], finished=True)

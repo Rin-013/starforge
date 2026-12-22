@@ -31,7 +31,7 @@ def test_a_long_way_is_split_and_every_goal_kept():
     assert next(leg for leg in legs if leg.goal).facing == pytest.approx(45.0)  # halfway between the way in and out
 
 
-@pytest.mark.parametrize("turn, steps", [(10.0, 0), (45.0, 2), (-90.0, 2), (180.0, 3)])
+@pytest.mark.parametrize("turn, steps", [(10.0, 0), (45.0, 2), (-90.0, 3), (180.0, 4)])
 def test_turning_on_the_spot_is_done_in_steps(turn, steps):
     legs = route((1.0, 1.0), 30.0, [Goal((1.0, 1.0), 30.0 + turn, stop=True)])
     assert sum(leg.hips is not None for leg in legs) == steps and legs[-1].facing == pytest.approx(30.0 + turn)
@@ -39,7 +39,7 @@ def test_turning_on_the_spot_is_done_in_steps(turn, steps):
 
 def test_what_lies_behind_is_turned_to_in_steps_before_walking(walker):
     legs = route((0.0, 0.0), 0.0, [Goal((0.0, -3.0), 180.0, stop=True)])
-    assert [leg.hips is not None for leg in legs[:3]] == [True, True, False] and legs[1].at == (0.0, 0.0)
+    assert [leg.hips is not None for leg in legs[:4]] == [True, True, True, False] and legs[2].at == (0.0, 0.0)
     assert not any(leg.hips is not None for leg in route((0.0, 0.0), 0.0, [Goal((3.0, 0.0), 90.0, stop=True)]))
 
 
@@ -48,6 +48,18 @@ def test_a_turn_on_the_spot_lifts_one_foot_at_a_time(walker):
     new, _ = walker.go(still, [Goal((0.0, 0.0), 90.0, stop=True)])
     up = walker.places(new)[:, [J["LeftFoot"], J["RightFoot"]], 1] - 0.07
     assert (up.max(0) > 0.05).all() and up.min(1).max() < 0.03
+
+
+def test_a_leg_that_goes_through_the_other_is_a_fault_and_a_print_is_moved_clear(walker):
+    still = walker.stand("left", frames=20)
+    rot = still.rot.copy()
+    assert walker.faults(still, 5, False)["brush"] == 0.0
+    rot[10, J["RightLeg"]] = _turn("z", 14.0) @ rot[10, J["RightLeg"]]
+    rot[10, J["RightShin"]] = _turn("z", 14.0) @ rot[10, J["RightShin"]]
+    assert walker.faults(replace(still, rot=rot), 5, False)["brush"] > 1.0
+    on = walker.prints(still)
+    near = replace(on[0], at=tuple(np.add(on[1].at, (0.0, 0.05))))
+    assert np.allclose(np.subtract(walker._clear(near, on[1]).at, on[1].at), (0.0, 0.17))
 
 
 @pytest.mark.parametrize("on", ["left", "right"])

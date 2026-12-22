@@ -45,7 +45,9 @@ PACE = 1.0  # m/s through a goal that is walked through
 SPAN = 1.25  # m: the longest stretch asked of the model at once (it was trained to about two seconds)
 LIFT, TOES_DOWN = 0.10, 25.0  # m and degrees: a foot lifted in a step on the spot
 WEIGHTS = "checkpoints/MotionBricks/soma"  # in the checkout, where its own guide puts them
+APART = 0.17  # m: a foot in a step on the spot goes round the standing one no nearer than this, ankle to ankle
 START = 0.9  # m: the first stretch of a longer way
+REACH, CLEAR = 0.66, 0.09  # m: how far from the standing foot a step lands, and how near one lower leg passes the other
 TOKENS = (6, 16)  # the lengths the model can give a stretch, in groups of four frames
 
 
@@ -166,6 +168,7 @@ class _Leg:
     hips: float | None = None
     left: int = 0  # steps on the spot still to come after this one
     stand: str | None = None  # the leg to stand on after them, if asked for
+    wide: bool = False  # the foot comes down clear of the standing one, further out than in a stand there
 
     @property
     def stops(self) -> bool:
@@ -270,7 +273,7 @@ class Walker:
         pose = self.stands["right" if foot == 0 else "left"]
         by, base = _turn("y", facing), np.array(self.prints(pose)[1 - foot].at)
         at = np.array(prints[1 - foot].at) - (by @ [base[0], 0.0, base[1]])[[0, 2]]
-        middle = _Print(tuple(0.5 * (np.array(prints[foot].at) + over.at)), over.facing)
+        middle = self._clear(_Print(tuple(0.5 * (np.array(prints[foot].at) + over.at)), over.facing), prints[1 - foot])
         now = []
         for q in (middle if i == foot else prints[i] for i in range(2)):  # as seen from the hips
             x, _, z = by.T @ [q.at[0] - at[0], 0.0, q.at[1] - at[1]]
@@ -278,6 +281,12 @@ class Walker:
         rot = pose.rot[0] @ np.swapaxes(self.axes, -1, -2)
         self._legs(rot, pose.root[0], now, [LIFT * (i == foot) for i in range(2)])
         return tuple(at), replace(pose, rot=(rot @ self.axes)[None])[np.zeros(4, int)]
+
+    @staticmethod
+    def _clear(print_: _Print, other: _Print) -> _Print:
+        """The print, moved out from the other foot's if it is too near to it."""
+        off = np.subtract(print_.at, other.at)
+        return replace(print_, at=tuple(other.at + off * max(APART / max(float(np.hypot(*off)), 1e-6), 1.0)))
 
     @staticmethod
     def _frame(y: np.ndarray, front: np.ndarray) -> np.ndarray:
@@ -350,7 +359,7 @@ class Walker:
                 self.strides.append(self._put(replace(f, root=f.root - f.root[t] * [1.0, 0.0, 1.0])[t:t + 4], (0, 0), -heading(p[t])))
         return self.strides
 
-    def go(self, frames: Frames, goals: list[Goal], keep: int = 3) -> tuple[Frames, list[int]]:
+    def go(self, frames: Frames, goals: list[Goal], keep: int = 5) -> tuple[Frames, list[int]]:
         """The frames that take her on from `frames` through the goals, and at which of them each goal is reached."""
         ways = [_Way(0.0, frames)]
         for leg in route(frames.root[-1, [0, 2]], float(heading(self.places(frames[-1:]))[0]), goals):
@@ -360,7 +369,7 @@ class Walker:
                 reached = way.reached + [len(way.frames) + len(new) - 2 - len(frames)] * (leg.goal is not None)
                 # the next stretch takes over from a stride a little before it is through
                 whole = self._held(way.frames + (new[1:] if ask.speed == 0.0 else new[1:-4]), len(way.frames))
-                cost = way.cost + sum(self.faults(whole, len(way.frames), leg.stops).values())
+                cost = way.cost + sum(self.faults(whole, len(way.frames), leg.stops, way.walks).values())
                 found.append(_Way(cost, whole, reached, on, prints, ask.speed > 0.0))
             found.sort(key=lambda w: w.cost)
             ways = [w for on in (None, *self.stands) for w in [w for w in found if w.on == on][:keep]]
@@ -378,6 +387,8 @@ class Walker:
             for on in sides:
                 foot = (on == "left") ^ (leg.left % 2)  # the foot that lands last is the one she does not stand on
                 prints, over = list(way.prints or self.prints(way.frames)), self.prints(self.stand(on, leg.at, leg.facing, 1))
+                if leg.wide:
+                    over[foot] = self._clear(over[foot], prints[1 - foot])
                 at, pose = self._stepping(foot, leg.hips, prints, over[foot])
                 prints[foot] = over[foot]
                 out += [(_Ask(at, leg.hips, n, pose), on, prints) for n in (6, 7, 8, 9)]
@@ -391,7 +402,7 @@ class Walker:
             poses = [(self.stands[on][np.zeros(4, int)], 0.0) for on in sides]
         else:
             poses = [(None, PACE)] + [(s, PACE) for s in self.cycle()]
-        for k in sorted({min(max(round(n + d), TOKENS[0]), TOKENS[1]) for d in (-1, 0, 1)}):
+        for k in sorted({min(max(round(n + d), TOKENS[0]), TOKENS[1]) for d in (-1, 0, 1, 2)}):
             out += [(_Ask(leg.at, leg.facing, k, *pose), None, None) for pose in poses]
         return out
 
@@ -429,7 +440,7 @@ class Walker:
             rot[:, [foot, toe]] = by[:, None] @ rot[:, [foot, toe]]
         return f0[:a] + replace(f, rot=rot)
 
-    def faults(self, f: Frames, since: int, stop: bool) -> dict[str, float]:
+    def faults(self, f: Frames, since: int, stop: bool, walks: bool = False) -> dict[str, float]:
         """What is wrong with the way she walks from frame `since` on; 1 is about one plain mistake."""
         a = max(since - 45, 0)
         p, since = self.places(f[a:]), since - a
@@ -456,7 +467,7 @@ class Walker:
             pivot += float(np.abs(np.gradient(np.degrees(yaw)))[flat & new].sum())
             slide += float((speed / FPS)[down & new].sum())
             scuff += float((flat & new & (speed > 0.5)).sum()) / FPS
-            steps += [(b + 1, s, float(np.linalg.norm(ball[min(b + 1, len(p) - 1), [0, 2]] - ball[max(a_ - 1, 0), [0, 2]])), b - a_ + 1)
+            steps += [(b + 1, s, float(np.linalg.norm(ball[b + 1, [0, 2]] - ball[max(a_ - 1, 0), [0, 2]])), b - a_ + 1)
                       for a_, b in runs(~down) if b + 1 < len(p) and b >= since - 2]
         steps.sort()
         out = {"both": 10.0 * both, "pivot": pivot / 40.0, "slide": slide / 0.05, "scuff": 5.0 * scuff,
@@ -469,8 +480,23 @@ class Walker:
         out["chin"] = float(np.maximum(np.abs(look) - 4.0, 0.0).mean()) / 4.0
         if stop and len(steps) > 1:  # the steps get shorter into a stop: a swing foot goes two steps' way
             out["lunge"] = 4.0 * max(steps[-1][2] / max(steps[-2][2], 0.1) - 0.75, 0.0)
+        other = [feet[1 - s][0][b, [0, 2]] - feet[s][0][b, [0, 2]] for b, s, _, _ in steps]
+        out["reach"] = 10.0 * sum(max(float(np.hypot(*o)) - REACH, 0.0) for o in other)  # a step that lands too far out
+        out["brush"] = float(np.maximum(CLEAR - self._between_legs(p)[new], 0.0).max()) / 0.02  # one leg goes through the other
+        pace = np.convolve(np.linalg.norm(np.gradient(p[:, 0, [0, 2]], axis=0), axis=1) * FPS, np.ones(15) / 15.0, "same")
+        if not stop and walks:
+            out["surge"] = 4.0 * float(np.maximum(np.abs(pace[since:-7] - PACE) - 0.2, 0.0).max(initial=0.0))
         out["wide"] = 6.0 * sum(max(far - 1.35 * PACE, 0.0) for _, _, far, _ in steps)
         return out
+
+    @staticmethod
+    def _between_legs(p: np.ndarray) -> np.ndarray:
+        """(T,) metres between the nearest points of the two lower legs and feet."""
+        s, legs = np.linspace(0.0, 1.0, 8)[:, None], []
+        for side, _ in SIDES:
+            shin, foot, toe = (p[:, J[side + n]][:, None] for n in ("Shin", "Foot", "ToeBase"))
+            legs.append(np.concatenate([shin + (foot - shin) * s, foot + (toe - foot) * s], 1))
+        return np.linalg.norm(legs[0][:, :, None] - legs[1][:, None], axis=-1).min((1, 2))
 
 
 def _flat(ball: np.ndarray, ankle: np.ndarray) -> np.ndarray:
@@ -494,16 +520,21 @@ def route(at, facing: float, goals: list[Goal]) -> list[_Leg]:
         round_ = float(_wrap(end - facing))
         if goal.stop and far < 0.9 and abs(round_) > 20.0:
             # (share of the way that foot goes, share of the turn the hips have made while it is in the air)
-            steps = ((0.55, 0.25), (1.0, 0.6), (1.0, 0.95)) if abs(round_) > 100.0 else ((1.0, 0.35), (1.0, 0.8))
+            steps = ((1.0, 0.35), (1.0, 0.8))
+            if abs(round_) > 60.0:
+                steps = ((0.55, 0.25), (1.0, 0.6), (1.0, 0.95))
+            if abs(round_) > 140.0:
+                steps = ((0.4, 0.2), (0.7, 0.45), (1.0, 0.75), (1.0, 0.97))
             out += [_Leg(tuple(at + (to - at) * share), facing + round_ * share, None, facing + round_ * hips, len(steps) - 1 - k,
-                         goal.stand) for k, (share, hips) in enumerate(steps)]
+                         goal.stand, k < len(steps) - 2) for k, (share, hips) in enumerate(steps)]
         else:
             stood = far > SPAN and (i == 0 or goals[i - 1].stop)
             first = START if stood else 0.0  # her first strides are shorter
             back = float(_wrap(along - facing))
             if stood and abs(back) > 100.0:  # what lies behind her: she steps round before she walks
-                out += [_Leg(tuple(at), facing + back * share, None, facing + back * hips, left)
-                        for share, hips, left in ((0.55, 0.25, 1), (1.0, 0.6, 0))]
+                out += [_Leg(tuple(at), facing + back * share, None, facing + back * hips, left, None, True)
+                        for share, hips, left in (((0.4, 0.2, 2), (0.75, 0.5, 1), (1.0, 0.8, 0)) if abs(back) > 140.0 else
+                                                  ((0.55, 0.25, 1), (1.0, 0.6, 0)))]
             n = int(np.ceil((far - first) / SPAN - 1e-6))
             out += [_Leg(tuple(at + (to - at) * share), along) for share in np.linspace(first / far, 1.0, n + 1)[first == 0.0:-1]
                     ] if n else []

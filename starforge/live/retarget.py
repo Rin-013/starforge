@@ -53,17 +53,18 @@ class Clip:
     quats: np.ndarray  # (T, B, 4) xyzw
     planted: np.ndarray  # (T, 2) bool: left, right foot pinned to the floor
     lift: np.ndarray | None = None  # (T, 2) m: how far a pinned ball has rolled up onto its toe; None = nowhere
+    finished: bool = False  # it has her living stand, loose arms and fingers already (playback.finished)
 
     def save(self, path: str | Path) -> None:
         more = {} if self.lift is None else {"lift": self.lift}
         np.savez_compressed(path, bones=np.array(self.bones), fps=self.fps, root=self.root, quats=self.quats,
-                            planted=self.planted, **more)
+                            planted=self.planted, finished=self.finished, **more)
 
     @staticmethod
     def load(path: str | Path) -> Clip:
         d = np.load(path)
         return Clip(tuple(str(b) for b in d["bones"]), float(d["fps"]), d["root"], d["quats"], d["planted"],
-                    d["lift"] if "lift" in d.files else None)
+                    d["lift"] if "lift" in d.files else None, bool(d["finished"]) if "finished" in d.files else False)
 
 
 def matrices(q: np.ndarray) -> np.ndarray:

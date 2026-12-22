@@ -22,6 +22,7 @@ NEEDS = (PYTHON, ROOT / "tools/onnx/models/soma/model.py", ROOT / "tools/onnx/as
 # the engine comes last on the path, so that Python keeps its own numpy and torch
 RUN = "import sys; sys.path.append(sys.argv[1]); from starforge.live.walker import main; main(*sys.argv[2:])"
 FARTHEST = 50.0  # m between two goals
+LONGEST = 60.0  # s of standing at the end
 
 
 def command(request: Path, out: Path) -> list[str]:
@@ -29,11 +30,10 @@ def command(request: Path, out: Path) -> list[str]:
 
 
 def fitted(walk: Any, rig: Any):
-    """The walker's answer as a clip of an avatar, with loose arms."""
+    """The walker's answer as a clip of an avatar."""
     import numpy as np
 
     from starforge.live import bvh
-    from starforge.live.arms import loosen
     from starforge.live.retarget import retarget
     from starforge.live.walker import BALL, FPS, NAMES, PARENTS, local
     rot, offsets = walk["rot"].astype(float), walk["offsets"]
@@ -42,7 +42,7 @@ def fitted(walk: Any, rig: Any):
     # measured from the model's own T, not from bvh.SOMA's squared one: her head would be tipped up by 6.7 degrees
     built = bvh.Profile(bvh.SOMA.joints, dict(zip(NAMES, walk["axes"])), unit=1.0, ball_height=BALL)
     motion = bvh.Motion(NAMES, np.array(PARENTS), offsets, FPS, local(rot), at)
-    return loosen(retarget(*bvh.source(motion, built), rig, FPS), rig)
+    return retarget(*bvh.source(motion, built), rig, FPS)
 
 
 def _place(given: Any, path: str) -> tuple[dict | None, dict | None]:
@@ -60,7 +60,7 @@ def _place(given: Any, path: str) -> tuple[dict | None, dict | None]:
     return out, None
 
 
-def make_walk(goals: Any, avatar: str, out: str, start: Any = None, wait: bool = True) -> dict:
+def make_walk(goals: Any, avatar: str, out: str, start: Any = None, hold: float = 0.0, wait: bool = True) -> dict:
     """Write the clip of an avatar walking through goals, with the report of check_motion and a sheet beside it."""
     import numpy as np
 
@@ -93,6 +93,9 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, wait: bool =
         goal["stop"] = i == len(goals) - 1 if goal["stop"] is None else goal["stop"]
         way.append(goal)
         was = goal["at"]
+    if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not 0.0 <= hold <= (LONGEST if way[-1]["stop"] else 0.0):
+        return api._fail("E_BAD_ARGUMENT", f"hold must be 0 to {LONGEST:.0f} seconds, and 0 where the last goal is not a stop",
+                         path="/hold", got=hold)
     vrm, err = motion_tools._vrm(avatar)
     if err:
         return err
@@ -101,6 +104,7 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, wait: bool =
         return api._fail("E_RUNTIME_MISSING", f"MotionBricks is not complete here, missing: {missing}", kind="runtime")
 
     def body(ctx) -> dict:
+        from starforge.live.playback import finished
         from starforge.live.retarget import joint_positions
         from starforge.stage.motion import load_clip
         rig = load_rig(vrm)
@@ -114,7 +118,7 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, wait: bool =
             return {"ok": False, "issues": [api._issue(
                 "E_WALK_FAILED", f"MotionBricks exited {run['returncode']} without a walk; log: {run['stderr']}")]}
         with np.load(answer) as walk:
-            clip, reached = fitted(walk, rig), walk["reached"]
+            clip, reached = finished(fitted(walk, rig), rig, hold), walk["reached"]
         target.parent.mkdir(parents=True, exist_ok=True)
         clip.save(target)
         motion = load_clip(target)
@@ -126,7 +130,7 @@ def make_walk(goals: Any, avatar: str, out: str, start: Any = None, wait: bool =
                  for t, goal in zip(np.minimum(reached, len(hips) - 1), way)]
         return {"ok": True, "issues": issues, "result": {"clip": api._rel(target), "sheet": api._rel(picture), "goals": there,
                                                          "model_seconds": run["seconds"], **report}}
-    job = jobs.create("walk", params={"goals": way, "start": begin, "avatar": avatar, "out": out})
+    job = jobs.create("walk", params={"goals": way, "start": begin, "hold": hold, "avatar": avatar, "out": out})
     return api._render_summary(jobs.run(job, body, background=not wait))
 
 
@@ -136,7 +140,7 @@ TOOLS = {"make_walk": {
     "description": (
         "Walk an avatar through places: goals=[{'at': [right, forward]}, ...] in metres, in the order they are reached. "
         "The last goal is a stop unless stop=false, the others are walked through unless stop=true. Any distance and any "
-        "turn: the engine lays the steps. Writes a clip with loose arms to out (a new .npz), a sheet of the figure beside "
+        "turn: the engine lays the steps. Writes a clip with loose arms and a living stand to out (a new .npz), a sheet of the figure beside "
         "it (.png), and returns what check_motion would, with the time each goal is reached: LOOK at the sheet. Play the "
         "clip with a /tracks/motion cue, layer 'full'; it starts where the actor stands. The motion is made by NVIDIA's "
         "MotionBricks (external/MotionBricks). A job on the graphics card, some seconds to half a minute."),
@@ -153,6 +157,8 @@ TOOLS = {"make_walk": {
         "start": {"type": "object", "additionalProperties": False, "description": "Left out: at [0, 0], facing 0, on the left leg.",
                   "properties": {"at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                                  "facing_deg": {"type": "number", "description": _FACING}, "stand": _STAND}},
+        "hold": {"type": "number", "default": 0, "minimum": 0, "maximum": LONGEST,
+                 "description": "Seconds she stands on at the last goal, breathing and shifting her weight."},
         "wait": {"type": "boolean", "default": True, "description": "false: return the job at once."}}},
     "annotations": {"title": "Make a walk", "readOnlyHint": False, "destructiveHint": False,
                     "idempotentHint": False, "openWorldHint": False}}}

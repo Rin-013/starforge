@@ -187,6 +187,8 @@ A walk that has stopped is not left standing in its last pose: `standing.Settle`
 motion frame by frame and, while it is held still on both feet, lets her rise out of the bent knees and gives her the
 breath, weight shifts and head drift of her own idles, her feet where the motion has them; it hands her back as the motion
 moves on. `playback.Playback` does both to every clip it plays, so give it clips as they come, not loosened ones.
+`playback.finished(clip, rig, hold)` writes what Playback shows into a clip, for players that show frames as they are;
+such a clip is marked (`finished`) and Playback leaves it alone until its end. `make_walk` writes these.
 
 Recorded takes hold capture glitches: single frames in which a joint jumps away and back. `retarget.despiked(clip)`
 puts such a frame back between its neighbours (a joint more than 8 degrees from halfway between the frame before
