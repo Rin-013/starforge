@@ -114,6 +114,35 @@ def test_no_arm_ever_snaps_on_its_way(her_rig):
         assert np.minimum(turn[1:-1] - turn[:-2], turn[1:-1] - turn[2:]).max() < 3.0, seed
 
 
+@pytest.mark.parametrize("name", ["arm", "folded", "clasp"])
+def test_no_elbow_swings_out_as_a_hand_comes_from_behind_her_or_goes_there(her_rig, name):
+    for side in (0, 1):
+        for before, after in (("back", name), (name, "back")):
+            body = Body(her_rig).hold(before, side)
+            begun = len(body.shown) - 1
+            p = body.hold(after, side).joints()[begun:]
+            for arm, sgn in SIDES:
+                out = sgn * p[:, body.bones.index(arm + "LowerArm"), 0]
+                assert out.max() - max(out[0], out[-1]) < 0.07, (before, after, side, arm)
+
+
+def test_a_hand_called_elsewhere_on_its_way_does_not_whip_round(her_rig):
+    for hasty in (0.2, 0.4, 0.6, 0.8):  # to her head and, before it is there, behind her; and the other way about
+        for names in (("hip", "hair", "back"), ("back", "hair", "chest"), ("chest", "back", "hair")):
+            body = Body(her_rig).hold(names[0])
+            body.held.take(names[1], 1)
+            body.run(hasty)
+            assert body.hold(names[2]).turns() < 900.0, (hasty, names)
+
+
+def test_a_hand_behind_her_is_shifted_where_it_lies(her_rig):
+    body = Body(her_rig).hold("back")
+    begun = len(body.shown)
+    body.held.take("back", 1, 1.0)  # as _plan has it now and then
+    p = body.run(2.0).joints()[begun:]
+    assert max(p[:, body.bones.index(side + "Hand"), 1].max() for side, _ in SIDES) < body.held.axis
+
+
 def test_two_speaking_hands_are_no_mirror_and_one_leads(her_rig):
     body, both = Body(her_rig), 0
     body.held.feel("happy", 0.6, "speaking")

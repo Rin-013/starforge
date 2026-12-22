@@ -274,7 +274,15 @@ class Carriage:
     # --- choosing ---------------------------------------------------------------------------------------------
 
     def _take(self, hand: Hand | None, k: int, over: float, wait: float = 0.0, own=None) -> None:
-        """Arm k goes over to a place."""
+        """Arm k goes over to a place. From behind her to before her, or back there, it goes by her side: straight there it
+        would pass close by her shoulder, or her elbow swing out wide."""
+        if hand is not None and hand.on != "down":
+            was, last = self.was[k][1], self.stack[k][-1][0] or DOWN  # where that hand is, and where it was going
+            ahead = was[1] > -0.05
+            if last.on != "down" and hand.behind != last.behind or not hand.behind and not ahead or \
+                    hand.behind and ahead and (was[2] > 0.15 or SIDES[k][1] * was[0] < 0.12):
+                self._take(DOWN, k, 0.8, 0.0, np.zeros(8))
+                wait = max(wait, 0.35)
         self.stack[k].append([hand, None, None, self.time + wait, over, own])
 
     def take(self, name: str, side: int, over: float | None = None) -> None:
@@ -289,11 +297,6 @@ class Carriage:
         # an arm on the far side of her comes round first: a hand that ran after it would go round her the wrong way
         for k, hand, wait in ((side, hold.main, first + 0.7 * late if across else 0.0), (1 - side, hold.other, first)):
             own = both if hold.joined else rng.normal(0.0, 1.0, 8)  # hands that touch differ together
-            was = self.was[k][1]
-            if hand.on in ("head", "chest") and was[1] < -0.05 or hand.behind and was[2] > 0.15:  # up from behind her, or
-                # back there from high up, it comes by her side
-                self._take(DOWN, k, 0.8, 0.0, np.zeros(8))
-                wait = max(wait, 0.35)
             self._take(hand, k, over or (late if k != side else self._over(hand, k)), 0.0 if over else wait, own.clip(-1.8, 1.8))
 
     def _way(self, hand: Hand, k: int) -> float:
