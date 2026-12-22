@@ -62,6 +62,28 @@ def test_asked_again_in_mid_step_she_turns_without_a_halt_a_jump_or_a_slide(her_
             assert np.linalg.norm(ball[a + 1:b] - ball[a + 1], axis=1).max(initial=0.0) < 0.03, (bone, a, b)
 
 
+def test_asked_again_as_she_comes_to_a_stand_she_does_not_wait_for_the_trip_to_end(her_rig, trips):
+    ctl, tried = TripController(her_rig, OPEN, trips), 0
+    for to in ((0.0, 1.2), (1.0, 0.2), (-0.8, 0.8), (0.4, -0.5)):
+        played(her_rig, ctl, {5: to}, 0.5)
+        while ctl.kind == "walk" and not (ctl._body().still and ctl.reel.planted[int(ctl.at):].all()):
+            ctl.step(1.0 / FPS)
+        if ctl.kind == "walk" and len(ctl.reel.planted) - ctl.at > 0.2 * ctl.reel.fps:
+            reel, tried = ctl.reel, tried + 1
+            played(her_rig, ctl, {0: (0.0, 2.0)}, 0.1)
+            assert ctl.kind == "walk" and ctl.reel is not reel
+        played(her_rig, ctl, {}, 9.0)
+    assert tried
+
+
+def test_no_place_tears_a_standing_foot_off_the_floor(her_rig, trips):
+    tracks = [Track.of(c, her_rig) for c in trips.values()]
+    places = Places(tracks)
+    for j in range(0, len(places.at), 53):
+        planted, a = tracks[places.trip[j] % len(tracks)].clip.planted, places.at[j]
+        assert places.lifts[j] == bool((planted[a] & ~planted[a + 2]).any())
+
+
 def test_the_same_ask_is_walked_another_way_and_the_last_trip_is_not_taken_again_at_once(her_rig, trips):
     ctl, ways, taken = TripController(her_rig, OPEN, trips), [], []
     for _ in range(4):

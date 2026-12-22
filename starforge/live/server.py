@@ -5,8 +5,8 @@
 /live  one shared MotionSource ticking at 60 Hz; every client gets hello, then every frame.
 /step  lockstep for the recorder: a fresh MotionSource per connection, one frame per {"type": "step", "dt": s}.
 Any other text message from a client goes to the source's command(), but for the stage's own two on /live:
-{"type": "pause", "on": bool} holds the shared source and {"type": "roam", "on": bool} lets her wander the room's spots
-(Stroll). Both are for a stage nobody else steers: with a mind they are ignored. Every page hears them in a
+{"type": "pause", "on": bool} holds the shared source and {"type": "roam", "on": bool} lets her go about the room
+as she likes (Stroll). Both are for a stage nobody else steers: with a mind they are ignored. Every page hears them in a
 {"type": "stage"} message. With no page open and no mind the shared source rests.
 
 It answers this machine's own pages only: another website open in the same browser can reach 127.0.0.1 too (_ours).
@@ -23,14 +23,18 @@ import logging
 import math
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import numpy as np
 from aiohttp import WSMsgType, web
 
 from starforge.live import contract
 from starforge.live.contract import MotionSource
+from starforge.live.gait import wrap
 from starforge.live.layers import Layered
+from starforge.live.locomotion import Planner
+from starforge.live.statetell import heading
 from starforge.project import ROOT
 from starforge.live.world import Outbox, World, connect
 
@@ -89,15 +93,24 @@ def _parse(text: str) -> dict | None:
 
 
 class Stroll:
-    """What the page's stay-or-roam and pause switches set. Roaming, she stands a while where she arrived (STAND
-    seconds) and is then sent to another of the room's spots, by the same command a page sends."""
+    """What the page's stay-or-roam and pause switches set. Roaming, she is a person alone in a room, by the same commands
+    a page sends: she stands for a while, never the same while, looks at something, or goes: a few steps, to one of the
+    room's spots or right across, often looking there first; now and then she changes her mind on the way. All of it is
+    drawn anew each time."""
 
-    STAND = (4.0, 9.0)
     SWAY = 0.1  # m: standing, her hips stay this near one place, though they sway faster than a slow step
+    WAITS = (1.2, 0.8, 20.0)  # she stands so long: log-normal (3 s as often under as over), at most
+    LOOKS, FIRST, MIND, HALTS, THERE = 0.25, 0.55, 0.2, 0.35, 0.7  # how often she only looks at something, looks where she
+    # is going first, thinks of something else on the way (and of those, stands a moment first), looks at what a spot is for
+    TO = (0.45, 0.35)  # how often she goes to a spot, how often only a few steps; else anywhere
+    STEPS = (0.3, 0.8)  # m: a few steps
+    VIEW = 70.0  # degrees to either side: what she looks at in passing lies within this
 
     def __init__(self, room: dict) -> None:
-        self.spots, self.roam, self.paused = list(room.get("spots", {})), False, False
-        self.stood, self.wait, self.at, self.place = 0.0, 0.0, None, (math.inf, 0.0)
+        self.spots, self.planner = room.get("spots", {}), Planner({"obstacles": [], **room})
+        self.roam, self.paused = False, False
+        self.at, self.place, self.facing, self.looking = None, (math.inf, 0.0), 0.0, False
+        self.clock, self.wait, self.plan = 0.0, (False, 0.0), self._roaming()
         self.frame = None  # the last one sent: what a page that joins a paused stage shows
 
     def told(self) -> str:
@@ -108,20 +121,104 @@ class Stroll:
         if cmd.get("type") not in ("pause", "roam"):
             return False
         setattr(self, "paused" if cmd["type"] == "pause" else "roam", bool(cmd.get("on")))
-        self.stood = self.wait = 0.0  # switched on, she sets off at once
+        if cmd["type"] == "roam":  # switched on, she sets off at once
+            self.clock, self.wait, self.plan = 0.0, (False, 0.0), self._roaming()
         return True
 
-    def next(self, pos, dt: float) -> dict | None:
-        """The command that sends her on, once she has stood still long enough."""
+    def steered(self, cmd: dict) -> None:
+        """A page has sent her somewhere itself: what she was about to do is dropped, and she roams on from there."""
+        self.looking = self.looking and cmd.get("type") != "look"
+        self.clock, self.wait, self.plan = 0.0, (False, 1.5), self._roaming(False)
+
+    def next(self, pos, dt: float, facing: float | None = None) -> list[dict]:
+        """The commands for her now: mostly none. `facing` in degrees (statetell.heading)."""
         here = (float(pos[0]), float(pos[1]))
+        self.facing = self.facing if facing is None else math.radians(facing)
+        self.clock += dt
         if math.dist(here, self.place) > self.SWAY:
-            self.place, self.stood = here, 0.0
-        self.stood += dt
-        if not self.roam or self.stood <= self.wait or len(self.spots) < 2:
-            return None
-        self.at = random.choice([s for s in self.spots if s != self.at])
-        self.stood, self.wait = 0.0, random.uniform(*self.STAND)
-        return {"type": "go", "spot": self.at}
+            self.place = here
+            if self.wait[0]:
+                self.clock = 0.0
+        if not self.roam:
+            return [self._look(None)] if self.looking else []
+        out = []
+        while self.clock > self.wait[1]:
+            what = next(self.plan)
+            if isinstance(what, dict):
+                out.append(what)
+            else:
+                self.wait, self.clock = what, 0.0
+        return out
+
+    def _roaming(self, go: bool = True) -> Iterator[dict | tuple[bool, float]]:
+        """Command after command, and between them (whether she has to stand, for how many seconds)."""
+        if self.looking and not go:
+            yield self._look(None)
+        while True:
+            if not go:
+                yield True, min(random.lognormvariate(*self.WAITS[:2]), self.WAITS[2])
+            if not go and random.random() < self.LOOKS:
+                yield self._look(self._sight())
+                yield False, random.uniform(1.2, 5.0)
+                yield self._look(None)
+                go = random.random() < 0.5
+                continue
+            go = False
+            to, ahead = self._where()
+            if random.random() < self.FIRST:
+                yield self._look(ahead)
+                yield False, random.uniform(0.3, 1.3)
+            yield to
+            if self.looking:
+                yield False, random.uniform(0.4, 1.4)
+                yield self._look(None)
+            if random.random() < self.MIND:
+                yield False, random.uniform(0.4, 2.0)
+                if random.random() < self.HALTS:
+                    yield {"type": "stop"}
+                    yield False, random.uniform(0.8, 3.0)
+                to, _ = self._where()
+                yield to
+            yield False, 1.5  # she is under way by then ...
+            yield True, random.uniform(0.4, 1.2)  # ... and there
+            if to.get("spot") and "look" in self.spots[to["spot"]] and random.random() < self.THERE:
+                yield self._look({"spot": to["spot"]})
+                yield False, random.uniform(2.0, 9.0)
+                yield self._look(None)
+
+    def _look(self, at: dict | None) -> dict:
+        self.looking = at is not None
+        return {"type": "look", **(at or {})}
+
+    def _where(self) -> tuple[dict, dict]:
+        """Somewhere to go: the command, and what she looks at to look there."""
+        r, (x, y) = random.random(), self.place
+        spots = [s for s, v in self.spots.items() if s != self.at and math.dist(v["pos"], (x, y)) > self.STEPS[0]]
+        if r < self.TO[0] and spots:
+            self.at = random.choice(spots)
+            to, cmd = self.spots[self.at]["pos"], {"type": "go", "spot": self.at}
+            if "look" in self.spots[self.at]:
+                return cmd, {"spot": self.at}
+        else:
+            for _ in range(20):
+                far, way = random.uniform(*self.STEPS), random.uniform(-math.pi, math.pi)
+                to = (x + far * math.sin(way), y + far * math.cos(way)) if r < sum(self.TO) else \
+                    [random.uniform(a, b) for a, b in zip(self.planner.lo, self.planner.hi)]
+                if self.planner.free_point(np.array(to)) and math.dist(to, (x, y)) > self.STEPS[0] - 0.01:
+                    break
+            self.at, cmd = None, {"type": "walk_to", "x": float(to[0]), "y": float(to[1])}
+        far = max(math.dist(to, (x, y)), 1e-6)  # beyond it, that way: people look along their way, not at the floor
+        return cmd, {"at": [x + 2.5 * (to[0] - x) / far, y + 2.5 * (to[1] - y) / far, random.uniform(0.9, 1.4)]}
+
+    def _sight(self) -> dict:
+        """Something before her to look at: what one of the spots is for, or any place in the room."""
+        x, y = self.place
+        seen = [n for n, s in self.spots.items() if "look" in s and abs(math.degrees(wrap(
+            math.atan2(x - s["look"][0], s["look"][1] - y) - self.facing))) < self.VIEW]
+        if seen and random.random() < 0.6:
+            return {"spot": random.choice(seen)}
+        way, far = self.facing + math.radians(random.uniform(-self.VIEW, self.VIEW)), random.uniform(1.5, 3.5)
+        return {"at": [x - far * math.sin(way), y + far * math.cos(way), random.uniform(0.6, 1.9)]}
 
 
 def _gaze(source: MotionSource, told) -> tuple[str | None, tuple | None]:
@@ -162,8 +259,9 @@ async def _ticker(app: web.Application) -> None:
                     source.command(cmd)
                 for message in send:
                     outbox.put_nowait(message)
-            elif on := stroll.next(frame.root_position, dt):
-                source.command(on)
+            else:
+                for cmd in stroll.next(frame.root_position, dt, heading(frame.rotations[0])):
+                    source.command(cmd)
             look, told = _gaze(source, told)
             data = stroll.frame = contract.pack(frame)
             if look:
@@ -194,6 +292,8 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
                 if app[WORLD] and cmd.get("type") in STEER:  # the page takes her walk over
                     for message in app[WORLD][0].steered():
                         app[WORLD][1].put_nowait(message)
+                if cmd.get("type") in (*STEER, "look"):
+                    app[STROLL].steered(cmd)
                 app[SOURCE].command(cmd)
     finally:
         app[CLIENTS].discard(ws)

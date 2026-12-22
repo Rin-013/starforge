@@ -42,7 +42,7 @@ turn the wheel (or spread two fingers) to come nearer. The panel at the foot of 
 | Key | What it does |
 |---|---|
 | K | pause, resume |
-| H | roam (she goes from spot to spot on her own) or stay |
+| H | roam (she goes about her room on her own) or stay |
 | 1 to 9 | her acts |
 | Space | stop: she ends her act and comes to a stand |
 | M | the first of her acts, a wave |
@@ -61,6 +61,12 @@ her expression and your own turn and zoom start fresh. The address may set `cam`
 The page draws a picture only when she has moved, and for four seconds after, while hair and cloth come to rest. Paused,
 it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
 runs her. With a mind, pause and roam are the mind's business and are ignored.
+
+Roaming (`server.Stroll`) she stands for a while, never the same while (3 s as often under as over, at most 20), then
+looks at something for a moment or goes: to one of the room's spots, a few steps, or anywhere. More often than not she
+looks there first; one time in five she thinks of something else on the way, sometimes after standing a moment; at a spot
+with a `look` she mostly looks at it for a few seconds. All of it is drawn anew each time. What the page asks of her
+meanwhile goes first, and she roams on from there.
 
 ### A plug-in
 
@@ -139,9 +145,9 @@ where it pointed before the turn.
 ### A library of whole trips
 
 With `trips/*.npz` in the data folder she walks on whole trips made beforehand (`trips.TripController`, before the
-`matched` set; `clips` still has to be there for her other movements). No model runs beside her. `tools/make_trips.py`
-makes the folder in one warm process of the walk model (NVIDIA's MotionBricks, `starforge/live/walker.py`), from a stand to a stand each, and can
-be run again with a larger count to add to it:
+`matched` set and `clips`, neither of which is then loaded or needed). No model runs beside her. `tools/make_trips.py`
+makes the folder in one warm process of the walk model (NVIDIA's MotionBricks, `starforge/live/walker.py`), from a
+stand to a stand each, and can be run again with a larger count to add to it (it goes on where it was stopped):
 
 ```
 external/MotionBricks/venv/Scripts/python tools/make_trips.py <avatar.vrm> <data>/trips 400
@@ -152,8 +158,9 @@ the pose she is in: in mid-step where a place carries that step on, else when th
 that trip is bent and turned to end on the goal, the change shared out over the distance her feet travel, and planted
 feet stay where they are. Among the places that fit about equally well she takes one by chance, the ones used lately
 last. At a landing she may also go over to another trip unasked where one follows smoothly. A goal no trip reaches is
-walked towards, and looked for again at every landing. She stands as the last trip left her, breathing and shifting
-her weight, and now and then takes a small step. `tests/test_live_trips.py` checks this on trips of the coded gait.
+walked towards, and looked for again at every landing. She stands as the last trip left her, with the standing
+life above on it, and now and then takes a small step. A trip is chosen in one step of the clock and laid out in the
+next, so neither is too much for one step. `trips.CHANCE` says how much luck weighs against fit. `tests/test_live_trips.py` checks this on trips of the coded gait.
 
 ### A learned walker
 

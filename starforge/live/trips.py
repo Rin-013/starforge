@@ -42,12 +42,12 @@ SECOND, LEAN = 0.7, 6  # ... and one more second on the way as this. A trip is b
 LIFT = 2.0  # ... its first foot lifts, as she leans; and one more second of that counts as this
 CHANCE, AGAIN, RECENT = 0.5, 6.0, 40.0  # how much luck weighs; and having been played just now; fading over so many trips
 SMOOTH, WAITED = 3.0, 20.0  # in mid-step she goes over where the bodies differ by less than this, and by so much more for
-# every second she was not answered; at a landing always
+# every second she was not answered; at a landing, or coming to a stand, always
 WHIM = 0.25  # how often she goes over to another trip at a landing though nothing new was asked, where one follows smoothly
 PACE = 0.07  # a trip is walked up to this share quicker or slower than it was made
 WIDE = 0.2  # m: past the walkable floor her hips never come further than this, where no trip keeps to it
-REST = (3.0, 7.0)  # s: she thinks of taking a small step after standing this long (between) ...
-FIDGET = 0.12  # ... and does so this often
+REST = (2.0, 3.5)  # s: she thinks of taking a small step after standing this long (between) ...
+FIDGET = 0.14  # ... and does so this often
 HANGS = 0.65  # s: longer than this a foot is not kept in the air by being led elsewhere
 LEADS, ROUND, NEAR, QUICK = 0.7, math.radians(65.0), 0.4, 8.0  # her head turns this share of the way to where she goes, at
 # most so far (radians), while it is further off than this (m); and how fast (1/s)
@@ -58,17 +58,28 @@ AHEAD = 24  # of the best places, how many are tried for keeping to the floor
 
 @dataclass
 class _Body:
-    """What of a body in motion is compared: LIKE's columns, which feet stand, where the hips are and face."""
+    """What of a body in motion is compared: LIKE's columns, which feet stand and whether one is about to lift, where the hips are and face."""
     like: np.ndarray
     stands: int
+    lifts: bool
     hips: np.ndarray
     facing: float
+
+    @property
+    def still(self) -> bool:
+        """She is as good as standing: both feet down and her hips slow."""
+        return self.stands == 3 and np.linalg.norm(self.like[12:14]) < 0.5
+
+
+def _lifts(planted: np.ndarray, at: np.ndarray | int) -> np.ndarray:
+    """Whether a foot that stands at a frame is off the floor two frames on."""
+    return (planted[at] & ~planted[np.minimum(np.asarray(at) + 2, len(planted) - 1)]).any(-1)
 
 
 class Places:
     """Every place to come in, of all trips and (rows after them, in the same order) of their mirror images."""
 
-    COLUMNS = ("trip", "at", "begins", "stands", "steps", "lift", "time", "to", "turn", "like")
+    COLUMNS = ("trip", "at", "begins", "stands", "lifts", "steps", "lift", "time", "to", "turn", "like")
 
     def __init__(self, tracks: list[Track]):
         rows, self.ends = {k: [] for k in self.COLUMNS}, []
@@ -92,8 +103,10 @@ class Places:
             soon = np.where(c.planted.all(axis=1), 0.0, soon / fps)
             like = np.concatenate(feet + speeds + [own(v), np.gradient(facing)[:, None] * fps] + arms + [soon[:, None]], 1)
             left = hips[end, :2] - hips[:, :2]
-            for name, value in (("trip", np.full(len(at), k)), ("at", at), ("begins", at < max(up - LEAN, first + 1)), ("lift", np.maximum(up - at, 0) / fps),
-                                ("stands", c.planted[at] @ [1, 2]), ("steps", (lands > at[:, None]).sum(1)),
+            for name, value in (("trip", np.full(len(at), k)), ("at", at), ("begins", at < max(up - LEAN, first + 1)),
+                                ("lift", np.maximum(up - at, 0) / fps),
+                                ("stands", c.planted[at] @ [1, 2]), ("lifts", _lifts(c.planted, at)),
+                                ("steps", (lands > at[:, None]).sum(1)),
                                 ("time", (end - at) / fps), ("to", own(left)[at]), ("turn", facing[end] - facing[at]), ("like", like[at])):
                 rows[name].append(value)
             self.ends.append(end)
@@ -151,7 +164,7 @@ class TripController(ClipController):
 
     def _begin(self) -> None:
         self.via, self.asked, self.dt = False, 0.0, 1.0 / 60.0  # via: the trip in play does not reach the goal
-        self.whim, self.whims = False, 0.0
+        self.whim, self.whims, self.taken = False, 0.0, None  # taken: what _laid takes, of the trip she goes over to next
         self.look, self.look_v, self.glance = 0.0, 0.0, (0.0, 0.0, 0.0)  # glance: when, for how long, how far aside
         self.spot = None  # where she was last sent, and the facing she came to there: her small steps keep to it
         super()._begin()
@@ -164,7 +177,10 @@ class TripController(ClipController):
 
     def step(self, dt: float) -> LiveFrame:
         self.dt = dt
-        if self.kind == "walk" and not self.fresh and self.goal is not None and self.at >= self.whims:
+        if self.taken is not None:  # chosen the step before: finding a trip and laying it out are too much work for one step
+            placed, self.taken = self.taken, None
+            self._play("walk", self._laid(*placed))
+        elif self.kind == "walk" and not self.fresh and self.goal is not None and self.at >= self.whims:
             self.whims = next((a for a in sorted(a for part in self.reel.stances for a, _ in part) if a > self.at), math.inf)
             self.fresh = self.whim = self.rng.random() < WHIM
         frame = super().step(dt)
@@ -201,9 +217,11 @@ class TripController(ClipController):
         if running:
             i = min(int(self.at), len(self.reel.planted) - 1)
             landed = bool((self.reel.planted[i] & ~self.reel.planted[max(i - EVERY, 0)]).any())
-            limit = SMOOTH if whim else None if landed else SMOOTH + WAITED * (self.time - self.asked)
-            # a foot that lands sooner than SHED cannot be led elsewhere: it comes down first
-            if not landed and (self.via or 0.0 < body.like[-1] * LIKE[-1][1] < SHED):
+            free = landed or body.still
+            limit = SMOOTH if whim else None if free else SMOOTH + WAITED * (self.time - self.asked)
+            # a foot that lands sooner than SHED cannot be led elsewhere: it comes down first; and one that is just leaving
+            # the floor goes up first
+            if not landed and body.lifts or not free and (self.via or 0.0 < body.like[-1] * LIKE[-1][1] < SHED):
                 self.fresh = True
                 return
         if self.halt and not running:
@@ -225,10 +243,13 @@ class TripController(ClipController):
                     self.fresh = not whim
                     return
                 self.via = self.fresh = self.goal is not None and not (fits and len(points) < 3)
-                return self._play("walk", self._laid(*placed))
+                self.taken = placed
+                return
             if running:
                 self.fresh = not whim  # none follows: she looks again at once, or walks on as she did
                 return
+        if self.kind != "idle":
+            self.life.begin(self.time)
         self._play("idle", self._alive(self._standing(self.tracks[self._next_idle()])))
 
     def _body(self) -> _Body:
@@ -245,16 +266,14 @@ class TripController(ClipController):
             soon = float(np.argmin(up) if not up.all() else len(up)) / self.reel.fps
         like = np.concatenate([((balls - hips * [1.0, 1.0, 0.0]) @ own).ravel(), ((balls - was[2]) @ own).ravel() / self.dt,
                                ((hips - was[0]) @ own)[:2] / self.dt, [turned / self.dt], m[1:, :, 0].ravel(), [soon]])
-        return _Body(like * self.places.scale, int(down[0] @ [1, 2]), hips, facing)
+        return _Body(like * self.places.scale, int(down[0] @ [1, 2]), bool(_lifts(down, 0)), hips, facing)
 
     def _found(self, body: _Body, target: np.ndarray | None, facing: float | None, standing: bool, limit: float | None,
                left: float):
         """The trip to go over to: (whether it gets there, what _laid takes); None if none follows more smoothly than
         `limit` and takes no longer than `left` (s). With no `target`, one that soon comes to a stand."""
         p, rows, cost = self.places, [], []
-        # she is as good as standing with both feet down and her hips slow
-        still = not standing and body.stands == 3 and np.linalg.norm(body.like[12:14]) < 0.5
-        for part in ([4] if standing else [body.stands, 4] if still else [body.stands]):
+        for part in ([4] if standing else [body.stands, 4] if body.still else [body.stands]):
             apart = p.like[p.where[part]] - body.like.astype(np.float32)
             rows.append(np.arange(p.where[part].start, p.where[part].stop))
             cost.append(np.einsum("ij,ij->i", apart, apart))
@@ -264,6 +283,7 @@ class TripController(ClipController):
             good = (cost < limit) & ((body.stands == 3) | (lands >= SHED) & (lands < HANGS - max(self.footing.air)))
             good &= p.time[rows] <= left
             rows, cost = rows[good], cost[good]
+        rows, cost = rows[~p.lifts[rows]], cost[~p.lifts[rows]]  # a foot that stands at rest is not torn off the floor
         if not len(rows):
             return None
         missed = np.zeros(len(rows), bool)

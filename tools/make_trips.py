@@ -37,7 +37,7 @@ from starforge.motionbricks import ROOT as MODEL, fitted  # noqa: E402
 
 KINDS = ("far", "face", "step", "bend", "far", "face", "aside", "free", "turn", "face")
 PACES = (0.82, 0.9, 1.0, 1.0, 1.08)
-WAYS, WORSE, APART = 3, 4.0, 0.07  # ways kept of one ask; none costs this much more than the best; how far two differ (m)
+WAYS, TRIED, WORSE, APART = 3, 12, 4.0, 0.07  # ways kept of one ask, of so many looked at; none costs this much more than the best; how far two differ (m)
 STAY = 1.0  # s she stands on at the end, to rise out of her last step
 
 
@@ -73,12 +73,20 @@ def asked(i: int) -> tuple[str, str, list[Goal], Stand, float]:
         stand, r.choice(PACES)
 
 
+class _Still:
+    """standing.Life of nothing: no breath, no weight shift, no step."""
+
+    begin = hands = lambda *a, **k: None
+    put = lambda *a, **k: np.zeros((2, 1))  # noqa: E731
+    steps = lambda *a: (np.zeros((2, 1)), np.zeros((2, 3, 1)))  # noqa: E731
+
+
 def on_her(walk: walks.Frames, walker: Walker, rig: Rig) -> Clip:
     """The walk as a clip of her body, her arms loose, risen to a stand at its end (playback.finished without her standing
     life and her fingers: the stage gives her those by its own clock)."""
     clip = fitted({"rot": walk.rot, "root": walk.root, "offsets": walker.offsets, "axes": walker.axes}, rig)
     play = Playback([clip], rig)
-    play.settle.life.put = lambda *a, **k: None
+    play.settle.life = _Still()
     n = len(clip.root) + round(STAY * clip.fps)
     frames, at = [play.step(1.0 / clip.fps) for _ in range(n)], np.minimum(np.arange(n), len(clip.root) - 1)
     return replace(clip, root=np.stack([f.root_position for f in frames]), finished=True, planted=clip.planted[at],
@@ -115,17 +123,18 @@ def ways(i: int, net: tuple, strides: dict, rig: Rig) -> Iterator[tuple[str, Cli
     scale = walker.leg / (math.dist(leg[0], leg[1]) + math.dist(leg[1], leg[2]))
     still = walker.stand(on)
     walker.go(still, [replace(g, at=(g.at[0] * scale, g.at[1] * scale)) for g in goals])
-    kept = []
+    tried, made = [], 0
     for way in walker.ways:
-        if len(kept) == WAYS or way.cost > walker.cost + WORSE:
+        if made == WAYS or len(tried) == TRIED or way.cost > walker.cost + WORSE:
             break
         walk = walker.came(way)
-        n = [min(len(walk), len(k)) for k in kept]
-        if all(abs(len(walk) - len(k)) > 5 or np.linalg.norm(walk.root[:m] - k.root[:m], axis=1).max() > APART for k, m in zip(kept, n)):
-            kept.append(walk)
+        n = [min(len(walk), len(k)) for k in tried]
+        if all(abs(len(walk) - len(k)) > 5 or np.linalg.norm(walk.root[:m] - k.root[:m], axis=1).max() > APART for k, m in zip(tried, n)):
+            tried.append(walk)
             clip = on_her(still + walk + walk[np.full(len(still), -1)], walker, rig)
             if well(clip, rig, way.cost):
-                yield f"{name}_{len(kept) - 1}", clip
+                yield f"{name}_{made}", clip
+                made += 1
 
 
 def main(avatar: str, out: str, count: str) -> None:
