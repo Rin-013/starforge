@@ -62,6 +62,91 @@ The page draws a picture only when she has moved, and for four seconds after, wh
 it draws nothing. A hidden page also leaves the stream, and the server's motion rests when nobody watches and no mind
 runs her. With a mind, pause and roam are the mind's business and are ignored.
 
+### In another program's window
+
+A program of this machine may show the page in a frame and talk with it by `postMessage`. The page's address names it:
+`http://127.0.0.1:<port>/?host=http://127.0.0.1:<its port>&cam=follow`. The channel is on only in a frame and only for
+an `http` address at `127.0.0.1` or `localhost`; messages from any other window or address are not read, and what the
+page says goes to that address only. The `follow` camera shows her whole with floor under her feet, from 1370 x 780
+down to 320 x 420; there her mouth is a dot, so a small frame does better with `portrait` or `close` while she talks.
+
+- Ask `GET /health` before the frame is opened: with no server there, the frame shows the browser's own error page, says
+  nothing, and stays so when the server starts. No `ready` within about 30 s means the same: open the frame again.
+- The address must be the host page's own origin to the letter (`127.0.0.1` and `localhost` are two), so a page opened from
+  a file cannot be a host. A `sandbox` on the frame needs `allow-scripts allow-same-origin`.
+- `ready` comes again whenever the page has loaded again. Camera, light, background and panel are kept then; `rest` and
+  `expression` are not: send those again on every `ready`.
+
+The page says:
+
+```
+{"type": "ready"}                                          her first pose is on the screen: from here on the page listens
+{"type": "view", "camera": "follow", "light": "Moonlight", "background": "room", "panel": true, "expression": null,
+ "resting": false, "has": {"camera": [...], "light": [...], "background": [...], "expression": [...]}}
+                                                           what is chosen and what there is to choose: after ready, and on every change
+{"type": "frames", "fps": 60.0, "ms": 4.2}                 once a second while it draws; ms: the page's own work on a frame
+{"type": "error", "what": "load", "message": "..."}        load: she could not be shown; stream: the server is gone (the page
+                                                           keeps trying); graphics: the card let go of the picture (the page loads
+                                                           again, a new ready follows); view: no such choice
+{"type": "mended", "what": "stream"}                       the server is back
+```
+
+The host says (every key of `view` may be left out; the names are those of `has`, `panel` is true or false, `expression` null for none):
+
+```
+{"type": "view", "camera": "close", "light": "Neutral", "background": "clear", "panel": false, "expression": "happy"}
+{"type": "rest", "on": true}                               this page leaves the stream and draws nothing; others go on
+```
+
+The host's choices hold for this page only: the browser does not remember them. In a frame the page always draws straight
+to the canvas (no glow), so that a change of background needs no reload.
+
+A program outside the browser asks `GET /health`:
+
+```json
+{"frame_age": 0.012, "viewers": 1, "paused": false, "roam": false, "mind": true}
+```
+
+`frame_age` is the seconds since her last frame (it grows while she is paused, or nobody watches; `null` before the first),
+`mind` whether one is joined now.
+
+### Her mouth
+
+Whoever plays her voice hands the stage the same sound over one WebSocket, `ws://127.0.0.1:<port>/voice`, and her mouth
+moves with it on every open page. Nothing is answered. Every message is JSON:
+
+```
+{"type": "sound", "at": 1790000000.250, "rate": 24000, "pcm": "<base64 of 16-bit little-endian mono samples>"}
+{"type": "loudness", "at": 1790000000.250, "every": 0.02, "loudness": [0.0, 0.04, 0.11]}
+{"type": "hush"}
+```
+
+- `at` is the moment the piece's first sample is heard, in seconds since 1970 (Python's `time.time()`, with the sound
+  card's delay in it); left out, the piece follows the one before. An error of 0.03 s either way and a slow drift do no harm.
+- Hand a piece over at least 0.05 s before it sounds: the mouth is then with the sound. With pieces handed over only as
+  they are played she follows, about 0.1 s late. After a late piece she is back on time within about a second; one that comes
+  more than 0.4 s late is not shown.
+- A piece may last ten seconds at most (a tenth is best) and be dated a minute from now at most. What is wrong is left out,
+  with a line in the server's log that says nothing of what it held.
+- `loudness` is the simple way: each value the RMS of `every` seconds, 1 at full scale. The mouth then opens and shuts, but
+  has no vowels.
+- `hush` when she is cut off: what was not heard yet is forgotten and her mouth closes. Send no piece of the old speech after
+  it: that would open her mouth again. At a normal end send nothing; a `hush` with the last piece would cut it off.
+- When the sender that spoke last goes, her mouth closes too, so keep the socket open while she speaks. One sender at a time:
+  the sounds of two would be mixed. When the server stops, the next send fails: connect again.
+
+```python
+async with aiohttp.ClientSession() as http, http.ws_connect("ws://127.0.0.1:8791/voice") as stage:
+    await stage.send_json({"type": "sound", "at": heard_at, "rate": 24000, "pcm": base64.b64encode(piece).decode()})
+```
+
+The shapes come from the sound (`starforge/live/voice.py`): how loud it is, how open and how far forward the vowel is, the
+hiss of an s, and the short falls of m, b and p that shut the lips. No model, no words, no language. They are the five every
+VRM has (`aa ih ou ee oh`). While she talks, what an expression holds of those five is taken off the mouth, so an open smile
+keeps its eyes, cheeks and corners and her lips still meet; a quarter of a second after her last sound it is whole again. Her
+head goes a little with the syllables she stresses (`web/mouth.js`). A sound is let go of as soon as its shapes are made: it is not kept, logged or passed on.
+The recorder's picture has no voice in it.
+
 ### A plug-in
 
 `plugin` names one JavaScript module; its folder is served to the page at `/plugin/`, on this machine only. The page

@@ -3,6 +3,7 @@
 """The stage server: serves the page, the avatar and the room, and streams poses over two WebSockets.
 
 /live  one shared MotionSource ticking at 60 Hz; every client gets hello, then every frame.
+/voice who plays her voice hands it over here as it plays it, and every page moves her mouth to it (voice.py).
 /step  lockstep for the recorder: a fresh MotionSource per connection, one frame per {"type": "step", "dt": s}.
 Any other text message from a client goes to the source's command(), but for the stage's own two on /live:
 {"type": "pause", "on": bool} holds the shared source and {"type": "roam", "on": bool} lets her wander the room's spots
@@ -32,6 +33,7 @@ from starforge.live import contract
 from starforge.live.contract import MotionSource
 from starforge.live.layers import Layered
 from starforge.project import ROOT
+from starforge.live.voice import Voice
 from starforge.live.world import Outbox, World, connect
 
 SOURCE_FACTORY = "starforge.live.clipwalk.walker"  # what drives her: she idles, turns and walks about her room
@@ -43,6 +45,9 @@ SOURCE = web.AppKey("source", object)
 CLIENTS = web.AppKey("clients", set)
 WORLD = web.AppKey("world", object)  # (World, what it has to tell the mind) or None
 STROLL = web.AppKey("stroll", object)
+VOICE = web.AppKey("voice", Voice)
+SENDERS = web.AppKey("senders", list)  # who hands over her voice, the last to speak at the end
+BEAT = web.AppKey("beat", dict)  # when the last frame went out
 STEER = ("walk_to", "go", "stop", "reset")  # the commands that take her walk over
 
 
@@ -166,6 +171,7 @@ async def _ticker(app: web.Application) -> None:
                 source.command(on)
             look, told = _gaze(source, told)
             data = stroll.frame = contract.pack(frame)
+            app[BEAT]["at"] = time.monotonic()
             if look:
                 await _tell(clients, look)
             await _tell(clients, data)
@@ -183,6 +189,8 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     await ws.send_str(app[STROLL].told())
     if app[STROLL].paused and app[STROLL].frame:
         await ws.send_bytes(app[STROLL].frame)
+    for message in app[VOICE].ahead(time.time()):  # she is speaking as this page joins
+        await ws.send_str(message)
     app[CLIENTS].add(ws)
     try:
         async for msg in ws:
@@ -198,6 +206,45 @@ async def _live(request: web.Request) -> web.WebSocketResponse:
     finally:
         app[CLIENTS].discard(ws)
     return ws
+
+
+async def _voice(request: web.Request) -> web.WebSocketResponse:
+    """Her voice from whoever plays it. Nothing is answered; when the sender goes, her mouth closes."""
+    voice, clients, senders = request.app[VOICE], request.app[CLIENTS], request.app[SENDERS]
+    # No heartbeat: a sender that never reads would not answer it. One that is gone closes its socket, on this machine.
+    ws = web.WebSocketResponse(timeout=1)
+    await ws.prepare(request)
+    senders.insert(0, ws)
+    wrong = False
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                piece = json.loads(msg.data)
+                shapes = voice.hush() if piece["type"] == "hush" else voice.hear(piece, time.time())
+            except (ValueError, TypeError, KeyError, OverflowError) as e:
+                if not wrong:  # said once for a sender
+                    log.warning("not a piece of her voice, ignored: %s", type(e).__name__)  # never what it held
+                wrong = True
+                continue
+            senders.append(senders.pop(senders.index(ws)))
+            if shapes:
+                await _tell(clients, shapes)
+    finally:
+        last = senders[-1] is ws
+        senders.remove(ws)
+        if last:  # not an old socket that goes while a new one speaks
+            await _tell(clients, voice.hush())
+    return ws
+
+
+async def _health(request: web.Request) -> web.Response:
+    """How the stage is doing, for a program that watches over it."""
+    app = request.app
+    at, stroll = app[BEAT].get("at"), app[STROLL]
+    return web.json_response({"frame_age": None if at is None else round(time.monotonic() - at, 3), "viewers": len(app[CLIENTS]),
+                              "paused": stroll.paused, "roam": stroll.roam, "mind": bool(app[WORLD] and app[WORLD][0].teller)})
 
 
 async def _step(request: web.Request) -> web.WebSocketResponse:
@@ -229,7 +276,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     plugin: the avatar's own page module (docs/live.md, "A plug-in"); its folder is served under /plugin/."""
     factory = factory or load_factory()
     app = web.Application(middlewares=[_ours])
-    app[FACTORY], app[SOURCE], app[CLIENTS] = factory, factory(), set()
+    app[FACTORY], app[SOURCE], app[CLIENTS], app[BEAT], app[VOICE], app[SENDERS] = factory, factory(), set(), {}, Voice(), []
     table = getattr(app[SOURCE], "table", None)  # the acts the body can play become actions for the mind
     described = json.loads(room.read_text(encoding="utf-8"))
     app[STROLL] = Stroll(described)
@@ -252,7 +299,7 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
         app.cleanup_ctx.append(ticking)
 
     async def shutdown(app: web.Application) -> None:
-        for ws in list(app[CLIENTS]):
+        for ws in [*app[CLIENTS], *app[SENDERS]]:
             await ws.close()
 
     app.on_shutdown.append(shutdown)
@@ -273,7 +320,9 @@ def make_app(avatar: Path, factory: Callable[[], MotionSource] | None = None, ro
     app.router.add_get("/stage.json", stage)
     if plugin:
         app.router.add_static("/plugin", plugin.parent)  # aiohttp refuses a path that leads out of the folder
+    app.router.add_get("/health", _health)
     app.router.add_get("/live", _live)
+    app.router.add_get("/voice", _voice)
     app.router.add_get("/step", _step)
     app.router.add_static("/", web_dir)
     return app

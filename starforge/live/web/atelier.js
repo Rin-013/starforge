@@ -6,21 +6,26 @@
 // has no panel to click (OBS): ?background=clear&panel=hidden&cam=follow&quality=lite
 import * as THREE from 'three';
 import { CAMS } from './camera.js';
+import { host, openHost, say } from './host.js';
+import { openMouth } from './mouth.js';
 import { dropCopies, joinStill, limitPictures } from './still.js';
 
 const KEY = 'atelier';
 const address = () => new URLSearchParams(location.search);  // read each time: a plug-in may write there too
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 const given = address(), kept = read();
+let holding = false;  // a choice of the page's host: the address keeps it, the browser's memory does not
 export const choice = {
   get: (name, fallback) => ({ true: true, false: false })[given.get(name)] ?? given.get(name) ?? kept[name] ?? fallback,
   set(name, value) {
     kept[name] = value;
     const now = address();
-    if (now.has(name)) {  // the address would win over it at the next load
+    if (holding || now.has(name)) {  // the address would win over it at the next load
       now.set(name, value);
+      given.set(name, value);
       history.replaceState(null, '', `?${now}`);
     }
+    if (holding) return;
     try { localStorage.setItem(KEY, JSON.stringify({ ...read(), [name]: value })); } catch { /* a browser that keeps nothing */ }
   },
 };
@@ -28,13 +33,16 @@ export const choice = {
 const BUDGET = { auto: 8.3e6, lite: 1.6e6, direct: 3.7e6 };  // pixels drawn at most: 1920x1080 twice as fine, or for a plug-in's direct picture 2560x1440 as it is
 const AWAKE = 4200;  // ms drawn on after the last news, while hair and cloth come to rest
 const GAP = 9.5;  // ms: two pictures are never closer (she moves 60 times a second)
+const BACKGROUNDS = ['room', 'plain', 'clear'];
 const LIGHTS = [['Night', 1], ['Bright', 1.6], ['Low', 0.55]];
 
 // How the page draws, settled before the renderer is made. Straight to the canvas (no glow, no darkened corners) costs
-// less, and is the only way to a clean see-through background; a plug-in may ask for it too.
+// less, and is the only way to a clean see-through background; a plug-in may ask for it too. In another program's window
+// it is always so, or a change of background would load the page again.
 export function plan(extra) {
   const lite = choice.get('quality', 'auto') === 'lite', background = choice.get('background', 'room');
-  return { lite, background, direct: !!extra.direct || lite || background !== 'room', shadows: !extra.direct && !lite };
+  const always = !!extra.direct || lite || !!host;
+  return { lite, background, always, direct: always || background !== 'room', shadows: !extra.direct && !lite };
 }
 
 export async function openAtelier(stage) {
@@ -99,11 +107,14 @@ export async function openAtelier(stage) {
     }
   };
 
+  stage.mouth = openMouth(vrm, wake);
+
   // ---- the one drawing loop ----
   const seen = { fps: 0, ms: 0, draws: 0, triangles: 0, width: 0, height: 0 };
   let count = 0, spent = 0, since = performance.now();
   const told = new Set();  // the panel's listeners
   const tell = () => told.forEach((f) => f());
+  let shown = false;
   function frame(now) {
     if (now > awake) {
       last = 0;
@@ -111,6 +122,10 @@ export async function openAtelier(stage) {
     }
     if (last && now - last < GAP) return;
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60, start = performance.now();
+    if (!last) {  // drawing begins again: what was not drawn before is no slow frame
+      since = now;
+      count = spent = 0;
+    }
     last = now;
     stage.play(dt);
     if (!stage.posed()) return;  // no pose yet
@@ -119,11 +134,21 @@ export async function openAtelier(stage) {
     stage.draw();
     spent += performance.now() - start;
     count++;
+    if (!shown) {
+      shown = true;
+      say('ready');
+      openHost(api, (choose) => {
+        holding = true;
+        choose();
+        holding = false;
+      });
+    }
     if (now - since > 1000) {
       const { calls, triangles } = renderer.info.render;
       Object.assign(seen, { fps: (1000 * count) / (now - since), ms: spent / count, draws: calls, triangles, width: canvas.width, height: canvas.height });
       count = spent = 0;
       since = now;
+      say('frames', { fps: seen.fps, ms: seen.ms });
       tell();
     }
   }
@@ -132,45 +157,62 @@ export async function openAtelier(stage) {
   const options = extra.options ?? [], worn = choice.get('options', {});
   for (const o of options) if (o.on() !== (worn[o.label] ?? o.on())) o.run();
 
-  // ---- the frames: a page nobody can see hears and draws nothing ----
+  // ---- the frames: a page nobody can see, or one its host has laid to rest, hears and draws nothing ----
   const note = document.getElementById('note');
-  let wanted = false, met = false;
+  let wanted = false, met = false, resting = false, lost = false, left = null;
+  const away = () => document.hidden || resting;
   async function join() {
-    if (wanted || document.hidden) return;
+    if (wanted || away()) return;
     wanted = true;
+    stage.mouth?.hear({ shapes: [] });  // she may have been cut off meanwhile; the server sends what is still to be heard
     socket = await stage.connect('/live', (f) => {
       stage.take(f);
       wake();
     }, (msg) => {
+      if (msg.type === 'mouth') return stage.mouth?.hear(msg);
       if (msg.type !== 'stage') return;
       state = msg;
       tell();
     });
     const again = () => {
       wanted = false;
-      if (!document.hidden) note.textContent = 'The stage server does not answer. Trying again.';
+      if (left === socket || away()) return join();  // the page went itself, and may be wanted again by now
+      note.textContent = 'The stage server does not answer. Trying again.';
+      if (!lost) say('error', { what: 'stream', message: note.textContent });
+      lost = true;
       setTimeout(join, 1000);
     };
     if (socket.readyState === WebSocket.CLOSED) return again();  // the server is not there yet
     note.textContent = '';
+    if (lost) say('mended', { what: 'stream' });
+    lost = false;
     socket.addEventListener('close', again);
+    if (away()) leave();
     // Once only: a page that comes back takes the stage as it finds it, someone else may have chosen since.
     if (!met && choice.get('roam', false) && !about.mind) stage.send({ type: 'roam', on: true });
     met = true;
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) socket?.close();
+  function leave() {
+    left = socket;
+    socket?.close();
+  }
+  function attend() {
+    last = 0;
+    if (away()) leave();
     else join();
-  });
+  }
+  document.addEventListener('visibilitychange', attend);
 
   const api = {
-    about, view, cams: Object.keys(CAMS), lights: lights.map((l) => l.label), faces, options, seen, wake,
+    about, view, cams: Object.keys(CAMS), backgrounds: BACKGROUNDS, lights: lights.map((l) => l.label), faces, options, seen, wake,
     spots: Object.keys(roomDesc.spots ?? {}),
     get state() { return state; },
     get face() { return faceNow; },
     get background() { return how.background; },
     get quality() { return how.lite ? 'lite' : 'auto'; },
     get light() { return Number(choice.get('light', 0)) % lights.length || 0; },
+    get panel() { return document.body.dataset.panel; },
+    get resting() { return resting; },
     onChange: (f) => told.add(f),
     pause(on) { stage.send({ type: 'pause', on }); },
     roam(on) {
@@ -206,9 +248,20 @@ export async function openAtelier(stage) {
     },
     setBackground(name) {
       choice.set('background', name);
-      if (!extra.direct && !how.lite && (name === 'room') === how.direct) return location.reload();  // drawn another way: plan()
+      if (!how.always && (name === 'room') === how.direct) return location.reload();  // drawn another way: plan()
       backdrop(name);
       wake();
+      tell();
+    },
+    setPanel(name) {
+      document.body.dataset.panel = name;
+      choice.set('panel', name);
+      tell();
+    },
+    rest(on) {
+      resting = on;
+      renderer.setAnimationLoop(on ? null : frame);
+      attend();
       tell();
     },
     setQuality(name) {
@@ -274,7 +327,10 @@ export async function openAtelier(stage) {
   light(api.light);
   fit();
   addEventListener('resize', fit);
-  canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));  // the pictures are gone (dropCopies)
+  canvas.addEventListener('webglcontextlost', () => {  // the pictures are gone (dropCopies)
+    say('error', { what: 'graphics', message: 'The graphics card let go of the picture. The page loads again.' });
+    setTimeout(() => location.reload(), 1000);
+  });
   // Left for another page, Chrome keeps this one for its Back button with all it holds on the card: let go of that now.
   addEventListener('pagehide', () => renderer.forceContextLoss());
   renderer.info.autoReset = false;

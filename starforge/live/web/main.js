@@ -116,7 +116,7 @@ if (!LOCKSTEP) {  // the two near cameras are set for a head at 1.31 m: they ris
     CAMS[near].lookY += taller;
   }
 }
-const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips');
+const hipsNode = vrm.humanoid.getNormalizedBoneNode('hips'), headNode = vrm.humanoid.getNormalizedBoneNode('head');
 const feetShadow = contactShadow();
 scene.add(feetShadow);
 // a small shadow under each foot that fades as the foot lifts: it shows which foot bears her weight
@@ -172,6 +172,7 @@ function applyFrame(f0, f1, u) {
     posed = true;
   }
   lastHips.copy(hipsNode.position);
+  stage.mouth?.nod(headNode, s);
   extra.pose?.(stage, hipsNode);
 }
 
@@ -246,6 +247,7 @@ function updateFace(dt) {
   if (extra.face) extra.face(dt, blink, eyesAt, face, aimDir);
   else updateSmile(dt, blink);
   stage.wear?.(dt);
+  stage.mouth?.update(dt);
   nextSaccade -= dt;
   if (nextSaccade <= 0) {
     nextSaccade = 0.4 + rand() * 2.2;

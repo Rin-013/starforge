@@ -31,9 +31,13 @@
 <script>
   // Whatever stops the page before she is ready is said on it, not only in the console.
   for (const kind of ['error', 'unhandledrejection']) addEventListener(kind, (e) => {
-    if (!window.stage?.ready) document.getElementById('note').textContent = `She could not be loaded: ${(e.reason ?? e).message ?? 'a file of the page is missing'}. Reload the page to try again.`;
+    if (window.stage?.ready) return;
+    const note = document.getElementById('note');
+    note.textContent = `She could not be loaded: ${(e.reason ?? e).message ?? 'a file of the page is missing'}. Reload the page to try again.`;
+    dispatchEvent(new CustomEvent('unloaded', { detail: note.textContent }));
   }, true);
 </script>
+<script type="module" src="./host.js"></script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
