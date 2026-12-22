@@ -26,7 +26,7 @@ from starforge.live.contract import LiveFrame, MotionSource
 from starforge.live.footik import MAX_REACH, quats_from_matrices, rot_z
 from starforge.live.footlayer import FootLayer
 from starforge.live.gait import Gait, smoothstep, spring, wrap
-from starforge.live.locomotion import ROOM_PATH, LocomotionController, Planner, load_room
+from starforge.live.locomotion import LocomotionController, Planner, load_room
 from starforge.live.retarget import Clip, joint_positions, matrices, pin, runs
 from starforge.live.rig import Rig, load_rig
 
@@ -812,7 +812,7 @@ def walker(cfg: dict | None = None) -> MotionSource:
     from starforge.live.server import load_config
 
     cfg = load_config() if cfg is None else cfg
-    rig, room = load_rig(cfg["avatar"]), load_room(cfg.get("room") or ROOM_PATH)
+    rig, room = load_rig(cfg["avatar"]), load_room(cfg["room"]) if cfg.get("room") else load_room()
     model = Path(cfg["data"]) / "learned" / "walk.npz"
     source = LearnedWalker(rig, room, model) if model.exists() else None
     takes, clips = ({p.stem: Clip.load(p) for p in sorted((Path(cfg["data"]) / folder).glob("*.npz"))} for folder in ("matched", "clips"))
