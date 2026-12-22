@@ -13,7 +13,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { buildRoom, contactShadow, makeRng } from './room.js';
+import { makeRng } from './paint.js';
+import { buildRoom, contactShadow } from './room.js';
 import { applyLook } from './look.js';
 import { CAMS, stageCamera } from './camera.js';
 
