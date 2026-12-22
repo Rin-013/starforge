@@ -19,6 +19,15 @@ from starforge.live.locomotion import LocomotionController
 from starforge.live.retarget import Clip, matrices
 
 DT = 1.0 / FPS
+
+
+@pytest.fixture(autouse=True)
+def _arms_of_the_base(monkeypatch):
+    """What an act does is measured against the same body without it: here it holds nothing, for a hold is let go when an
+    act calls the arm (test_live_holds)."""
+    monkeypatch.setattr(clipwalk.Carriage, "step", lambda *_: None)
+
+
 KEPT = math.degrees(float(np.linalg.norm(EYES))) + 1.0  # degrees: her head turns toward a point, leaving her eyes no more than they keep
 ARM_L = ("leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand")
 ARM_R = tuple(n.replace("left", "right") for n in ARM_L)

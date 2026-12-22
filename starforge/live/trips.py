@@ -11,7 +11,7 @@ in mid-step she goes over at once where another trip continues her step well, el
 trip reaches is walked toward by the one that comes nearest, and looked for again at every landing.
 
 Trips that fit about equally well are drawn by lot, the lately used ones least, and each is walked at a slightly
-different pace; so the way, the steps and the first foot differ from one time to the next. Coming to a stand she stays in
+different pace, by how she feels; so the way, the steps and the first foot differ from one time to the next. Coming to a stand she stays in
 the pose that trip ended in, alive (standing.Life), and after a while may take a small step.
 """
 
@@ -367,7 +367,7 @@ class TripController(ClipController):
         reel = Reel(track, [cut], self.floor)
         reel.holds = True
         fast = float(np.linalg.norm(np.diff(pos, axis=0), axis=1).max(initial=0.0)) * reel.fps
-        reel.fps *= min(1.0 + PACE * self.rng.uniform(-1.0, 1.0), HASTE / max(fast, 1e-9))
+        reel.fps *= min((1.0 + PACE * self.rng.uniform(-1.0, 1.0)) * self.holds.pace, HASTE / max(fast, 1e-9))
         reel.to_pos, reel.to_yaw = pos, heads
         reel.splices = list(range(EVERY, len(reel.yaw), EVERY))  # where a new command is taken up
         reel.bake(self.legs, self.upper + self.lower)

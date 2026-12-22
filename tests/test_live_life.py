@@ -68,7 +68,7 @@ def test_she_never_plays_the_same_idle_twice_running_when_she_has_another(her_ri
 
 
 def test_her_fingers_live_index_straighter_than_little_and_closing_as_the_arm_swings_forward(her_rig, clips):
-    """Her resting curl is not one pose for ever: over a stand and a walk every finger joint moves a little, never far;
+    """Her resting curl is not one pose for ever: over a stand and a walk every finger joint moves a little, never far (a hold of hers curls it by up to some 15 degrees);
     her index is curled less than her little finger; a hand curls more as its arm hangs further forward."""
     src = ClipController(her_rig, ROOM, clips)
     frames = []
@@ -80,7 +80,7 @@ def test_her_fingers_live_index_straighter_than_little_and_closing_as_the_arm_sw
     q = np.stack(frames)[:, rows]
     moved = np.degrees(2.0 * np.arccos(np.clip(np.abs(np.sum(q * q[:1], axis=-1)), 0.0, 1.0))).max(axis=0)
     print(f"finger joints move {moved.min():.2f} to {moved.max():.2f} degrees")
-    assert 0.3 < moved.min() and moved.max() < 8.0
+    assert 0.3 < moved.min() and moved.max() < 20.0
     curl = {n: np.degrees(2.0 * np.arccos(min(abs(src.gait.fingers(0.0, (0.0, 0.0))[k, 3]), 1.0)))
             for k, n in enumerate(b for b in src.bones if b in [src.bones[r] for r in rows])}
     assert curl["rightIndexProximal"] < curl["rightLittleProximal"] and curl["leftIndexIntermediate"] < curl["leftLittleIntermediate"]

@@ -217,9 +217,15 @@ Standing, she plays an idle take whole, each time at a pace of its own, and then
 running where the set holds more than one). What is put on top of it is the larger motion and never repeats: she
 breathes (12 to 16 breaths a minute, no two alike, now and then a sigh; her shoulders and chest show it), every 3 to 7 s
 her weight goes to one leg, which stands straight while the other bends and sometimes lifts its heel, her chest and
-shoulders answering; her head turns, nods and tilts to a new place every few seconds; each arm settles anew. About one
+shoulders answering; her head turns, nods and tilts to a new place every few seconds. About one
 shift in three she lifts the foot she has left and puts it down a few centimetres on. Otherwise a foot on the floor
 stays where it stands.
+
+Her arms are `holds.Carriage` (`starforge/live/holds.py`): eleven ways to hold herself, from hanging loose to a hand on
+her hip, clasped before or behind her, or at her chin or hair. Each is given as places on her body and measured on the
+rig's own skin, so it fits any humanoid. She changes at uneven moments; a hand goes round her, not through her; an act
+frees the arm it needs, a walk both. A `mood` command (`label`, `strength`, `state`) weighs which hold she takes and
+sets her bearing, breath, restlessness and pace; speaking moves her hands now and then, listening brings a rare nod.
 All of it is seeded.
 
 Both feet must step in a turn clip. A foot that stands through a change of clip, or lands as it comes, is kept
